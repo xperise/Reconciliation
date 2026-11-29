@@ -17,7 +17,9 @@ function tomTatThamSo(t: any) {
   const pct = (x: number) => `${(x * 100).toLocaleString('vi-VN')}%`;
   return [
     ['Kỳ bảng kê', t.ky?.kieu === 'hai_dot' ? `2 đợt (1–${t.ky.ngay_cat}, ${t.ky.ngay_cat + 1}–cuối tháng)` : '1 kỳ/tháng'],
-    ['Chiết khấu', `Khách sạn ${pct(t.ty_le_chiet_khau?.khach_san ?? 0)} · Vé ${pct(t.ty_le_chiet_khau?.ve_may_bay ?? 0)}`],
+    ['Chiết khấu khách sạn', t.bac_chiet_khau?.khach_san?.length ? t.bac_chiet_khau.khach_san.map((b: any) => `${fmtVnd(b.tu)}–${b.den == null ? 'trở lên' : fmtVnd(b.den)} đ: ${pct(b.ty)}`).join(' · ') : pct(t.ty_le_chiet_khau?.khach_san ?? 0)],
+    ['Chiết khấu vé', t.bac_chiet_khau?.ve_may_bay?.length ? t.bac_chiet_khau.ve_may_bay.map((b: any) => `${fmtVnd(b.tu)}–${b.den == null ? 'trở lên' : fmtVnd(b.den)} đ: ${pct(b.ty)}`).join(' · ') : pct(t.ty_le_chiet_khau?.ve_may_bay ?? 0)],
+    ['Phí vé theo hành trình', t.phi_ve_theo_nhom?.length ? t.phi_ve_theo_nhom.map((x: any) => `${x.ten}: ${fmtVnd(x.phi)}đ`).join(' · ') : `${fmtVnd(t.phi_dich_vu?.ve_may_bay)}đ/vé`],
     ['Phí dịch vụ', `Khách sạn ${fmtVnd(t.phi_dich_vu?.khach_san)}đ · Vé ${fmtVnd(t.phi_dich_vu?.ve_may_bay)}đ`],
     ['Tài khoản nhận tiền', t.tai_khoan?.so ? `${t.tai_khoan.so} — ${t.tai_khoan.ngan_hang ?? ''}` : 'Hợp đồng không ghi'],
     ['Hạn mức tháng', t.han_muc_thang ? `${fmtVnd(t.han_muc_thang)}đ` : 'Không quy định'],

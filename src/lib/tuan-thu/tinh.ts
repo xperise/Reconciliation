@@ -18,8 +18,39 @@ const lech = (a: number, b: number) => Math.abs(a - b) > 1; // dung sai 1đ do l
  * Không sửa im lặng: mọi ô bị đổi đều ghi vào nhật ký thay đổi để kế toán xác nhận
  * và CEO thấy lại ở bước duyệt cuối.
  */
+/** Tỷ lệ chiết khấu áp cho dịch vụ `loai` theo tổng giá trị tháng: theo bậc nếu có, không thì tỷ lệ phẳng. */
+export function tyLeChietKhau(ts: ThamSoHopDong, loai: LoaiDichVu, tongThang: number): number {
+  const bacs = ts.bac_chiet_khau?.[loai];
+  if (bacs?.length) {
+    const b = bacs.find((x) => tongThang >= x.tu && (x.den === null || tongThang < x.den));
+    return b ? b.ty : 0;
+  }
+  return ts.ty_le_chiet_khau?.[loai] ?? 0;
+}
+
+const boDau = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+/** Phí một vé/lượt theo nhóm hành trình. Không có bảng nhóm thì trả về phí phẳng của loại dịch vụ. */
+export function phiVeTheoNhom(d: DongRaw, ts: ThamSoHopDong): number {
+  const nhom = ts.phi_ve_theo_nhom;
+  if (!nhom?.length) return ts.phi_dich_vu?.ve_may_bay ?? 0;
+  const quocTe = !String(d.v['Nội địa/Quốc tế'] ?? '').toLowerCase().includes('nội địa') && String(d.v['Nội địa/Quốc tế'] ?? '').toLowerCase().includes('quốc tế');
+  const hanhTrinh = boDau(String(d.v['Tên dịch vụ (Hành trình)'] ?? ''));
+  if (!quocTe) {
+    const noiDia = nhom.find((x) => x.noi_dia);
+    if (noiDia) return noiDia.phi;
+  }
+  const khop = nhom.find((x) => !x.noi_dia && (x.tu_khoa ?? []).some((k) => hanhTrinh.includes(boDau(k))));
+  if (khop) return khop.phi;
+  const macDinh = nhom.find((x) => !x.noi_dia && !(x.tu_khoa ?? []).length);
+  return macDinh?.phi ?? ts.phi_dich_vu?.ve_may_bay ?? 0;
+}
+
 export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
   const log: ThayDoi[] = [];
+  // Tổng giá trị tháng theo loại dịch vụ (chưa VAT) để chọn bậc chiết khấu
+  const tongLoai: Record<LoaiDichVu, number> = { khach_san: 0, ve_may_bay: 0 };
+  for (const d of dong) if (coTien(d)) tongLoai[d.loai] += n(d.v['Thành tiền chưa VAT']);
   for (const d of dong) {
     if (!coTien(d)) continue;
     const v = d.v, base = n(v['Thành tiền chưa VAT']), vat = n(v['VAT']);
@@ -32,14 +63,14 @@ export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
       }
     };
     // KT-01 chiết khấu
-    const ck = Math.round(base * (ts.ty_le_chiet_khau?.[d.loai] ?? 0));
+    const ck = Math.round(base * tyLeChietKhau(ts, d.loai, tongLoai[d.loai]));
     const vatCk = Math.round(ck * thueSuat);
     dat('Chiết khấu trước VAT', ck, 'KT-01');
     dat('VAT chiết khấu', vatCk, 'KT-01');
     dat('Tổng tiền chiết khấu', ck + vatCk, 'KT-01');
     // KT-02 phí dịch vụ (chỉ khi raw có cột phí)
     if ('Phí dịch vụ chưa VAT' in v) {
-      const phi = Math.round(ts.phi_dich_vu?.[d.loai] ?? 0);
+      const phi = Math.round(d.loai === 've_may_bay' ? phiVeTheoNhom(d, ts) : (ts.phi_dich_vu?.[d.loai] ?? 0));
       const vatPhi = Math.round(phi * thueSuat);
       dat('Phí dịch vụ chưa VAT', phi, 'KT-02');
       dat('VAT phí dịch vụ', vatPhi, 'KT-02');

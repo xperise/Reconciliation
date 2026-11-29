@@ -30,11 +30,14 @@ export async function skillHienHanh(pb: PhongBan, org?: string, phienBan?: numbe
 function thamSoChu(t: any): string {
   if (!t) return '(chưa có)';
   const pct = (x: number) => `${((x ?? 0) * 100).toLocaleString('vi-VN')}%`;
+  const bacChu = (bs: any[] | undefined) => bs?.length ? bs.map((b: any) => `${fmtVnd(b.tu)}–${b.den == null ? 'trở lên' : fmtVnd(b.den)} đ: ${pct(b.ty)}`).join('; ') : null;
   const dm = (t.dinh_muc_phong ?? []).map((g: any) => `  - ${g.nhom}: ${g.muc ? `nhóm I–II ${fmtVnd(g.muc[0])}đ, nhóm III ${fmtVnd(g.muc[1])}đ /ngày/phòng` : 'phòng Suite'}`).join('\n');
   return [
     `- Kỳ bảng kê: ${t.ky?.kieu === 'hai_dot' ? `2 đợt (1–${t.ky.ngay_cat}, ${t.ky.ngay_cat + 1}–cuối tháng)` : '1 kỳ/tháng'}`,
-    `- Chiết khấu: khách sạn ${pct(t.ty_le_chiet_khau?.khach_san)}, vé ${pct(t.ty_le_chiet_khau?.ve_may_bay)}`,
-    `- Phí dịch vụ: khách sạn ${fmtVnd(t.phi_dich_vu?.khach_san)}đ, vé ${fmtVnd(t.phi_dich_vu?.ve_may_bay)}đ`,
+    `- Chiết khấu khách sạn: ${bacChu(t.bac_chiet_khau?.khach_san) ?? pct(t.ty_le_chiet_khau?.khach_san)}`,
+    `- Chiết khấu vé: ${bacChu(t.bac_chiet_khau?.ve_may_bay) ?? pct(t.ty_le_chiet_khau?.ve_may_bay)}`,
+    `- Phí dịch vụ khách sạn: ${fmtVnd(t.phi_dich_vu?.khach_san)}đ/dòng`,
+    `- Phí vé: ${(t.phi_ve_theo_nhom?.length ? t.phi_ve_theo_nhom.map((x: any) => `${x.ten} ${fmtVnd(x.phi)}đ/vé/lượt`).join('; ') : `${fmtVnd(t.phi_dich_vu?.ve_may_bay)}đ/vé/lượt`)}`,
     `- Tài khoản nhận tiền: ${t.tai_khoan?.so} — ${t.tai_khoan?.ngan_hang}`,
     `- Hạn mức mua sắm/tháng: ${fmtVnd(t.han_muc_thang)}đ`,
     `- Định mức tiền phòng app đang dùng để kiểm (đã gồm thuế):\n${dm}`,

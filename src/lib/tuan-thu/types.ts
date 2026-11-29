@@ -46,6 +46,16 @@ export interface ThayDoi {
   sau: number;
 }
 
+/** Một bậc chiết khấu: tổng giá trị dịch vụ trong tháng (chưa VAT) từ `tu` đến dưới `den` (null = không giới hạn) thì áp tỷ lệ `ty` (0,01 = 1%). */
+export interface BacChietKhau { tu: number; den: number | null; ty: number }
+
+/**
+ * Một nhóm phí vé máy bay theo hành trình, tính đ/vé/lượt (chưa VAT).
+ * noi_dia: true = vé nội địa. tu_khoa: địa danh nhận diện nhóm quốc tế (không dấu, không phân biệt hoa thường).
+ * Nhóm không có tu_khoa và không noi_dia là nhóm mặc định cho quốc tế còn lại.
+ */
+export interface NhomPhiVe { ten: string; noi_dia?: boolean; tu_khoa?: string[]; phi: number }
+
 /** Tham số hợp đồng của một khách, sinh ra từ bộ quy tắc đã chốt. */
 export interface ThamSoHopDong {
   ma_khach: string;
@@ -57,6 +67,10 @@ export interface ThamSoHopDong {
   ben_ban: { ten: string; mst: string; dia_chi: string; dien_thoai: string };
   ben_mua: { ten: string; mst: string; dia_chi: string; dien_thoai: string };
   han_muc_thang: number;
+  /** Chiết khấu theo bậc (tổng tháng). Không có bậc thì dùng ty_le_chiet_khau phẳng. */
+  bac_chiet_khau?: Partial<Record<LoaiDichVu, BacChietKhau[]>>;
+  /** Phí vé máy bay theo nhóm hành trình. Không có thì dùng phi_dich_vu.ve_may_bay phẳng. */
+  phi_ve_theo_nhom?: NhomPhiVe[];
   /** Định mức tiền phòng/đêm (đã gồm thuế) theo nhóm đối tượng: [nhóm I-II, nhóm III]; null = phòng Suite */
   dinh_muc_phong: { nhom: string; tu_khoa: string[]; muc: [number, number] | null }[];
   /** Từ khóa địa danh (không dấu) nhận diện địa bàn nhóm I–II theo PL2b; không khớp = coi là nhóm III */
