@@ -27,14 +27,17 @@ function BacEditor({ ten, dau, onChange }: { ten: string; dau: Bac[]; onChange: 
   );
 }
 
-export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb }: {
+export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb, loaiThayDoi = [] }: {
   hopDong: { id: string; ten: string }[]; quyTac: Record<string, QT[]>; maChon?: string; hdChon?: string; canChonPb: boolean;
+  loaiThayDoi?: { loai: string; ten: string; buocKeys: string[]; canDuyet: boolean }[];
 }) {
   const [hd, setHd] = useState(hdChon ?? hopDong[0]?.id ?? '');
   const [kieuCk, setKieuCk] = useState<'phang' | 'bac'>('phang');
   const [bacKs, setBacKs] = useState<Bac[]>([{ tu: '10000000', den: '100000000', ty: '0.5' }, { tu: '100000000', den: '200000000', ty: '1' }, { tu: '200000000', den: '300000000', ty: '1.5' }, { tu: '300000000', den: '500000000', ty: '2' }, { tu: '500000000', den: '', ty: '2.5' }]);
   const [bacVmb, setBacVmb] = useState<Bac[]>([]);
   const [ma, setMa] = useState(maChon ?? '');
+  const [loaiDx, setLoaiDx] = useState('');
+  const loaiDuocChon = loaiThayDoi.find((x) => x.loai === loaiDx) ?? null;
   const [loai, setLoai] = useState('');
   const qt = (quyTac[hd] ?? []).find((q) => q.ma === ma);
   const d = new Date(); d.setMonth(d.getMonth() + 1);
@@ -61,6 +64,13 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb }: {
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex flex-col gap-1 text-[12px]">Nội dung quy tắc mới
           <textarea name="noi_dung_moi" className="field" rows={3} required /></label>
+        <label className="flex flex-col gap-1 text-[12px]">Loại thay đổi
+          <select name="loai" className="field" value={loaiDx} onChange={(e) => setLoaiDx(e.target.value)}>
+            <option value="">Tự xác định (theo có đổi tham số tiền hay không)</option>
+            {loaiThayDoi.map((x) => <option key={x.loai} value={x.loai}>{x.ten}{x.canDuyet ? '' : ' — áp dụng ngay'}</option>)}
+          </select>
+          <span className="text-[11.5px] text-[var(--ink-3)]">{loaiDuocChon ? (loaiDuocChon.canDuyet ? `Cần đồng ý của: ${loaiDuocChon.buocKeys.join(', ') || 'chưa chọn bước nào (không gửi được)'}` : 'Loại này không cần duyệt: áp dụng ngay khi gửi.') : 'Chọn loại để biết những bước nào phải đồng ý.'}</span>
+        </label>
         <label className="flex flex-col gap-1 text-[12px]">Giá trị / ngưỡng mới
           <textarea name="gia_tri_moi" className="field" rows={3} /></label>
         <label className="flex flex-col gap-1 text-[12px]">Lý do

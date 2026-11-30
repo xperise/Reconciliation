@@ -53,11 +53,13 @@ export async function KhoiMau({ hd, n }: { hd: any; n: NguoiTT }) {
 /** Sửa đổi quy tắc của hợp đồng này (gộp từ tab Sửa đổi quy tắc). */
 export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maChon?: string }) {
   const sb = supabaseAdmin();
-  const [{ data: qts }, { data: sds }, { data: aiKq }] = await Promise.all([
+  const [{ data: qts }, { data: sds }, { data: aiKq }, { data: loaiQt }] = await Promise.all([
     sb.from('tt_quy_tac').select('hop_dong_id, ma, noi_dung, gia_tri, phong_ban').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('ma'),
     sb.from('tt_sua_doi').select('*, tt_sua_doi_duyet(*)').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('created_at', { ascending: false }),
     sb.from('tt_ai_ket_qua').select('sua_doi_id, phong_ban, noi_dung, luc').eq('org_id', await toChucHienTai()).eq('loai', 'tac_dong').order('luc', { ascending: false }),
+    sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', await toChucHienTai()).order('loai'),
   ]);
+  const loaiThayDoi = ((loaiQt ?? []) as any[]).map((r) => ({ loai: r.loai as string, ten: r.ten as string, buocKeys: (r.buoc_keys ?? []) as string[], canDuyet: r.can_duyet !== false }));
   const tacDong = (id: string, pb: string) => ((aiKq ?? []) as any[]).find((k) => k.sua_doi_id === id && k.phong_ban === pb)?.noi_dung ?? null;
   if (hd.trang_thai && hd.trang_thai !== 'hieu_luc') return null;
   return (
@@ -65,7 +67,7 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
       <h2 className="card-title mb-1">Sửa đổi quy tắc so với hợp đồng</h2>
       <p className="text-[12px] text-[var(--ink-3)] mb-3">Một phòng đề xuất → agent từng phòng phân tích tác động → đủ 4/4 head đồng ý thì tạo phiên bản quy tắc mới, áp dụng từ kỳ đã chọn. Một head không đồng ý là bị từ chối.</p>
       <details open={!!maChon}><summary className="cursor-pointer text-[12.5px] font-semibold">+ Đề xuất sửa đổi</summary>
-        <div className="mt-3"><FormDeXuat hopDong={[{ id: hd.id, ten: `${hd.ma_khach} — ${hd.so_hop_dong}` }]} quyTac={{ [hd.id]: (qts ?? []) as any[] }} maChon={maChon} hdChon={hd.id} canChonPb={n.laAdmin && !n.phong_ban} /></div>
+        <div className="mt-3"><FormDeXuat hopDong={[{ id: hd.id, ten: `${hd.ma_khach} — ${hd.so_hop_dong}` }]} quyTac={{ [hd.id]: (qts ?? []) as any[] }} maChon={maChon} hdChon={hd.id} canChonPb={n.laAdmin && !n.phong_ban} loaiThayDoi={loaiThayDoi} /></div>
       </details>
       {(sds ?? []).length === 0 ? <p className="empty">Chưa có đề xuất sửa đổi.</p> : (sds ?? []).map((s: any) => {
         const dsDuyet = s.tt_sua_doi_duyet as any[];
