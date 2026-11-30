@@ -1,4 +1,4 @@
-import { skillChung } from './agent-chung';
+import { skillChungVersion } from './agent-chung';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BUCKET_TT } from './db';
 import { MODEL, skillHienHanh } from './agent';
@@ -140,7 +140,8 @@ export async function docHopDong(hopDongId: string) {
     const { data: mau } = await sb.from('tt_hop_dong').select('id').eq('org_id', hd.org_id).eq('trang_thai', 'hieu_luc').order('created_at').limit(1);
     const { data: qtMau } = mau?.length ? await sb.from('tt_quy_tac').select('ma, phong_ban, nhom, noi_dung, cach_kiem, muc_do').eq('hop_dong_id', mau[0].id).order('ma') : { data: [] as any[] };
 
-    const sysChung = await skillChung('doc_hop_dong', hd.org_id);
+    const svDoc = await skillChungVersion('doc_hop_dong', hd.org_id);
+    const sysChung = svDoc.noi_dung;
     const yeuCauTomTat = `Đọc toàn bộ hợp đồng và phụ lục đính kèm. Viết TÓM TẮT ĐIỀU KHOẢN đầy đủ theo từng điều và phụ lục để làm văn bản tham chiếu: các bên (tên, MST, địa chỉ, tài khoản nhận tiền); phạm vi dịch vụ; giá, phí, chiết khấu; hạn mức; kỳ và hạn gửi bảng kê, hồ sơ thanh toán; thời hạn phản hồi và thanh toán; tạm ứng; định mức / chính sách chi của khách nếu có (ghi đủ con số); phạt, chấm dứt, khiếu nại; SLA; điều khoản sửa đổi. Giữ nguyên con số, ghi rõ số điều. Chỉ trả về văn bản tóm tắt.`;
     const yeuCauThamSo = `Đọc hợp đồng và phụ lục đính kèm, rồi gọi công cụ ghi_tham_so_hop_dong với các tham số máy để kiểm bảng kê và các điểm còn mở. Điều hợp đồng không quy định: chiết khấu/phí = 0, hạn mức = null, định mức = [], và nêu trong cau_hoi_mo nếu cần head quyết.`;
     const tasks: Promise<any>[] = [
@@ -197,7 +198,7 @@ VIẾT GỌN: ${gioiHan}`;
     if (!Array.isArray(ts.dinh_muc_phong)) ts.dinh_muc_phong = [];
     if (!Array.isArray(ts.dia_ban_nhom_1_2)) ts.dia_ban_nhom_1_2 = [];
     const hieuLuc = hd.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
-    const r2 = await sb.from('tt_bo_quy_tac').insert(themOrg({ hop_dong_id: hopDongId, phien_ban: 1, tham_so: { ...ts, ...giuTay }, de_xuat_agent: ts, hieu_luc_tu: hieuLuc, ghi_chu: `Agent đọc hợp đồng ${hd.so_hop_dong} (${MODEL()}) — bản nháp chờ 4 head chốt` }, hd.org_id));
+    const r2 = await sb.from('tt_bo_quy_tac').insert(themOrg({ hop_dong_id: hopDongId, phien_ban: 1, tham_so: { ...ts, ...giuTay }, de_xuat_agent: ts, agent_chung_phien_ban: { doc_hop_dong: svDoc.phien_ban }, hieu_luc_tu: hieuLuc, ghi_chu: `Agent đọc hợp đồng ${hd.so_hop_dong} (${MODEL()}) — bản nháp chờ 4 head chốt` }, hd.org_id));
     // Nhật ký: agent đã tự áp từng mục vào bản nháp
     const nhatKyAgent = Object.keys(ts ?? {}).map((k) => ({ org_id: hd.org_id, hop_dong_id: hopDongId, duong_dan: k, gia_tri_cu: null, gia_tri_moi: ts[k], nguon: 'agent', ly_do: `Agent đọc hợp đồng ${hd.so_hop_dong}` }));
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);

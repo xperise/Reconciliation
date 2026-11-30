@@ -958,7 +958,8 @@ export async function hocMauBangKe(fd: FormData): Promise<KQ> {
     if (!ct.sheets.length) throw new Error(`Không nhận ra sheet nào trong file mẫu. ${ct.ghiChu.join(' ')}`);
     const g = await goiYGhepCot(ct, await toChucHienTai()); ct = g.ct;
     const { data: cu } = await sb.from('tt_mau_bang_ke').select('phien_ban').eq('org_id', await toChucHienTai()).eq('ma_khach', ma).order('phien_ban', { ascending: false }).limit(1);
-    const { data: m, error } = await sb.from('tt_mau_bang_ke').insert(themOrg({ ma_khach: ma, phien_ban: ((cu ?? [])[0]?.phien_ban ?? 0) + 1, ten_tep: t.ten, path: t.path, cau_truc: ct, tao_boi: n.id }, await toChucHienTai())).select('id').single();
+    const svGhep = await (await import('@/lib/tuan-thu/agent-chung')).skillChungVersion('ghep_cot', await toChucHienTai());
+    const { data: m, error } = await sb.from('tt_mau_bang_ke').insert(themOrg({ agent_chung_phien_ban: { ghep_cot: svGhep.phien_ban }, ma_khach: ma, phien_ban: ((cu ?? [])[0]?.phien_ban ?? 0) + 1, ten_tep: t.ten, path: t.path, cau_truc: ct, tao_boi: n.id }, await toChucHienTai())).select('id').single();
     if (error || !m) throw new Error(/tt_mau_bang_ke/.test(error?.message ?? '') ? 'Cần chạy supabase/migrations/46_tuan_thu_mau_bang_ke.sql.' : error?.message ?? 'Không lưu được mẫu.');
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.hoc_mau', entity: 'tt_mau_bang_ke', entityId: m.id, after: { ma, sheets: ct.sheets.map((x) => x.ten) } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
