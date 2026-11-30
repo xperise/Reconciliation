@@ -359,13 +359,41 @@ export async function capNhatHopDong(id: string, groupId: string | null, ccThem:
   });
 }
 
+/** Kiểm và chuẩn hoá các mốc chiết khấu nhập từ form: từ tăng dần, không chồng lấn, tỷ lệ 0–100%. */
+function boBacChietKhau(raw: FormDataEntryValue | null, ten: string): { tu: number; den: number | null; ty: number }[] {
+  const ds: any[] = raw ? JSON.parse(String(raw)) : [];
+  const num = (x: string) => Number(String(x ?? '').replace(/[^\d.]/g, ''));
+  const out = ds.filter((r) => String(r.tu ?? '').trim() !== '' || String(r.ty ?? '').trim() !== '').map((r) => {
+    const tu = num(r.tu), den = String(r.den ?? '').trim() === '' ? null : num(r.den), ty = num(r.ty) / 100;
+    if (!Number.isFinite(tu) || tu < 0) throw new Error(`Mốc ${ten}: từ phải là số không âm.`);
+    if (den !== null && !(den > tu)) throw new Error(`Mốc ${ten}: đến phải lớn hơn từ.`);
+    if (!Number.isFinite(ty) || ty < 0 || ty > 1) throw new Error(`Mốc ${ten}: tỷ lệ phải từ 0 đến 100%.`);
+    return { tu, den, ty };
+  }).sort((a, b) => a.tu - b.tu);
+  for (let i = 1; i < out.length; i++) {
+    const truoc = out[i - 1];
+    if (truoc.den === null || truoc.den > out[i].tu) throw new Error(`Mốc ${ten}: các mốc chồng lấn nhau.`);
+  }
+  return out;
+}
+
 function vaThamSo(fd: FormData): any | null {
   const loai = String(fd.get('loai_tham_so') ?? '');
   const so = (k: string) => Number(String(fd.get(k) ?? '').replace(/[^\d.]/g, ''));
   switch (loai) {
     case 'ky_hai_dot': { const c = so('ngay_cat'); if (!(c >= 1 && c <= 27)) throw new Error('Ngày cắt đợt 1 phải từ 1 đến 27.'); return { ky: { kieu: 'hai_dot', ngay_cat: c } }; }
     case 'ky_thang': return { ky: { kieu: 'thang' } };
-    case 'chiet_khau': return { ty_le_chiet_khau: { khach_san: so('ck_ks') / 100, ve_may_bay: so('ck_vmb') / 100 } };
+    case 'chiet_khau': {
+      if (String(fd.get('kieu_ck') ?? '') === 'bac') {
+        const bacKs = boBacChietKhau(fd.get('bac_ks'), 'khách sạn'), bacVmb = boBacChietKhau(fd.get('bac_vmb'), 'vé máy bay');
+        const bac: any = {};
+        if (bacKs.length) bac.khach_san = bacKs;
+        if (bacVmb.length) bac.ve_may_bay = bacVmb;
+        if (!Object.keys(bac).length) throw new Error('Chưa nhập mốc chiết khấu nào.');
+        return { bac_chiet_khau: bac };
+      }
+      return { ty_le_chiet_khau: { khach_san: so('ck_ks') / 100, ve_may_bay: so('ck_vmb') / 100 } };
+    }
     case 'phi': return { phi_dich_vu: { khach_san: so('phi_ks'), ve_may_bay: so('phi_vmb') } };
     case 'tai_khoan': return { tai_khoan: { so: String(fd.get('tk_so') ?? '').trim(), ngan_hang: String(fd.get('tk_ngan_hang') ?? '').trim() } };
     case 'han_muc': return { han_muc_thang: so('han_muc') };

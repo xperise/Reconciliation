@@ -5,11 +5,35 @@ import { deXuatSuaDoi, duyetSuaDoi } from '../actions';
 import type { PhongBan } from '@/lib/tuan-thu/types';
 
 type QT = { ma: string; noi_dung: string; gia_tri: string | null; phong_ban: string };
+type Bac = { tu: string; den: string; ty: string };  // tu, den: đồng (den trống = không giới hạn); ty: %
+
+/** Editor nhiều mốc chiết khấu: mỗi mốc có từ, đến (trống = trở lên) và tỷ lệ %. Xuất ra JSON cho máy chủ. */
+function BacEditor({ ten, dau, onChange }: { ten: string; dau: Bac[]; onChange: (b: Bac[]) => void }) {
+  const [rows, setRows] = useState<Bac[]>(dau);
+  const cap = (r: Bac[]) => { setRows(r); onChange(r); };
+  return (
+    <div className="flex flex-col gap-2 text-[12px]">
+      <span>{ten}</span>
+      {rows.map((r, i) => (
+        <div key={i} className="grid gap-2" style={{ gridTemplateColumns: '1fr 1fr 1fr auto' }}>
+          <input className="field" placeholder="Từ (đ)" value={r.tu} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, tu: e.target.value } : x))} />
+          <input className="field" placeholder="Đến (đ, trống = trở lên)" value={r.den} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, den: e.target.value } : x))} />
+          <input className="field" placeholder="Tỷ lệ %" value={r.ty} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, ty: e.target.value } : x))} />
+          <button type="button" className="btn btn-sm" onClick={() => cap(rows.filter((_, j) => j !== i))}>Xoá</button>
+        </div>
+      ))}
+      <div><button type="button" className="btn btn-sm" onClick={() => cap([...rows, { tu: '', den: '', ty: '' }])}>+ Thêm mốc</button></div>
+    </div>
+  );
+}
 
 export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb }: {
   hopDong: { id: string; ten: string }[]; quyTac: Record<string, QT[]>; maChon?: string; hdChon?: string; canChonPb: boolean;
 }) {
   const [hd, setHd] = useState(hdChon ?? hopDong[0]?.id ?? '');
+  const [kieuCk, setKieuCk] = useState<'phang' | 'bac'>('phang');
+  const [bacKs, setBacKs] = useState<Bac[]>([{ tu: '10000000', den: '100000000', ty: '0.5' }, { tu: '100000000', den: '200000000', ty: '1' }, { tu: '200000000', den: '300000000', ty: '1.5' }, { tu: '300000000', den: '500000000', ty: '2' }, { tu: '500000000', den: '', ty: '2.5' }]);
+  const [bacVmb, setBacVmb] = useState<Bac[]>([]);
   const [ma, setMa] = useState(maChon ?? '');
   const [loai, setLoai] = useState('');
   const qt = (quyTac[hd] ?? []).find((q) => q.ma === ma);
@@ -54,8 +78,19 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb }: {
             <option value="json">Nâng cao (JSON)</option></select></label>
         <div className="grid gap-3 md:grid-cols-3 mt-2">
           {loai === 'ky_hai_dot' && <label className="flex flex-col gap-1 text-[12px]">Ngày cuối của đợt 1<input name="ngay_cat" className="field" defaultValue="15" /></label>}
-          {loai === 'chiet_khau' && <><label className="flex flex-col gap-1 text-[12px]">Khách sạn (%)<input name="ck_ks" className="field" defaultValue="0" /></label>
-            <label className="flex flex-col gap-1 text-[12px]">Vé máy bay (%)<input name="ck_vmb" className="field" defaultValue="0" /></label></>}
+          {loai === 'chiet_khau' && <div className="col-span-3 flex flex-col gap-4">
+            <div className="row"><label className="text-[12px]"><input type="radio" name="kieu_ck" value="phang" checked={kieuCk === 'phang'} onChange={() => setKieuCk('phang')} /> Một tỷ lệ</label>
+              <label className="text-[12px]"><input type="radio" name="kieu_ck" value="bac" checked={kieuCk === 'bac'} onChange={() => setKieuCk('bac')} /> Nhiều mốc theo tổng tháng</label></div>
+            {kieuCk === 'phang' ? <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1 text-[12px]">Khách sạn (%)<input name="ck_ks" className="field" defaultValue="0" /></label>
+              <label className="flex flex-col gap-1 text-[12px]">Vé máy bay (%)<input name="ck_vmb" className="field" defaultValue="0" /></label></div>
+            : <>
+              <BacEditor ten="Khách sạn — mốc theo tổng giá trị khách sạn trong tháng" dau={bacKs} onChange={setBacKs} />
+              <BacEditor ten="Vé máy bay — mốc theo tổng giá trị vé trong tháng" dau={bacVmb} onChange={setBacVmb} />
+              <input type="hidden" name="bac_ks" value={JSON.stringify(bacKs)} />
+              <input type="hidden" name="bac_vmb" value={JSON.stringify(bacVmb)} />
+            </>}
+          </div>}
           {loai === 'phi' && <><label className="flex flex-col gap-1 text-[12px]">Phí/dòng khách sạn (đ, chưa VAT)<input name="phi_ks" className="field" defaultValue="0" /></label>
             <label className="flex flex-col gap-1 text-[12px]">Phí/dòng vé (đ, chưa VAT)<input name="phi_vmb" className="field" defaultValue="0" /></label></>}
           {loai === 'tai_khoan' && <><label className="flex flex-col gap-1 text-[12px]">Số tài khoản<input name="tk_so" className="field" /></label>
