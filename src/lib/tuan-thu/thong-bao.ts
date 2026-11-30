@@ -90,3 +90,27 @@ export async function thongBaoPhong(orgId: string, roles: string[], việc: { ti
     }
   } catch (e) { console.error('[thong bao phong]', e); }
 }
+
+/** Người quản trị Tuân thủ của tổ chức: vai trò admin của ứng dụng hoặc được cấp quyền quản trị. */
+export async function nguoiQuanTri(orgId: string): Promise<{ id: string; email: string | null }[]> {
+  const sb = supabaseAdmin();
+  const { data: mem } = await sb.from('tt_nguoi_to_chuc').select('user_id').eq('org_id', orgId);
+  const ids = (mem ?? []).map((m: any) => m.user_id);
+  if (!ids.length) return [];
+  const { data: pf } = await sb.from('profiles').select('id, email, role').in('id', ids);
+  const { data: q } = await sb.from('tt_quyen').select('user_id').eq('org_id', orgId).eq('quyen', 'quan_tri');
+  const quanTri = new Set((q ?? []).map((x: any) => x.user_id));
+  return (pf ?? []).filter((p: any) => p.role === 'admin' || quanTri.has(p.id)).map((p: any) => ({ id: p.id, email: p.email ?? null }));
+}
+
+/** Gửi một việc cho những người cụ thể (chuông + email). */
+export async function thongBaoNguoi(nguoi: { id: string; email: string | null }[], việc: { tieuDe: string; noiDung?: string; lienKet: string; entity?: string; entityId?: string }) {
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
+  for (const u of nguoi) {
+    try {
+      await pushNotify({ tieuDe: việc.tieuDe, noiDung: việc.noiDung, muc: 'info', lienKet: việc.lienKet, userId: u.id, entity: việc.entity, entityId: việc.entityId });
+      if (u.email) await sendMail({ to: u.email, subject: `[Tuân thủ bảng kê] ${việc.tieuDe}`,
+        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<p>${việc.noiDung.replace(/</g, '&lt;')}</p>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(() => {});
+    } catch (e) { console.error('[thong bao nguoi]', e); }
+  }
+}

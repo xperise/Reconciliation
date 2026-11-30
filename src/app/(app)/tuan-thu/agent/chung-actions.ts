@@ -5,9 +5,18 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, NguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { writeAudit } from '@/lib/audit';
-import { AGENT_CHUNG, MaAgentChung } from '@/lib/tuan-thu/agent-chung';
+import { AGENT_CHUNG, MAC_DINH_CHUNG, MaAgentChung } from '@/lib/tuan-thu/agent-chung';
+import { nguoiQuanTri, thongBaoNguoi } from '@/lib/tuan-thu/thong-bao';
+
+const TEN_AGENT = (ma: string) => (MAC_DINH_CHUNG as any)[ma]?.ten ?? ma;
 
 type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
+
+async function nguoiCuaEmail(email: string | null): Promise<{ id: string; email: string | null }[]> {
+  if (!email) return [];
+  const { data } = await supabaseAdmin().from('profiles').select('id, email').eq('email', email).limit(1);
+  return (data ?? []).map((p: any) => ({ id: p.id, email: p.email ?? null }));
+}
 
 /** Quyền với agent dùng chung: admin (sửa, duyệt), phòng được phân quyền (đề xuất), hoặc không. */
 export async function quyenAgentChung(n: NguoiTT | null, ma: string): Promise<'admin' | 'de_xuat' | null> {
@@ -43,6 +52,7 @@ export async function deXuatAgentChung(ma: string, noiDung: string, lyDo: string
     if (!lyDo.trim()) return { ok: false, loi: 'Ghi lý do đề xuất.' };
     const { error } = await supabaseAdmin().from('tt_agent_chung_de_xuat').insert({ org_id: await toChucHienTai(), ma: m, noi_dung_moi: noiDung.trim(), ly_do: lyDo.trim(), phong_ban: n.phong_ban ?? 'admin', nguoi_email: n.email });
     if (error) throw new Error(error.message);
+    await thongBaoNguoi(await nguoiQuanTri(await toChucHienTai()), { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(m)}" chờ duyệt`, noiDung: `${n.phong_ban ?? 'admin'} · ${lyDo.trim().slice(0, 200)}`, lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat' });
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã gửi đề xuất. Admin sẽ duyệt.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
@@ -73,6 +83,7 @@ export async function duyetDeXuatAgentChung(id: number, lyDo: string): Promise<K
     if (!dx || dx.trang_thai !== 'cho_duyet') return { ok: false, loi: 'Đề xuất không còn chờ duyệt.' };
     await taoPhienBan(org, dx.ma, dx.noi_dung_moi, `Đề xuất của ${dx.phong_ban}: ${dx.ly_do}`, n.email);
     await sb.from('tt_agent_chung_de_xuat').update({ trang_thai: 'duyet', ly_do_duyet: lyDo.trim() || null, nguoi_duyet: n.email, duyet_luc: new Date().toISOString() }).eq('org_id', org).eq('id', id);
+    await thongBaoNguoi(await nguoiCuaEmail(dx.nguoi_email), { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(dx.ma)}" đã được duyệt`, noiDung: lyDo.trim() || 'Đã thành phiên bản mới.', lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat', entityId: String(id) });
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.duyet_de_xuat_agent_chung', entity: 'tt_agent_chung_de_xuat', entityId: String(id), after: { ma: dx.ma, phong: dx.phong_ban } });
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã duyệt và tạo phiên bản mới.' };
@@ -86,6 +97,8 @@ export async function tuChoiDeXuatAgentChung(id: number, lyDo: string): Promise<
     if (!lyDo.trim()) return { ok: false, loi: 'Ghi lý do từ chối.' };
     const { error } = await supabaseAdmin().from('tt_agent_chung_de_xuat').update({ trang_thai: 'tu_choi', ly_do_duyet: lyDo.trim(), nguoi_duyet: n.email, duyet_luc: new Date().toISOString() }).eq('org_id', await toChucHienTai()).eq('id', id).eq('trang_thai', 'cho_duyet');
     if (error) throw new Error(error.message);
+    const { data: dx } = await supabaseAdmin().from('tt_agent_chung_de_xuat').select('ma, nguoi_email').eq('org_id', await toChucHienTai()).eq('id', id).single();
+    if (dx) await thongBaoNguoi(await nguoiCuaEmail(dx.nguoi_email), { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(dx.ma)}" bị từ chối`, noiDung: lyDo.trim(), lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat', entityId: String(id) });
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã từ chối đề xuất.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }

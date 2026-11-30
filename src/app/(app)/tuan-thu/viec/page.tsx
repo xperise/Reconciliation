@@ -6,6 +6,7 @@ import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { coTheDuyet, coTheKiemSoat, nhomHienTai } from '@/lib/tuan-thu/may-trang-thai';
 import { TEN_PHONG_BAN, TEN_MUC_DO } from '@/lib/tuan-thu/types';
+import { MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +75,16 @@ export default async function Page() {
       const daDy = new Set((dy ?? []).map((x: any) => x.sua_doi_id));
       for (const sd of dsSd) if (!daDy.has(sd.id)) viec.push({ ma: 'sua_doi', tieuDe: `Đồng ý sửa đổi SĐ-${String(sd.so).padStart(2, '0')} · ${sd.ma_quy_tac}`, chiTiet: `${TEN_PHONG_BAN[pb] ?? pb} chưa đồng ý`, href: `/tuan-thu/quy-tac/${sd.hop_dong_id}?ma=${sd.ma_quy_tac}#sua-doi`, uuTien: 1 });
     }
+  }
+
+  // 4) Đề xuất sửa agent dùng chung: admin duyệt; phòng đề xuất theo dõi việc đang chờ
+  const laQuanTri = n.laAdmin || n.quyen.includes('quan_tri');
+  if (laQuanTri) {
+    const { data: dxChung } = await sb.from('tt_agent_chung_de_xuat').select('id, ma, phong_ban, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    for (const d of (dxChung ?? []) as any[]) viec.push({ ma: 'agent_chung', tieuDe: `Duyệt đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}"`, chiTiet: `Từ ${TEN_PHONG_BAN[d.phong_ban] ?? d.phong_ban} · ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
+  } else if (pb) {
+    const { data: dxChung } = await sb.from('tt_agent_chung_de_xuat').select('id, ma, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet').eq('phong_ban', pb);
+    for (const d of (dxChung ?? []) as any[]) viec.push({ ma: 'agent_chung_cho', tieuDe: `Đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}" đang chờ admin`, chiTiet: `Gửi ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 3 });
   }
 
   viec.sort((a, b) => a.uuTien - b.uuTien);
