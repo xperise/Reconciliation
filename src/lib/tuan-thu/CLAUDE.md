@@ -1,0 +1,42 @@
+# Scope: Tuân thủ (Tuân thủ bảng kê)
+
+Commit prefix: `Tuân thủ · …`
+
+## File
+- Lõi (thư mục này, chỉ chạy phía server): ~29 file `.ts` — xem `README.md` (một phần đã lỗi thời).
+- UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
+- API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
+- Migration 38–71 (bảng `tt_*`). Migration mới: 72 trở đi.
+- Test: `scripts/test-{may-trang-thai,tu-gui,bac-chiet-khau}.cjs` chạy bằng `node`; cần `typescript` cài ở `/tmp/node_modules`; `test-may-trang-thai` chạy từ trong `scripts/`; `test-tu-gui.cjs` đang hard-code đường dẫn `/home/claude/Reconciliation`.
+
+## Logic nghiệp vụ
+1. **Hợp đồng** (`tt_hop_dong`, gắn `group_id` → `billing_groups`):
+   - `trich-hop-dong.ts`: đọc PDF, điền sẵn form thêm hợp đồng.
+   - `doc-hop-dong.ts`: đọc chung → agent từng phòng → bản nháp quy tắc "chờ chốt". Tham số máy có phiên bản (`thamSoHieuLuc` trong `db.ts`); kích hoạt rồi mới dùng.
+   - Tham số theo nhiều mốc: chiết khấu KS / vé theo bậc tổng tháng; phí vé theo nhóm hành trình (nội địa, ĐNÁ/ĐBÁ, quốc tế khác); không có bậc → tỷ lệ phẳng.
+2. **Lần chạy** (`xu-ly.ts` `xuLyLanChay`): `raw.ts` đọc raw (ô gộp: chữ lấy ô đầu, tiền tính một lần) → `tinh.ts` tự sửa chiết khấu / phí / tổng + nhật ký từng ô → `kiem.ts` cảnh báo kèm số dòng raw → `bang-ke.ts` / `mau-bang-ke.ts` dựng theo mẫu khách → `bao-cao.ts`. Chế độ "đã format" (`bang-ke-doc.ts`) vá ô trên file kế toán tải lên.
+3. **Duyệt** (`may-trang-thai.ts`, lõi thuần):
+   - Trạng thái `cho_nhom_<k>`; đúng 2 nhóm thì giữ tên cũ `cho_ke_toan` / `cho_ceo`; kết thúc `da_gui`.
+   - Bước có mode any / all / quorum, người duyệt cụ thể, `chayKhi` (luon / canh_bao_chan / vuot_nguong / ngoai_le), `yeuCauDuyet`. Hàm: `buocTiep`, `coTheDuyet`, `coTheKiemSoat`, `buocBoQua`, `quorumSuaDoiDat`.
+   - `duocTuGui`: thay bước CEO khi khách bật tự gửi + đã kiểm định + không cảnh báo chặn + không ngoại lệ + tổng ≤ ngưỡng.
+   - Bỏ qua cảnh báo / ô app tự sửa: bắt buộc lý do, ghi nhật ký + audit; cảnh báo chặn gửi không bỏ qua được.
+   - `de-xuat.ts`: đề xuất cho từng bước bằng luật cố định (chưa dùng AI).
+4. **Cấu hình** (`cau-hinh.ts`, `cau-hinh-db.ts`, `tt_role`, `tt_buoc_quy_trinh`): mặc định kế toán → demand/supply (chặn, trả về) → CEO; lỗi đọc → `CAU_HINH_MAC_DINH`.
+- **Tổ chức & quyền:** `tt_to_chuc`, `tt_nguoi_to_chuc` (`toChucHienTai()` ở `to-chuc-server.ts`); `tt_thanh_vien.phong_ban` = role phòng; `tt_quyen` (quan_tri / kich_hoat / xem_bao_cao); `db.ts`: `nguoiTT`, `batBuoc`, `duocLam` (admin làm thay mọi phòng). Tệp ở `tuan-thu/<org>/…`. Mời thành viên `tt_loi_moi` (chỉ lưu băm mã).
+- **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Quyền sửa/xoá quy tắc theo cấu hình (`quyen-quy-tac.ts`, `tt_quyen_quy_tac`, 68). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
+- **Agent:** `agent.ts` (agent phòng, skill có phiên bản `tt_skill`, ghim vào lần chạy — 57); `agent-chung.ts` (ghep_cot / trich_hop_dong / doc_hop_dong trong `tt_agent_chung`, phiên bản 0 = mặc định trong mã; đề xuất sửa 70, ghim phiên bản 71); `cong-cu.ts` (công cụ đọc chạy ngay, công cụ thao tác chờ người xác nhận); `ai-provider.ts` (env `AI_PROVIDER` = openai | anthropic).
+- **Khác:** thông báo chuông + email (`thong-bao.ts`); thư viện mẫu / hub (`tt_hub_mau`, 64); báo cáo CEO (`bao-cao-ceo.ts`, `tt_ban_tom_tat`); trang Việc của tôi gom việc chờ theo vai trò.
+
+## Điểm chạm scope khác
+- **xperise:** `sendMail` (`@/lib/google/gmail`), `tplBangKe`, `refSubject`, `periodFull`, `signedUrl`, `pushNotify` (`@/lib/notify`), `@/lib/audit`; đọc `billing_groups` (`email_l1`) và `profiles`; bucket `bang-ke` dùng chung (`BUCKET_TT`). Gửi bảng kê ở Tuân thủ **không** ghi `tracking` / `send_log`.
+- Khung: nhánh `/tuan-thu` trong `src/app/(app)/{layout,shell}.tsx`, tab `tuanThu` trong `AppTabs.tsx`, `isTuanThuPath` trong `access.ts` (middleware cho qua, quyền kiểm ở trang).
+- **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
+
+## Trạng thái
+_Cập nhật: 30/11/2026 · migration mới nhất 71_
+- Mới: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
+- Còn dở / nợ:
+  - `README.md` ghi "chưa có bảng Supabase"; đầu `cau-hinh.ts`, `to-chuc.ts` ghi "chưa nối" — lỗi thời.
+  - `to-chuc-server.ts`: phải bỏ dự phòng org mặc định trước khi mở tổ chức thứ hai.
+  - `de-xuat.ts`: chưa có agent AI cho đề xuất.
+  - `test-tu-gui.cjs` hard-code đường dẫn; chưa có lệnh test trong `package.json`.
