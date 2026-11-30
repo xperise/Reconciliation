@@ -956,7 +956,7 @@ export async function hocMauBangKe(fd: FormData): Promise<KQ> {
     if (!f) throw new Error('Không tải được file mẫu.');
     let ct = await hocMau(Buffer.from(await f.arrayBuffer()));
     if (!ct.sheets.length) throw new Error(`Không nhận ra sheet nào trong file mẫu. ${ct.ghiChu.join(' ')}`);
-    const g = await goiYGhepCot(ct); ct = g.ct;
+    const g = await goiYGhepCot(ct, await toChucHienTai()); ct = g.ct;
     const { data: cu } = await sb.from('tt_mau_bang_ke').select('phien_ban').eq('org_id', await toChucHienTai()).eq('ma_khach', ma).order('phien_ban', { ascending: false }).limit(1);
     const { data: m, error } = await sb.from('tt_mau_bang_ke').insert(themOrg({ ma_khach: ma, phien_ban: ((cu ?? [])[0]?.phien_ban ?? 0) + 1, ten_tep: t.ten, path: t.path, cau_truc: ct, tao_boi: n.id }, await toChucHienTai())).select('id').single();
     if (error || !m) throw new Error(/tt_mau_bang_ke/.test(error?.message ?? '') ? 'Cần chạy supabase/migrations/46_tuan_thu_mau_bang_ke.sql.' : error?.message ?? 'Không lưu được mẫu.');

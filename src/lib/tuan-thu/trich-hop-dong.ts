@@ -15,9 +15,8 @@ export type TrichHopDong = {
   trich_dan: Record<string, string>; // trích đoạn ngắn làm căn cứ cho từng trường
 };
 
-const SYS = `Bạn trích thông tin từ hợp đồng khách hàng (tiếng Việt) để điền sẵn một biểu mẫu.
-Chỉ dùng nội dung văn bản. Không suy đoán. Không tìm thấy thì ghi null.
-Trả về DUY NHẤT một đối tượng JSON, không có chữ nào khác, không có markdown.`;
+import { skillChung } from './agent-chung';
+import { toChucHienTai } from './to-chuc-server';
 
 const YEU_CAU = `Trích các trường sau và trả về JSON đúng cấu trúc:
 {
@@ -42,7 +41,8 @@ const thang = (v: unknown) => { const c = chuoi(v); return c && /^\d{4}-\d{2}$/.
 
 export async function trichThongTinHopDong(files: { ten: string; base64: string }[]): Promise<TrichHopDong> {
   const docs = files.map((f) => ({ type: 'document', title: f.ten, source: { type: 'base64', media_type: 'application/pdf', data: f.base64 } }));
-  const d = await goiMoHinh({ max_tokens: 1500, system: SYS, messages: [{ role: 'user', content: [...docs, { type: 'text', text: YEU_CAU }] }] });
+  const system = await skillChung('trich_hop_dong', await toChucHienTai());
+  const d = await goiMoHinh({ max_tokens: 1500, system, messages: [{ role: 'user', content: [...docs, { type: 'text', text: YEU_CAU }] }] });
   const text = (d.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n');
   const j = layJson(text);
   const pb = Array.isArray(j.phong_ban) ? j.phong_ban
