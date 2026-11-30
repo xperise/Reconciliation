@@ -8,7 +8,7 @@ import { laBuocCuoiDuyet } from '@/lib/tuan-thu/cau-hinh';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { TEN_DICH_VU, TEN_MUC_DO, TEN_PHONG_BAN, PhongBan, LoaiDichVu } from '@/lib/tuan-thu/types';
 import { thongTinGui } from '../../actions';
-import { BoQua, ChonBan, Duyet, GiaiTrinh, GoChan, KiemSoat, TaiLai, XacNhanMot, XacNhanTatCa } from './panels';
+import { BoQua, BoQuaMotO, BoQuaTatCaO, ChonBan, Duyet, GiaiTrinh, GoChan, KiemSoat, TaiLai, XacNhanMot, XacNhanTatCa } from './panels';
 import { GoiYGiaiTrinh, RaSoat } from '../../agent-ui';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 
@@ -60,7 +60,7 @@ export default async function Page({ params }: { params: { id: string } }) {
   const daFormat = lc.che_do === 'da_format';
   const cauHinh = await docCauHinhQuyTrinh();
   const dx = (b: string) => deXuatBuoc(b, canhBao, thayDoi, dyVong, laBuocCuoiDuyet(cauHinh, b) ? dangChanDs : [], { chuaChonBan: daFormat && !lc.ban_gui, banGui: lc.ban_gui }, cauHinh);
-  const chuaXn = thayDoi.filter((t) => !t.xac_nhan).length;
+  const chuaXn = thayDoi.filter((t) => !t.xac_nhan && !t.bo_qua).length;
   const suaKeToan = duocLam(n, 'ke_toan') && lc.buoc === 'cho_ke_toan';
   const gui = lc.buoc === 'cho_ceo' || lc.buoc === 'da_gui' ? await thongTinGui(lc.id) : null;
 
@@ -120,6 +120,7 @@ export default async function Page({ params }: { params: { id: string } }) {
         <div className="flex items-center justify-between mb-2">
           <h2 className="card-title m-0">{daFormat ? `Bản đã sửa thay đổi so với file kế toán (${thayDoi.length} ô)` : `App tự sửa theo bộ quy tắc (${thayDoi.length} ô)`}</h2>
           {suaKeToan && <XacNhanTatCa lanId={lc.id} con={chuaXn} />}
+          {suaKeToan && <BoQuaTatCaO lanId={lc.id} con={chuaXn} />}
         </div>
         {thayDoi.length === 0 ? <p className="empty">Raw đã đúng quy tắc, app không phải sửa ô nào.</p> : (
           <>
@@ -131,7 +132,7 @@ export default async function Page({ params }: { params: { id: string } }) {
                 <tbody>{thayDoi.slice(0, 300).map((t) => (
                   <tr key={t.id}><td>{t.dong}</td><td className="mono text-xs">{t.ma_giao_dich}</td><td>{t.cot}</td>
                     <td className="text-right mono">{fmtVnd(t.truoc)}</td><td className="text-right mono">{fmtVnd(t.sau)}</td>
-                    <td>{t.xac_nhan ? '✓' : suaKeToan ? <XacNhanMot lanId={lc.id} id={t.id} /> : ''}</td></tr>))}</tbody></table>
+                    <td>{t.xac_nhan ? '✓' : t.bo_qua ? <span className="text-[12px] text-[var(--ink-3)]">Đã bỏ qua: {t.bo_qua_ly_do}</span> : suaKeToan ? <span className="flex gap-2"><XacNhanMot lanId={lc.id} id={t.id} /><BoQuaMotO lanId={lc.id} id={t.id} /></span> : ''}</td></tr>))}</tbody></table>
             </details>
           </>
         )}

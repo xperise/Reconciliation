@@ -6,7 +6,7 @@ import { CAU_HINH_MAC_DINH, coDuyet, laBuocCuoiDuyet, type QuyTrinhCauHinh } fro
 
 export type DeXuat = { ket_luan: 'duyet' | 'tra_ve'; ly_do: string[]; luu_y: string[] };
 type CB = { id: number; ma_quy_tac: string; phong_ban: string; muc_do: string; noi_dung: string; giai_trinh: string | null; so_tien: number | null };
-type TD = { xac_nhan: boolean; ma_quy_tac: string; cot: string };
+type TD = { xac_nhan: boolean; bo_qua?: boolean; ma_quy_tac: string; cot: string };
 type DY = { buoc: string; quyet_dinh: string };
 
 /** Giải trình còn là gợi ý của agent (chưa được kế toán sửa lại) thì coi như chưa có. */
@@ -16,7 +16,8 @@ const canGiaiTrinh = (c: CB) => (c.muc_do === 'chan_gui' || c.muc_do === 'giai_t
 
 export function deXuatBuoc(buoc: string, cb: CB[], td: TD[], dy: DY[], dangChan: { phong_ban: string; ly_do: string }[] = [], tuyChon: { chuaChonBan?: boolean; banGui?: string | null } = {}, cfg: QuyTrinhCauHinh = CAU_HINH_MAC_DINH): DeXuat {
   const ly_do: string[] = [], luu_y: string[] = [];
-  const chuaXn = td.filter((t) => !t.xac_nhan).length;
+  // Ô đã xác nhận hoặc đã bỏ qua (có lý do) không còn chặn duyệt
+  const chuaXn = td.filter((t) => !t.xac_nhan && !t.bo_qua).length;
 
   // Loại bước suy ra từ cấu hình: bước duyệt đầu (kế toán), kiểm soát không duyệt (demand/supply), bước duyệt cuối (CEO)
   const laKiemSoat = !coDuyet(cfg, buoc);

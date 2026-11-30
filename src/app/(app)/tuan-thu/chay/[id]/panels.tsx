@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { FormHanhDong, KhoiDuyet, Nut, OGhi } from '../../ui';
-import { boQuaCanhBao, chanLanChay, chonBanGui, duyetBuoc, goChan, luuGiaiTrinh, taiLaiRaw, xacNhanThayDoi } from '../../actions';
+import { boQuaCanhBao, boQuaThayDoi, chanLanChay, chonBanGui, duyetBuoc, goChan, luuGiaiTrinh, taiLaiRaw, xacNhanThayDoi } from '../../actions';
 import { taiLenTrucTiep } from '../../tai-len';
 
 async function taiLaiQuaStorage(fd: FormData) {
@@ -14,6 +14,13 @@ export function XacNhanTatCa({ lanId, con }: { lanId: string; con: number }) {
   if (!con) return <span className="pill pill-stable">Đã xác nhận hết</span>;
   return <Nut chay={() => xacNhanThayDoi(lanId, 'tat_ca')} nhan={`Xác nhận app sửa đúng (${con} ô)`} kieu="btn-primary"
     xacNhan="Xác nhận toàn bộ các ô app tự sửa là đúng theo hợp đồng?" />;
+}
+export function BoQuaTatCaO({ lanId, con }: { lanId: string; con: number }) {
+  if (!con) return null;
+  return <OGhi dau="" luu={(t) => boQuaThayDoi(lanId, 'tat_ca', t)} nhan={`Bỏ qua tất cả (${con} ô)`} placeholder="Lý do bỏ qua (bắt buộc)" />;
+}
+export function BoQuaMotO({ lanId, id }: { lanId: string; id: number }) {
+  return <OGhi dau="" luu={(t) => boQuaThayDoi(lanId, [id], t)} nhan="Bỏ qua" placeholder="Lý do bỏ qua" />;
 }
 export function XacNhanMot({ lanId, id }: { lanId: string; id: number }) {
   return <Nut chay={() => xacNhanThayDoi(lanId, [id])} nhan="Xác nhận" />;

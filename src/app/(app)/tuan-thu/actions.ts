@@ -118,6 +118,27 @@ export async function taiLaiRaw(fd: FormData): Promise<KQ> {
   });
 }
 
+/** Kế toán bỏ qua xác nhận các ô app tự sửa (một ô, nhiều ô, hoặc tất cả), có lý do. Số giữ nguyên như app đã sửa. */
+export async function boQuaThayDoi(lanId: string, ids: number[] | 'tat_ca', lyDo: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc('ke_toan');
+    if (!lyDo.trim()) throw new Error('Bỏ qua xác nhận phải ghi lý do.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    let q = sb.from('tt_thay_doi').update({ bo_qua: true, bo_qua_ly_do: lyDo.trim(), bo_qua_boi: n.id, bo_qua_luc: new Date().toISOString() })
+      .eq('org_id', org).eq('lan_chay_id', lanId).eq('xac_nhan', false).eq('bo_qua', false);
+    if (ids !== 'tat_ca') q = q.in('id', ids);
+    const { data, error } = await q.select('id');
+    if (error) throw new Error(error.message);
+    const so = (data ?? []).length;
+    if (!so) throw new Error('Không có ô nào cần bỏ qua.');
+    await ghiNhatKy(sb, lanId, null, 'bo_qua_o', `Bỏ qua xác nhận ${so} ô app tự sửa: ${lyDo.trim()}`, n.email);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.bo_qua_o_tu_sua', entity: 'tt_lan_chay', entityId: lanId, after: { so, ly_do: lyDo.trim() } });
+    revalidatePath(`/tuan-thu/chay/${lanId}`);
+    return { ok: true, thongBao: `Đã bỏ qua xác nhận ${so} ô, ghi nhật ký.` };
+  });
+}
+
 export async function xacNhanThayDoi(lanId: string, ids: number[] | 'tat_ca'): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc('ke_toan');
