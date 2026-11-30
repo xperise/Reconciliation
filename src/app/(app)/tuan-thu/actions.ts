@@ -7,7 +7,7 @@ import { sendMail } from '@/lib/google/gmail';
 import { refSubject, tplBangKe } from '@/lib/email-templates';
 import { periodFull } from '@/lib/period';
 import { signedUrl } from '@/lib/storage';
-import { batBuoc, BuocDuyet, coQuyen, duocLam, gopSau, nguoiTT, QuyenTT, thamSoHieuLuc, BUCKET_TT, dsDangChan, tenAnToan } from '@/lib/tuan-thu/db';
+import { batBuoc, BuocDuyet, coQuyen, duocLam, gopSau, nguoiTT, QuyenTT, thamSoHieuLuc, BUCKET_TT, dsDangChan, tenAnToan, NguoiTT } from '@/lib/tuan-thu/db';
 import { docDongLanChay, luuTep, xuLyLanChay } from '@/lib/tuan-thu/xu-ly';
 import { deXuatBuoc, textDeXuat } from '@/lib/tuan-thu/de-xuat';
 import { PhongBan, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
@@ -18,6 +18,7 @@ import { chuanHoaMa, coChan, coDuyet, coQuyenKichHoat, trangThaiDuocDuyet, TRANG
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { skillHienHanh } from '@/lib/tuan-thu/agent';
 import { thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
+import { quyenCua, quyenMacDinh } from '@/lib/tuan-thu/quyen-quy-tac';
 import { nhomChoDayDu } from '@/lib/tuan-thu/may-trang-thai';
 import { buocBoQua, buocTiep, chuanHoaBuoc, coTheDuyet, coTheKiemSoat, DA_GUI, duocTuGui, nhomCho, nhomHienTai, quorumSuaDoiDat, trangThaiBatDau, trangThaiNhom, type NgCanh } from '@/lib/tuan-thu/may-trang-thai';
 import { themOrg } from '@/lib/tuan-thu/to-chuc';
@@ -397,15 +398,39 @@ async function guiBangKe(lanId: string) {
 // Hợp đồng, quy tắc, sửa đổi
 // ---------------------------------------------------------------------
 /** Sửa nội dung quy tắc sau khi kích hoạt. Phòng sở hữu quy tắc hoặc admin; không qua duyệt. Ghi audit trước và sau. */
+/** Kiểm quyền sửa/xoá quy tắc sau kích hoạt theo cấu hình. Ném lỗi nếu không được phép. */
+async function kiemQuyenQuyTac(sb: ReturnType<typeof supabaseAdmin>, org: string, qt: any, hoatDong: 'sua' | 'xoa', n: NguoiTT) {
+  const { data: dong } = await sb.from('tt_quyen_quy_tac').select('*').eq('org_id', org).eq('phong_ban', qt.phong_ban).maybeSingle();
+  const q = quyenCua(qt.phong_ban, dong as any);
+  const laChuPhong = n.phong_ban === qt.phong_ban;
+  const laPhongKhacDuocSua = !!n.phong_ban && q.phong_khac_sua.includes(n.phong_ban) && hoatDong === 'sua';
+  const laAdminDuocPhep = n.laAdmin && q.admin_tat_ca;
+  if (!(laChuPhong || laPhongKhacDuocSua || laAdminDuocPhep)) throw new Error('Theo cấu hình quyền quy tắc, bạn không sửa được quy tắc của phòng này.');
+  if (hoatDong === 'sua' && !q.cho_sua && !laAdminDuocPhep) throw new Error('Cấu hình không cho phép sửa quy tắc này.');
+  if (hoatDong === 'xoa' && !q.cho_xoa && !laAdminDuocPhep) throw new Error('Cấu hình không cho phép xoá quy tắc này.');
+  if (q.sau_kich_hoat === 'khong' && !laAdminDuocPhep) throw new Error('Cấu hình: quy tắc đã kích hoạt không được sửa trực tiếp.');
+  if (q.sau_kich_hoat === 'qua_duyet' && !laAdminDuocPhep) throw new Error('Quy tắc đã kích hoạt: đổi qua đề xuất sửa đổi (Hợp đồng → Sửa đổi quy tắc).');
+  return q;
+}
+
 export async function suaQuyTac(id: string, noiDung: string, giaTri: string, canCu: string): Promise<KQ> {
   return lam(async () => {
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
     const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', id).single();
     if (!qt) throw new Error('Không tìm thấy quy tắc.');
-    const n = await batBuoc(qt.phong_ban as PhongBan);
+    const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', org).eq('id', qt.hop_dong_id).single();
+    const n = await batBuoc(qt.phong_ban as PhongBan).catch(async (e) => { if (hd?.trang_thai === 'hieu_luc') return nguoiTT() as Promise<NguoiTT>; throw e; });
+    if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
+    let q = quyenMacDinh(qt.phong_ban);
+    if (hd?.trang_thai === 'hieu_luc') q = await kiemQuyenQuyTac(sb, org, qt, 'sua', n);
     if (!noiDung.trim()) throw new Error('Nội dung quy tắc không được để trống.');
-    const capNhat = { noi_dung: noiDung.trim(), gia_tri: giaTri.trim() || null, can_cu: canCu.trim() || null };
+    const day = { noi_dung: noiDung.trim(), gia_tri: giaTri.trim() || null, can_cu: canCu.trim() || null };
+    const capNhat: Record<string, any> = {};
+    for (const k of ['noi_dung', 'gia_tri', 'can_cu'] as const) {
+      if (q.truong_sua.includes(k)) capNhat[k] = day[k];
+      else if ((day as any)[k] !== (qt as any)[k]) throw new Error(`Cấu hình không cho sửa trường ${k === 'noi_dung' ? 'Nội dung' : k === 'gia_tri' ? 'Giá trị' : 'Căn cứ'} của quy tắc này.`);
+    }
     const { error } = await sb.from('tt_quy_tac').update(capNhat).eq('org_id', org).eq('id', id);
     if (error) throw new Error(error.message);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu }, after: capNhat });
@@ -421,7 +446,10 @@ export async function xoaQuyTac(id: string): Promise<KQ> {
     const org = await toChucHienTai();
     const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', id).single();
     if (!qt) throw new Error('Không tìm thấy quy tắc.');
-    const n = await batBuoc(qt.phong_ban as PhongBan);
+    const n = await batBuoc(qt.phong_ban as PhongBan).catch(async (e) => { const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('id', qt.hop_dong_id).single(); if (hd?.trang_thai === 'hieu_luc') return nguoiTT() as Promise<NguoiTT>; throw e; });
+    if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
+    const { data: hdXoa } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', org).eq('id', qt.hop_dong_id).single();
+    if (hdXoa?.trang_thai === 'hieu_luc') await kiemQuyenQuyTac(sb, org, qt, 'xoa', n);
     const { count } = await sb.from('tt_lan_chay').select('id', { count: 'exact', head: true }).eq('org_id', org).eq('hop_dong_id', qt.hop_dong_id).neq('buoc', 'da_gui');
     if (count) throw new Error(`Hợp đồng còn ${count} lần chạy chưa gửi; xoá quy tắc có thể làm sai kết quả kiểm tra. Hoàn tất hoặc xoá các lần chạy đó trước.`);
     const { error } = await sb.from('tt_quy_tac').delete().eq('org_id', org).eq('id', id);
