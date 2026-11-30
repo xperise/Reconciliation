@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { duocLam, fmtVnd, nguoiTT, NguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import Link from 'next/link';
-import { ChotQuyTac, ChotTatCa, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, TuGuiKhach } from '../client';
+import { ChotQuyTac, ChotTatCa, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, SuaXoaQuyTac, TuGuiKhach } from '../client';
 import { TheThamSo } from '../thamso-card';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
@@ -104,7 +104,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
                       <td className="text-[11.5px]">{q.can_cu}</td><td className="text-[12px]">{CACH[q.cach_kiem] ?? q.cach_kiem}</td>
                       <td className="text-[12px]">{TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO]}</td>
                       <td><span className={`pill ${CHOT[q.chot][1]}`}>{CHOT[q.chot][0]}</span>{q.chot_y_kien && <div className="text-[11px]">{q.chot_y_kien}</div>}</td>
-                      <td>{duocLam(n, pb) ? <ChotQuyTac id={q.id} chot={q.chot} yKien={q.chot_y_kien ?? ''} hopDongId={hd.id} ma={q.ma} /> : null}</td>
+                      <td>{duocLam(n, pb) ? <ChotQuyTac id={q.id} chot={q.chot} yKien={q.chot_y_kien ?? ''} hopDongId={hd.id} ma={q.ma} /> : null}{duocLam(n, pb) && hd.trang_thai === 'hieu_luc' && <div className="mt-2"><SuaXoaQuyTac id={q.id} ma={q.ma} noiDung={q.noi_dung} giaTri={q.gia_tri} canCu={q.can_cu} /></div>}</td>
                     </tr>))}</tbody></table>
               </div>
             ))}

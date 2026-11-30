@@ -2,8 +2,33 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Nut } from '../ui';
-import { capNhatHopDong, capNhatNguongTien, capNhatTuGui, chotQuyTac, chotTatCaQuyTac, kichHoatHopDong, suaThamSoNhap } from '../actions';
+import { suaQuyTac, xoaQuyTac, capNhatHopDong, capNhatNguongTien, capNhatTuGui, chotQuyTac, chotTatCaQuyTac, kichHoatHopDong, suaThamSoNhap } from '../actions';
 import type { PhongBan } from '@/lib/tuan-thu/types';
+
+/** Sửa và xoá quy tắc sau kích hoạt: phòng sở hữu hoặc admin. Không qua đề xuất hay quorum. */
+export function SuaXoaQuyTac({ id, noiDung, giaTri, canCu, ma }: { id: string; noiDung: string; giaTri: string | null; canCu: string | null; ma: string }) {
+  const [dang, setDang] = useState(false);
+  const [nd, setNd] = useState(noiDung);
+  const [gt, setGt] = useState(giaTri ?? '');
+  const [cc, setCc] = useState(canCu ?? '');
+  const [loi, setLoi] = useState('');
+  if (dang) return (
+    <div className="flex flex-col gap-1 min-w-[260px]">
+      <textarea className="field text-[12px]" rows={3} value={nd} onChange={(e) => setNd(e.target.value)} />
+      <input className="field !py-1 text-[12px]" placeholder="Giá trị" value={gt} onChange={(e) => setGt(e.target.value)} />
+      <input className="field !py-1 text-[12px]" placeholder="Căn cứ" value={cc} onChange={(e) => setCc(e.target.value)} />
+      <div className="flex gap-2">
+        <button className="btn btn-sm btn-primary" onClick={async () => { const r = await suaQuyTac(id, nd, gt, cc); if (r.ok) location.reload(); else setLoi(r.loi); }}>Lưu</button>
+        <button className="btn btn-sm" onClick={() => setDang(false)}>Huỷ</button>
+      </div>
+      {loi && <div className="text-[11px] text-[var(--red)]">{loi}</div>}
+    </div>);
+  return (
+    <div className="flex gap-2">
+      <button className="btn btn-sm" onClick={() => setDang(true)}>Sửa</button>
+      <button className="btn btn-sm" onClick={async () => { if (!confirm(`Xoá quy tắc ${ma}? Không qua duyệt.`)) return; const r = await xoaQuyTac(id); if (r.ok) location.reload(); else alert(r.loi); }}>Xoá</button>
+    </div>);
+}
 
 export function ChotQuyTac({ id, chot, yKien, hopDongId, ma }: { id: string; chot: string; yKien: string; hopDongId: string; ma: string }) {
   const [y, setY] = useState(yKien);

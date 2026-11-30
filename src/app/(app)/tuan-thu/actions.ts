@@ -396,6 +396,42 @@ async function guiBangKe(lanId: string) {
 // ---------------------------------------------------------------------
 // Hợp đồng, quy tắc, sửa đổi
 // ---------------------------------------------------------------------
+/** Sửa nội dung quy tắc sau khi kích hoạt. Phòng sở hữu quy tắc hoặc admin; không qua duyệt. Ghi audit trước và sau. */
+export async function suaQuyTac(id: string, noiDung: string, giaTri: string, canCu: string): Promise<KQ> {
+  return lam(async () => {
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', id).single();
+    if (!qt) throw new Error('Không tìm thấy quy tắc.');
+    const n = await batBuoc(qt.phong_ban as PhongBan);
+    if (!noiDung.trim()) throw new Error('Nội dung quy tắc không được để trống.');
+    const capNhat = { noi_dung: noiDung.trim(), gia_tri: giaTri.trim() || null, can_cu: canCu.trim() || null };
+    const { error } = await sb.from('tt_quy_tac').update(capNhat).eq('org_id', org).eq('id', id);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu }, after: capNhat });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: 'Đã lưu quy tắc.' };
+  });
+}
+
+/** Xoá quy tắc sau khi kích hoạt. Phòng sở hữu quy tắc hoặc admin; không qua duyệt. Không xoá khi còn lần chạy chưa gửi của hợp đồng. */
+export async function xoaQuyTac(id: string): Promise<KQ> {
+  return lam(async () => {
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', id).single();
+    if (!qt) throw new Error('Không tìm thấy quy tắc.');
+    const n = await batBuoc(qt.phong_ban as PhongBan);
+    const { count } = await sb.from('tt_lan_chay').select('id', { count: 'exact', head: true }).eq('org_id', org).eq('hop_dong_id', qt.hop_dong_id).neq('buoc', 'da_gui');
+    if (count) throw new Error(`Hợp đồng còn ${count} lần chạy chưa gửi; xoá quy tắc có thể làm sai kết quả kiểm tra. Hoàn tất hoặc xoá các lần chạy đó trước.`);
+    const { error } = await sb.from('tt_quy_tac').delete().eq('org_id', org).eq('id', id);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { ma: qt.ma, noi_dung: qt.noi_dung, phong_ban: qt.phong_ban } });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: `Đã xoá quy tắc ${qt.ma}.` };
+  });
+}
+
 export async function chotQuyTac(id: string, chot: 'dong_y' | 'can_sua' | 'cho', yKien: string): Promise<KQ> {
   return lam(async () => {
     const sb = supabaseAdmin();
