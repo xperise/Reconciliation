@@ -5,21 +5,42 @@ import { chapNhanDeXuatThamSo, suaThamSoDong } from '../actions';
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
 const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất' };
 const NHAN: Record<string, string> = {
-  ky: 'Kỳ bảng kê', ty_le_chiet_khau: 'Tỷ lệ chiết khấu (phẳng)', bac_chiet_khau: 'Chiết khấu theo mốc', phi_dich_vu: 'Phí dịch vụ',
+  ma_khach: 'Mã khách', so_hop_dong: 'Số hợp đồng', ngay_ky: 'Ngày ký', ten_khach: 'Tên khách', ky: 'Kỳ bảng kê', ty_le_chiet_khau: 'Tỷ lệ chiết khấu (phẳng)', bac_chiet_khau: 'Chiết khấu theo mốc', phi_dich_vu: 'Phí dịch vụ',
   phi_ve_theo_nhom: 'Phí vé theo hành trình', tai_khoan: 'Tài khoản nhận tiền', ben_ban: 'Bên bán', ben_mua: 'Bên mua',
   han_muc_thang: 'Hạn mức tháng', dinh_muc_phong: 'Định mức tiền phòng', dia_ban_nhom_1_2: 'Địa bàn nhóm I–II', tom_tat_dieu_khoan: 'Tóm tắt điều khoản',
 };
 
-/** Hiển thị một giá trị tham số dễ đọc: số tiền theo mốc thì tách dòng, còn lại là JSON ngắn. */
-function hienThi(v: any): string {
-  if (v === null || v === undefined) return '—';
-  if (typeof v === 'number') return v.toLocaleString('vi-VN');
+const dong = (x: any) => (x == null ? '' : Number(x).toLocaleString('vi-VN'));
+const pctText = (x: any) => `${(Number(x ?? 0) * 100).toLocaleString('vi-VN')}%`;
+const mocText = (bs: any[]) => bs.map((b: any) => `${dong(b.tu)}–${b.den == null ? 'trở lên' : dong(b.den)} đ: ${pctText(b.ty)}`).join(' · ');
+
+/** Hiển thị một mục tham số bằng chữ, không hiện JSON. */
+function hienThi(k: string, v: any): string | string[] {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'number') return dong(v) + (k === 'han_muc_thang' ? ' đ' : '');
   if (typeof v === 'string') return v;
-  if (Array.isArray(v) && v.length && v[0] && typeof v[0] === 'object' && 'ty' in v[0]) {
-    return v.map((b: any) => `${Number(b.tu).toLocaleString('vi-VN')}–${b.den == null ? 'trở lên' : Number(b.den).toLocaleString('vi-VN')} đ: ${(b.ty * 100).toLocaleString('vi-VN')}%`).join(' · ');
-  }
-  const s = JSON.stringify(v);
-  return s.length > 180 ? s.slice(0, 180) + '…' : s;
+  if (k === 'ky') return v.kieu === 'hai_dot' ? `2 đợt, cắt ngày ${v.ngay_cat ?? '?'}` : '1 kỳ/tháng';
+  if (k === 'ty_le_chiet_khau') return `Khách sạn ${pctText(v.khach_san)} · Vé ${pctText(v.ve_may_bay)}`;
+  if (k === 'phi_dich_vu') return `Khách sạn ${dong(v.khach_san)}đ · Vé ${dong(v.ve_may_bay)}đ`;
+  if (k === 'bac_chiet_khau') return [
+    ...(v.khach_san?.length ? [`Khách sạn: ${mocText(v.khach_san)}`] : []),
+    ...(v.ve_may_bay?.length ? [`Vé: ${mocText(v.ve_may_bay)}`] : []),
+  ];
+  if (k === 'phi_ve_theo_nhom' && Array.isArray(v)) return v.map((x: any) => `${x.ten}: ${dong(x.phi)}đ/vé`);
+  if (k === 'ben_ban' || k === 'ben_mua') return [v.ten, v.mst && `MST ${v.mst}`, v.dia_chi, v.dien_thoai && `ĐT ${v.dien_thoai}`].filter(Boolean) as string[];
+  if (k === 'tai_khoan') return `${v.so ?? ''}${v.ngan_hang ? ` — ${v.ngan_hang}` : ''}`;
+  if (k === 'dinh_muc_phong' && Array.isArray(v)) return v.map((g: any) => `${g.nhom}: ${(g.tu_khoa ?? []).join(', ')} — ${g.muc ? `I–II ${dong(g.muc[0])}đ · III ${dong(g.muc[1])}đ` : 'không kiểm'}`);
+  if (k === 'dia_ban_nhom_1_2' && Array.isArray(v)) return v.join(', ');
+  if (k === 'ten_trang_thai' && typeof v === 'object') return Object.entries(v).map(([a, b]) => `${a} = ${b}`);
+  if (Array.isArray(v)) return v.map((x) => (typeof x === 'object' ? Object.values(x).join(' · ') : String(x)));
+  if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${a}: ${b}`);
+  return String(v);
+}
+
+function HienGt({ k, v }: { k: string; v: any }) {
+  const r = hienThi(k, v);
+  if (Array.isArray(r)) return <div className="flex flex-col gap-0.5">{r.map((x, i) => <div key={i}>{x}</div>)}</div>;
+  return <span>{r}</span>;
 }
 
 type Mot = { tu: string; den: string; ty: string };
@@ -137,6 +158,7 @@ function SuaMuc({ k, dau, onDoi }: { k: string; dau: Gia; onDoi: (v: Gia) => voi
   }
   if (TEXT(k)) return <label className="flex flex-col gap-1 text-[12px]">Nội dung
     <textarea className="field" rows={5} defaultValue={v ?? ''} onChange={(e) => cap(e.target.value)} /></label>;
+  if (typeof v === 'string' || typeof v === 'number' || v == null) return <label className="flex flex-col gap-1 text-[12px]">{NHAN[k] ?? k}<input className="field" defaultValue={v ?? ''} onChange={(e) => cap(e.target.value)} /></label>;
   return <div className="text-[12px] text-[var(--ink-3)]">Mục này chưa có bộ nhập; liên hệ kỹ thuật để thêm.</div>;
 }
 
@@ -166,8 +188,8 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: strin
           return (
             <tr key={k}>
               <td>{NHAN[k] ?? k}</td>
-              <td>{hienThi(dang?.[k])}</td>
-              <td>{deXuat && k in deXuat ? hienThi(deXuat[k]) : <span className="text-[var(--ink-3)]">—</span>}</td>
+              <td><HienGt k={k} v={dang?.[k]} /></td>
+              <td>{deXuat && k in deXuat ? <HienGt k={k} v={deXuat[k]} /> : <span className="text-[var(--ink-3)]">—</span>}</td>
               <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
               <td className="whitespace-nowrap">
                 {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
