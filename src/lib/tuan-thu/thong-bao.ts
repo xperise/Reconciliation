@@ -68,3 +68,25 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
     }
   } catch (e) { console.error('[tuan-thu thong bao]', e); }
 }
+
+/**
+ * Việc mới cho một hoặc nhiều phòng: chuông trong app và email cho từng người thuộc phòng đó.
+ * Dùng cho việc không gắn với bước của bảng kê: bảng kê mới, đề xuất sửa đổi, quy tắc chờ chốt.
+ */
+export async function thongBaoPhong(orgId: string, roles: string[], việc: { tieuDe: string; noiDung?: string; lienKet: string; entity?: string; entityId?: string }) {
+  if (!roles.length) return;
+  try {
+    const sb = supabaseAdmin();
+    const { data: tv } = await sb.from('tt_thanh_vien').select('user_id, profiles(email)').eq('org_id', orgId).in('phong_ban', roles);
+    const daGui = new Set<string>();
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
+    for (const t of (tv ?? []) as any[]) {
+      if (daGui.has(t.user_id)) continue;
+      daGui.add(t.user_id);
+      await pushNotify({ tieuDe: việc.tieuDe, noiDung: việc.noiDung, muc: 'info', lienKet: việc.lienKet, userId: t.user_id, entity: việc.entity, entityId: việc.entityId });
+      const email = t.profiles?.email;
+      if (email) await sendMail({ to: email, subject: `[Tuân thủ bảng kê] ${việc.tieuDe}`,
+        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<pre style="font-family:Arial;white-space:pre-wrap">${việc.noiDung.replace(/</g, '&lt;')}</pre>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(() => {});
+    }
+  } catch (e) { console.error('[thong bao phong]', e); }
+}

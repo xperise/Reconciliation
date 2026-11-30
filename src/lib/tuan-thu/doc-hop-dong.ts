@@ -201,6 +201,11 @@ VIẾT GỌN: ${gioiHan}`;
     const nhatKyAgent = Object.keys(ts ?? {}).map((k) => ({ org_id: hd.org_id, hop_dong_id: hopDongId, duong_dan: k, gia_tri_cu: null, gia_tri_moi: ts[k], nguon: 'agent', ly_do: `Agent đọc hợp đồng ${hd.so_hop_dong}` }));
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);
     if (r2.error) throw new Error(r2.error.message);
+    {
+      const phongCho = [...new Set(rows.map((r: any) => r.phong_ban as string))];
+      const { thongBaoPhong } = await import('./thong-bao');
+      await thongBaoPhong(hd.org_id, phongCho, { tieuDe: `Hợp đồng ${hd.ma_khach ?? ''} đã đọc xong — quy tắc phòng bạn chờ chốt`, noiDung: `Mở hợp đồng để xem và đồng ý các quy tắc của phòng.`, lienKet: `/tuan-thu/quy-tac/${hopDongId}`, entity: 'tt_hop_dong', entityId: hopDongId });
+    }
     await sb.from('tt_hop_dong').update({ trang_thai: 'cho_chot', tom_tat_dieu_khoan: chung.tom_tat_dieu_khoan ?? null,
       cau_hoi_mo: chung.cau_hoi_mo ?? [], ...(chung.ngay_ky && !hd.ngay_ky ? { ngay_ky: chung.ngay_ky } : {}) }).eq('id', hopDongId);
     return { so_quy_tac: rows.length, cau_hoi_mo: (chung.cau_hoi_mo ?? []).length };

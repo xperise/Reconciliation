@@ -17,6 +17,8 @@ import { goiYGhepCot } from '@/lib/tuan-thu/mau-ai';
 import { chuanHoaMa, coChan, coDuyet, coQuyenKichHoat, trangThaiDuocDuyet, TRANG_THAI_CHO, vaiTroChiKiemSoat, vaiTroCoDuyet, vaiTroTheoTrangThai } from '@/lib/tuan-thu/cau-hinh';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { skillHienHanh } from '@/lib/tuan-thu/agent';
+import { thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
+import { nhomChoDayDu } from '@/lib/tuan-thu/may-trang-thai';
 import { buocBoQua, buocTiep, chuanHoaBuoc, coTheDuyet, coTheKiemSoat, DA_GUI, duocTuGui, nhomCho, nhomHienTai, quorumSuaDoiDat, trangThaiBatDau, trangThaiNhom, type NgCanh } from '@/lib/tuan-thu/may-trang-thai';
 import { themOrg } from '@/lib/tuan-thu/to-chuc';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -80,6 +82,12 @@ export async function taoLanChay(fd: FormData): Promise<KQ> {
       if (bk.length) await ghiLichSuTep(lc.id, 1, 'bk_upload', bk, n.email);
       await xuLyLanChay(lc.id);
       await baoChoPhongBan(lc.id, vaiTroChiKiemSoat(await docCauHinhQuyTrinh()) as PhongBan[], 'xu_ly');
+      {
+        const cau = await docCauHinhQuyTrinh();
+        const dau = nhomChoDayDu(cau)[0];
+        const roles = [...new Set(cau.buoc.filter((b) => (b.nhom ?? b.thuTu) === dau).map((b) => b.roleKey))];
+        await thongBaoPhong(await toChucHienTai(), roles, { tieuDe: `Bảng kê ${hd.ma_khach} tháng ${thang} mới — đến lượt bạn xử lý`, noiDung: `Vòng 1. Mở lần chạy để xem cảnh báo và xử lý.`, lienKet: `/tuan-thu/chay/${lc.id}`, entity: 'tt_lan_chay', entityId: lc.id });
+      }
     } catch (e) {
       await sb.from('tt_lan_chay').update({ loi: e instanceof Error ? e.message : String(e) }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
     }
@@ -506,6 +514,10 @@ export async function deXuatSuaDoi(fd: FormData): Promise<KQ> {
       return { ok: true, id: sd.id, thongBao: 'Loại thay đổi này không cần duyệt: đã áp dụng ngay.' };
     }
     revalidatePath('/tuan-thu/sua-doi');
+    {
+      const cau = await docCauHinhQuyTrinh();
+      await thongBaoPhong(await toChucHienTai(), cau.roles.map((r) => r.key), { tieuDe: `Đề xuất sửa đổi chờ phòng bạn đồng ý`, noiDung: `Mở trang Việc của tôi để xem và đồng ý.`, lienKet: `/tuan-thu/viec`, entity: 'tt_sua_doi', entityId: String(sd.id) });
+    }
     return { ok: true, id: sd.id };
   });
 }
