@@ -136,6 +136,17 @@ export async function suaThamSoDong(hopDongId: string, duongDan: string, giaTriJ
     const sb = supabaseAdmin();
     const bn = await banNhapThamSo(sb, hopDongId);
     let moi: any; try { moi = JSON.parse(giaTriJson); } catch { throw new Error('Giá trị không đúng định dạng JSON.'); }
+    if (duongDan === 'bac_chiet_khau' && moi) {
+      for (const loai of Object.keys(moi)) {
+        const ds = [...(moi[loai] ?? [])].sort((a: any, b: any) => a.tu - b.tu);
+        ds.forEach((b: any, i: number) => {
+          if (!(b.tu >= 0)) throw new Error(`${loai}: mốc từ phải không âm.`);
+          if (b.den !== null && !(b.den > b.tu)) throw new Error(`${loai}: mốc đến phải lớn hơn từ.`);
+          if (!(b.ty >= 0 && b.ty <= 1)) throw new Error(`${loai}: tỷ lệ phải từ 0 đến 100%.`);
+          if (i > 0 && (ds[i - 1].den === null || ds[i - 1].den > b.tu)) throw new Error(`${loai}: các mốc chồng lấn nhau.`);
+        });
+      }
+    }
     const cu = (bn.tham_so ?? {})[duongDan];
     if (JSON.stringify(cu) === JSON.stringify(moi)) return { ok: true, thongBao: 'Không có thay đổi.' };
     const tsMoi = { ...(bn.tham_so ?? {}), [duongDan]: moi };

@@ -172,6 +172,15 @@ VIẾT GỌN: ${gioiHan}`;
     const [tomTat, thamSoKq, ...theoPb] = await Promise.all(tasks);
     const chung = { ...(thamSoKq ?? {}), tom_tat_dieu_khoan: tomTat };
 
+    // Đọc lại: giữ nguyên các mục người đã sửa tay (nhật ký nguoi_sua mới nhất), chỉ làm mới đề xuất của agent
+    const { data: cuBn } = await sb.from('tt_bo_quy_tac').select('tham_so').eq('hop_dong_id', hopDongId).eq('phien_ban', 1).maybeSingle();
+    const { data: nhatCu } = await sb.from('tt_tham_so_nhat_ky').select('duong_dan, nguon, luc').eq('hop_dong_id', hopDongId).order('luc', { ascending: false });
+    const giuTay: Record<string, any> = {};
+    const daXet = new Set<string>();
+    for (const x of (nhatCu ?? []) as any[]) {
+      if (daXet.has(x.duong_dan)) continue; daXet.add(x.duong_dan);
+      if (x.nguon === 'nguoi_sua' && cuBn?.tham_so && x.duong_dan in cuBn.tham_so) giuTay[x.duong_dan] = cuBn.tham_so[x.duong_dan];
+    }
     // Ghi bản nháp (xóa bản nháp cũ nếu đọc lại)
     await sb.from('tt_quy_tac').delete().eq('hop_dong_id', hopDongId);
     await sb.from('tt_bo_quy_tac').delete().eq('hop_dong_id', hopDongId);
@@ -187,7 +196,7 @@ VIẾT GỌN: ${gioiHan}`;
     if (!Array.isArray(ts.dinh_muc_phong)) ts.dinh_muc_phong = [];
     if (!Array.isArray(ts.dia_ban_nhom_1_2)) ts.dia_ban_nhom_1_2 = [];
     const hieuLuc = hd.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
-    const r2 = await sb.from('tt_bo_quy_tac').insert(themOrg({ hop_dong_id: hopDongId, phien_ban: 1, tham_so: ts, de_xuat_agent: ts, hieu_luc_tu: hieuLuc, ghi_chu: `Agent đọc hợp đồng ${hd.so_hop_dong} (${MODEL()}) — bản nháp chờ 4 head chốt` }, hd.org_id));
+    const r2 = await sb.from('tt_bo_quy_tac').insert(themOrg({ hop_dong_id: hopDongId, phien_ban: 1, tham_so: { ...ts, ...giuTay }, de_xuat_agent: ts, hieu_luc_tu: hieuLuc, ghi_chu: `Agent đọc hợp đồng ${hd.so_hop_dong} (${MODEL()}) — bản nháp chờ 4 head chốt` }, hd.org_id));
     // Nhật ký: agent đã tự áp từng mục vào bản nháp
     const nhatKyAgent = Object.keys(ts ?? {}).map((k) => ({ org_id: hd.org_id, hop_dong_id: hopDongId, duong_dan: k, gia_tri_cu: null, gia_tri_moi: ts[k], nguon: 'agent', ly_do: `Agent đọc hợp đồng ${hd.so_hop_dong}` }));
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);

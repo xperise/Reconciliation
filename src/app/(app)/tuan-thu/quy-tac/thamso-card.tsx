@@ -22,10 +22,70 @@ function hienThi(v: any): string {
   return s.length > 180 ? s.slice(0, 180) + '…' : s;
 }
 
+type Mot = { tu: string; den: string; ty: string };
+type Nhom = { ten: string; noi_dia: boolean; tu_khoa: string; phi: string };
+const soTu = (x: string) => Number(String(x ?? '').replace(/[^\d.]/g, ''));
+
+/** Bộ nhập mốc chiết khấu cho từng loại dịch vụ: từ, đến (trống = trở lên), tỷ lệ %. */
+function BacSua({ dau, onDoi }: { dau: Record<string, any[]>; onDoi: (v: Record<string, any[]>) => void }) {
+  const kieu = (loai: string, ten: string, ds0: any[]) => {
+    const init: Mot[] = (ds0 ?? []).map((b: any) => ({ tu: String(b.tu), den: b.den == null ? '' : String(b.den), ty: String(+(b.ty * 100).toFixed(4)) }));
+    return { loai, ten, init };
+  };
+  const cac = [kieu('khach_san', 'Khách sạn', dau?.khach_san ?? []), kieu('ve_may_bay', 'Vé máy bay', dau?.ve_may_bay ?? [])];
+  const [rows, setRows] = useState<Record<string, Mot[]>>(Object.fromEntries(cac.map((c) => [c.loai, c.init])));
+  const cap = (next: Record<string, Mot[]>) => {
+    setRows(next);
+    const out: Record<string, any[]> = {};
+    for (const [loai, ds] of Object.entries(next)) if (ds.length) out[loai] = ds.map((r) => ({ tu: soTu(r.tu), den: r.den.trim() === '' ? null : soTu(r.den), ty: soTu(r.ty) / 100 })).sort((a, b) => a.tu - b.tu);
+    onDoi(out);
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      {cac.map((c) => (
+        <div key={c.loai} className="flex flex-col gap-2 text-[12px]">
+          <b>{c.ten} — mốc theo tổng giá trị tháng</b>
+          {(rows[c.loai] ?? []).map((r, i) => (
+            <div key={i} className="grid gap-2" style={{ gridTemplateColumns: '1fr 1fr 1fr auto' }}>
+              <input className="field" placeholder="Từ (đ)" value={r.tu} onChange={(e) => cap({ ...rows, [c.loai]: rows[c.loai].map((x, j) => j === i ? { ...x, tu: e.target.value } : x) })} />
+              <input className="field" placeholder="Đến (trống = trở lên)" value={r.den} onChange={(e) => cap({ ...rows, [c.loai]: rows[c.loai].map((x, j) => j === i ? { ...x, den: e.target.value } : x) })} />
+              <input className="field" placeholder="Tỷ lệ %" value={r.ty} onChange={(e) => cap({ ...rows, [c.loai]: rows[c.loai].map((x, j) => j === i ? { ...x, ty: e.target.value } : x) })} />
+              <button type="button" className="btn btn-sm" onClick={() => cap({ ...rows, [c.loai]: rows[c.loai].filter((_, j) => j !== i) })}>Xoá</button>
+            </div>))}
+          <div><button type="button" className="btn btn-sm" onClick={() => cap({ ...rows, [c.loai]: [...(rows[c.loai] ?? []), { tu: '', den: '', ty: '' }] })}>+ Thêm mốc</button></div>
+        </div>))}
+    </div>
+  );
+}
+
+/** Bộ nhập phí vé theo nhóm hành trình: tên nhóm, nội địa, địa danh nhận diện (cách nhau dấu phẩy), phí đ/vé/lượt. */
+function PhiSua({ dau, onDoi }: { dau: any[]; onDoi: (v: any[]) => void }) {
+  const [rows, setRows] = useState<Nhom[]>((dau ?? []).map((x: any) => ({ ten: x.ten ?? '', noi_dia: !!x.noi_dia, tu_khoa: (x.tu_khoa ?? []).join(', '), phi: String(x.phi ?? '') })));
+  const cap = (next: Nhom[]) => {
+    setRows(next);
+    onDoi(next.filter((r) => r.ten.trim()).map((r) => ({ ten: r.ten.trim(), ...(r.noi_dia ? { noi_dia: true } : {}), ...(!r.noi_dia && r.tu_khoa.trim() ? { tu_khoa: r.tu_khoa.split(',').map((t) => t.trim()).filter(Boolean) } : {}), phi: soTu(r.phi) })));
+  };
+  return (
+    <div className="flex flex-col gap-2 text-[12px]">
+      {rows.map((r, i) => (
+        <div key={i} className="grid gap-2" style={{ gridTemplateColumns: '1.2fr auto 1.6fr 0.8fr auto' }}>
+          <input className="field" placeholder="Tên nhóm" value={r.ten} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, ten: e.target.value } : x))} />
+          <label className="flex items-center gap-1"><input type="checkbox" checked={r.noi_dia} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, noi_dia: e.target.checked } : x))} /> Nội địa</label>
+          <input className="field" placeholder="Địa danh nhận diện, cách nhau dấu phẩy" disabled={r.noi_dia} value={r.tu_khoa} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, tu_khoa: e.target.value } : x))} />
+          <input className="field" placeholder="Phí đ/vé/lượt" value={r.phi} onChange={(e) => cap(rows.map((x, j) => j === i ? { ...x, phi: e.target.value } : x))} />
+          <button type="button" className="btn btn-sm" onClick={() => cap(rows.filter((_, j) => j !== i))}>Xoá</button>
+        </div>))}
+      <div><button type="button" className="btn btn-sm" onClick={() => cap([...rows, { ten: '', noi_dia: false, tu_khoa: '', phi: '' }])}>+ Thêm nhóm</button></div>
+      <div className="text-[var(--ink-3)]">Nhóm quốc tế còn lại không cần địa danh: để trống, đặt là nhóm mặc định.</div>
+    </div>
+  );
+}
+
 export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[] }) {
   const khoa = [...new Set([...Object.keys(deXuat ?? {}), ...Object.keys(dang ?? {})])];
   const [dangSua, setDangSua] = useState<string | null>(null);
   const [gia, setGia] = useState('');
+  const [giaCoCau, setGiaCoCau] = useState<any>(null);
   const [lyDo, setLyDo] = useState('');
   const [thongBao, setThongBao] = useState('');
   const daKichHoat = trangThai === 'hieu_luc';
@@ -52,17 +112,19 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: strin
               <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
               <td className="whitespace-nowrap">
                 {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
-                {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGia(JSON.stringify(dang?.[k] ?? null, null, 2)); setLyDo(''); }}>Sửa</button>}
+                {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGia(JSON.stringify(dang?.[k] ?? null, null, 2)); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
               </td>
             </tr>);
         })}</tbody>
       </table>
       {dangSua && <div className="card card-pad flex flex-col gap-2">
         <div className="text-[12px]"><b>Sửa: {NHAN[dangSua] ?? dangSua}</b> — nhập giá trị dạng JSON cho mục này. Lý do không bắt buộc; agent và người sửa đều thấy trong nhật ký.</div>
-        <textarea className="field mono text-[11.5px]" rows={8} value={gia} onChange={(e) => setGia(e.target.value)} />
+        {dangSua === 'bac_chiet_khau' ? <BacSua dau={dang?.bac_chiet_khau ?? {}} onDoi={(v) => setGia(JSON.stringify(v))} />
+          : dangSua === 'phi_ve_theo_nhom' ? <PhiSua dau={dang?.phi_ve_theo_nhom ?? []} onDoi={(v) => setGia(JSON.stringify(v))} />
+          : <textarea className="field mono text-[11.5px]" rows={8} value={gia} onChange={(e) => setGia(e.target.value)} />}
         <input className="field" placeholder="Lý do (không bắt buộc)" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
         <div className="flex gap-2">
-          <button className="btn btn-primary btn-sm" onClick={async () => { const r = await suaThamSoDong(hdId, dangSua, gia, lyDo); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Lưu thay đổi</button>
+          <button className="btn btn-primary btn-sm" onClick={async () => { const v = dangSua === 'bac_chiet_khau' || dangSua === 'phi_ve_theo_nhom' ? (gia || JSON.stringify(giaCoCau ?? null)) : gia; const r = await suaThamSoDong(hdId, dangSua, v, lyDo); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Lưu thay đổi</button>
           <button className="btn btn-sm" onClick={() => setDangSua(null)}>Huỷ</button>
         </div>
       </div>}
