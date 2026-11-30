@@ -1,16 +1,53 @@
-import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { PageHeader } from '@/components/PageHeader';
 import { duocLam, nguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import { GoiYSkill, KiemTraClaude, SuaSkill } from '../agent-ui';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
+import { AGENT_CHUNG, MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
+import { quyenAgentChung } from './chung-actions';
+import { AgentChungPanel, type MucAgentChung, type DeXuat } from './chung-panel';
+import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 const PB: PhongBan[] = ['ke_toan', 'demand', 'supply', 'ceo'];
 
-export default async function Page({ searchParams }: { searchParams: { pb?: string } }) {
+export default async function Page({ searchParams }: { searchParams: { pb?: string; tab?: string } }) {
   const n = (await nguoiTT())!;
+  const org = await toChucHienTai();
+  const sbChung = supabaseAdmin();
+  const quyenMoi = await Promise.all(AGENT_CHUNG.map(async (ma) => ({ ma, quyen: await quyenAgentChung(n, ma) })));
+  const coQuyenChung = quyenMoi.some((x) => x.quyen);
+  const tabChung = searchParams.tab === 'chung' && coQuyenChung;
+  const tabs = (
+    <nav className="tabs mb-4">
+      <Link className={`tab ${tabChung ? '' : 'on'}`} href="/tuan-thu/agent">Agent của tôi</Link>
+      {coQuyenChung && <Link className={`tab ${tabChung ? 'on' : ''}`} href="/tuan-thu/agent?tab=chung">Agent chung</Link>}
+    </nav>
+  );
+  if (tabChung) {
+    const items: MucAgentChung[] = await Promise.all(AGENT_CHUNG.map(async (ma) => {
+      const { data: vs } = await sbChung.from('tt_agent_chung').select('phien_ban, ten, mo_ta, noi_dung, ly_do, luc').eq('org_id', org).eq('ma', ma).order('phien_ban', { ascending: false });
+      const v0: any = (vs ?? [])[0];
+      const quyen = quyenMoi.find((x) => x.ma === ma)!.quyen;
+      return { ma, ten: v0?.ten ?? MAC_DINH_CHUNG[ma].ten, mo_ta: v0?.mo_ta ?? MAC_DINH_CHUNG[ma].mo_ta, phien_ban: v0?.phien_ban ?? 0, noi_dung: v0?.noi_dung ?? MAC_DINH_CHUNG[ma].noi_dung, quyen, lichSu: ((vs ?? []) as any[]).map((x) => ({ phien_ban: x.phien_ban, ly_do: x.ly_do, luc: x.luc })) };
+    }));
+    let dsDx: any[] = [];
+    if (n.laAdmin || items.some((x) => x.quyen === 'admin')) {
+      const { data } = await sbChung.from('tt_agent_chung_de_xuat').select('id, ma, noi_dung_moi, ly_do, phong_ban, nguoi_email, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet').order('luc', { ascending: false });
+      dsDx = data ?? [];
+    } else if (n.phong_ban) {
+      const { data } = await sbChung.from('tt_agent_chung_de_xuat').select('id, ma, noi_dung_moi, ly_do, phong_ban, nguoi_email, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet').eq('phong_ban', n.phong_ban).order('luc', { ascending: false });
+      dsDx = data ?? [];
+    }
+    return (
+      <>
+        <PageHeader eyebrow="Tuân thủ bảng kê" title="Quản lý Agent" description="Agent chung dùng cho mọi phòng: ghép cột mẫu, trích hợp đồng, đọc hợp đồng. Phòng được phân quyền đề xuất sửa; admin duyệt rồi mới thành phiên bản mới." />
+        {tabs}
+        <AgentChungPanel items={items} dangCho={dsDx as DeXuat[]} laAdmin={!!(n.laAdmin || n.quyen?.includes('quan_tri'))} />
+      </>
+    );
+  }
   const choPhep = PB.filter((p) => duocLam(n, p));
   const pb = (choPhep.includes(searchParams.pb as PhongBan) ? searchParams.pb : n.phong_ban ?? choPhep[0]) as PhongBan;
   const sb = supabaseAdmin();
@@ -24,7 +61,8 @@ export default async function Page({ searchParams }: { searchParams: { pb?: stri
   const soLanDung = (v: number) => ((dung ?? []) as any[]).filter((d) => d.skill_phien_ban === v).length;
   return (
     <>
-      <PageHeader eyebrow="Tuân thủ bảng kê" title={`Agent ${TEN_PHONG_BAN[pb]}`}
+      {tabs}
+      <PageHeader eyebrow="Tuân thủ bảng kê" title={`Quản lý Agent · ${TEN_PHONG_BAN[pb]}`}
         description="Skill là bộ hướng dẫn agent đọc mỗi lần làm việc (chat, rà soát bước duyệt, phân tích sửa đổi). Sửa skill tạo phiên bản mới; mỗi lần duyệt ghi lại phiên bản skill đang dùng. Khi head duyệt khác đề xuất của agent, app tạo gợi ý bổ sung skill để head nhận hoặc bỏ qua."
         action={choPhep.length > 1 ? <div className="flex gap-1">{choPhep.map((p) => <Link key={p} href={`/tuan-thu/agent?pb=${p}`} className={`btn btn-sm ${p === pb ? 'btn-primary' : ''}`}>{TEN_PHONG_BAN[p]}</Link>)}</div> : undefined} />
       <div className="card card-pad mb-4 flex items-start gap-3 flex-wrap"><KiemTraClaude /><span className="text-[12px] text-[var(--ink-3)]">Gọi thử mô hình AI đang cấu hình (OpenAI hoặc Claude): kiểm tra key, model, và khả năng đọc PDF (cần cho Thêm hợp đồng).</span></div>

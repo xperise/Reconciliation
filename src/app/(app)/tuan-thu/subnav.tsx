@@ -9,7 +9,7 @@ const MUC = [
   { href: '/tuan-thu/ceo', label: 'Tổng quan CEO' },
   { href: '/tuan-thu/cau-hinh', label: 'Cấu hình' },
   { href: '/tuan-thu/quy-tac', label: 'Hợp đồng, quy tắc & mẫu' },
-  { href: '/tuan-thu/agent', label: 'Agent của tôi' },
+  { href: '/tuan-thu/agent', label: 'Quản lý Agent' },
 ];
 
 export function SubNav({ laAdmin, vaiTro }: { laAdmin: boolean; vaiTro: string }) {

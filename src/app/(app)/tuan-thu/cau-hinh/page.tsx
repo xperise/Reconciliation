@@ -6,6 +6,8 @@ import { CauHinhEditor } from './editor';
 import { QuorumLoai } from './quorum-loai';
 import { ThuVien } from './thu-vien';
 import { QuyenQuyTacEditor } from './quyen-quy-tac';
+import { QuyenAgentChungEditor } from './quyen-agent-chung';
+import { AGENT_CHUNG, MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
 import { quyenCua } from '@/lib/tuan-thu/quyen-quy-tac';
 import ThanhVienPage from '../thanh-vien/page';
 import Link from 'next/link';
@@ -24,6 +26,7 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
   const cau = await docCauHinhQuyTrinh(org);
   const { data: tvRows } = await supabaseAdmin().from('tt_thanh_vien').select('user_id, phong_ban, profiles(email, full_name)').eq('org_id', org);
   const { data: quyenRows } = await supabaseAdmin().from('tt_quyen_quy_tac').select('*').eq('org_id', org);
+  const { data: quyenAgentRows } = await supabaseAdmin().from('tt_agent_chung_quyen').select('ma, phong_ban').eq('org_id', org);
   const { data: loaiRows } = await supabaseAdmin().from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', org).order('loai');
   const loai = ((loaiRows ?? []) as any[]).map((r) => ({ loai: r.loai as string, ten: r.ten as string, buocKeys: (r.buoc_keys ?? []) as string[], canDuyet: r.can_duyet !== false }));
   const thanhVien = ((tvRows ?? []) as any[]).map((t) => ({ id: t.user_id as string, role: t.phong_ban as string, ten: (t.profiles?.full_name || t.profiles?.email || t.user_id) as string }));
@@ -38,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
       {tab === 'thu-vien' ? <ThuVien mau={mau} /> : tab === 'quy-trinh' ? (<>
         <CauHinhEditor roles={cau.roles} buoc={cau.buoc} thanhVien={thanhVien} />
         <QuorumLoai loai={loai} buoc={cau.buoc.map((b) => ({ key: b.key, roleKey: b.roleKey }))} />
+        <QuyenAgentChungEditor agents={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten }))} roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={Object.fromEntries(AGENT_CHUNG.map((ma) => [ma, ((quyenAgentRows ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban as string)]))} />
         <QuyenQuyTacEditor roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={cau.roles.map((r) => quyenCua(r.key, (quyenRows ?? []).find((x: any) => x.phong_ban === r.key) ?? null))} />
       </>) : <ThanhVienPage />}
     </>
