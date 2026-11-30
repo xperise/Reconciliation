@@ -4,6 +4,7 @@ import { duocLam, fmtVnd, nguoiTT, NguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import Link from 'next/link';
 import { ChotQuyTac, ChotTatCa, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, TuGuiKhach } from '../client';
+import { TheThamSo } from '../thamso-card';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -56,6 +57,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
           sb.from('tt_bo_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('phien_ban', { ascending: false }),
         ]);
         const hienHanh = (bo ?? [])[0];
+        const { data: nhatThamSo } = await sb.from('tt_tham_so_nhat_ky').select('luc, duong_dan, gia_tri_cu, gia_tri_moi, nguon, ly_do, nguoi_email').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('luc', { ascending: false }).limit(60);
         const theoPb = (['ke_toan', 'demand', 'supply', 'ceo'] as PhongBan[]).map((pb) => ({ pb, ds: (qt ?? []).filter((q: any) => q.phong_ban === pb) }));
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
@@ -82,8 +84,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               <div className="grid gap-4 md:grid-cols-2 mt-4">
                 <div>
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
-                  <table className="tbl"><tbody>{hienHanh && tomTatThamSo(hienHanh.tham_so).map(([k, v]) => <tr key={k}><td className="w-[40%]">{k}</td><td>{v}</td></tr>)}</tbody></table>
-                  {hienHanh && hd.trang_thai !== 'hieu_luc' && <SuaThamSo id={hd.id} dau={JSON.stringify(hienHanh.tham_so, null, 2)} />}
+                  {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} />}
                 </div>
                 <div>
                   <p className="label mb-1">Các phiên bản</p>

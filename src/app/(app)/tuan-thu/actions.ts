@@ -118,6 +118,61 @@ export async function taiLaiRaw(fd: FormData): Promise<KQ> {
   });
 }
 
+/** Đường dẫn một tham số cấp cao nhất (ví dụ "bac_chiet_khau") trong bản nháp v1 của hợp đồng. */
+async function banNhapThamSo(sb: ReturnType<typeof supabaseAdmin>, hopDongId: string) {
+  const org = await toChucHienTai();
+  const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', org).eq('id', hopDongId).single();
+  if (!hd) throw new Error('Không tìm thấy hợp đồng.');
+  if (hd.trang_thai === 'hieu_luc') throw new Error('Hợp đồng đã kích hoạt — đổi tham số qua đề xuất sửa đổi.');
+  const { data: bn } = await sb.from('tt_bo_quy_tac').select('id, tham_so, de_xuat_agent').eq('org_id', org).eq('hop_dong_id', hopDongId).eq('phien_ban', 1).single();
+  if (!bn) throw new Error('Chưa có bản nháp tham số.');
+  return bn;
+}
+
+/** Ai cũng sửa được một mục tham số trong bản nháp (trước kích hoạt). Lý do không bắt buộc; nhật ký ghi mọi thay đổi. */
+export async function suaThamSoDong(hopDongId: string, duongDan: string, giaTriJson: string, lyDo: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc();
+    const sb = supabaseAdmin();
+    const bn = await banNhapThamSo(sb, hopDongId);
+    let moi: any; try { moi = JSON.parse(giaTriJson); } catch { throw new Error('Giá trị không đúng định dạng JSON.'); }
+    const cu = (bn.tham_so ?? {})[duongDan];
+    if (JSON.stringify(cu) === JSON.stringify(moi)) return { ok: true, thongBao: 'Không có thay đổi.' };
+    const tsMoi = { ...(bn.tham_so ?? {}), [duongDan]: moi };
+    const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
+    if (error) throw new Error(error.message);
+    await sb.from('tt_tham_so_nhat_ky').insert(themOrg({ hop_dong_id: hopDongId, duong_dan: duongDan, gia_tri_cu: cu ?? null, gia_tri_moi: moi, nguon: 'nguoi_sua', ly_do: lyDo.trim() || null, nguoi_email: n.email }, await toChucHienTai()));
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: 'Đã lưu thay đổi.' };
+  });
+}
+
+/** Chấp nhận đề xuất của agent cho một mục hoặc cho tất cả mục đang khác đề xuất. */
+export async function chapNhanDeXuatThamSo(hopDongId: string, duongDan: string[] | 'tat_ca'): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc();
+    const sb = supabaseAdmin();
+    const bn = await banNhapThamSo(sb, hopDongId);
+    const deXuat = bn.de_xuat_agent ?? {};
+    const cacKhoa = duongDan === 'tat_ca' ? Object.keys(deXuat) : duongDan;
+    const tsMoi = { ...(bn.tham_so ?? {}) };
+    const nhat: any[] = [];
+    const org = await toChucHienTai();
+    for (const k of cacKhoa) {
+      if (!(k in deXuat)) continue;
+      if (JSON.stringify(tsMoi[k]) === JSON.stringify(deXuat[k])) continue;
+      nhat.push(themOrg({ hop_dong_id: hopDongId, duong_dan: k, gia_tri_cu: tsMoi[k] ?? null, gia_tri_moi: deXuat[k], nguon: 'chap_nhan_agent', ly_do: 'Chấp nhận đề xuất của agent', nguoi_email: n.email }, org));
+      tsMoi[k] = deXuat[k];
+    }
+    if (!nhat.length) return { ok: true, thongBao: 'Không có mục nào khác đề xuất.' };
+    const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
+    if (error) throw new Error(error.message);
+    await sb.from('tt_tham_so_nhat_ky').insert(nhat);
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: `Đã chấp nhận ${nhat.length} mục đề xuất.` };
+  });
+}
+
 /** Kế toán bỏ qua xác nhận các ô app tự sửa (một ô, nhiều ô, hoặc tất cả), có lý do. Số giữ nguyên như app đã sửa. */
 export async function boQuaThayDoi(lanId: string, ids: number[] | 'tat_ca', lyDo: string): Promise<KQ> {
   return lam(async () => {
