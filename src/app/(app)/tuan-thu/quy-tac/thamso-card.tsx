@@ -81,6 +81,65 @@ function PhiSua({ dau, onDoi }: { dau: any[]; onDoi: (v: any[]) => void }) {
   );
 }
 
+const TEXT = (k: string) => k === 'tom_tat_dieu_khoan';
+type Gia = any;
+
+/** Bộ nhập có cấu trúc cho từng mục tham số. Trả về giá trị đúng kiểu để lưu, không hiện JSON cho người dùng. */
+function SuaMuc({ k, dau, onDoi }: { k: string; dau: Gia; onDoi: (v: Gia) => void }) {
+  const [v, setV] = useState<any>(dau);
+  const cap = (x: any) => { setV(x); onDoi(x); };
+  const num = (x: any) => Number(String(x ?? '').replace(/[^\d.-]/g, ''));
+  const input = (val: any, on: (t: string) => void, ph = '') => <input className="field" value={val ?? ''} placeholder={ph} onChange={(e) => on(e.target.value)} />;
+
+  if (k === 'ky') {
+    const hai = v?.kieu === 'hai_dot';
+    return <div className="flex flex-col gap-2 text-[12px]">
+      <label><input type="radio" checked={!hai} onChange={() => cap({ kieu: 'thang' })} /> 1 kỳ/tháng</label>
+      <label><input type="radio" checked={hai} onChange={() => cap({ kieu: 'hai_dot', ngay_cat: v?.ngay_cat ?? 15 })} /> 2 đợt</label>
+      {hai && <label className="flex items-center gap-2">Ngày cuối đợt 1 <input className="field w-24" value={v?.ngay_cat ?? ''} onChange={(e) => cap({ kieu: 'hai_dot', ngay_cat: num(e.target.value) })} /></label>}
+    </div>;
+  }
+  if (k === 'ty_le_chiet_khau' || k === 'phi_dich_vu') {
+    const don = k === 'ty_le_chiet_khau' ? '%' : 'đ';
+    const giai = (x: any) => (k === 'ty_le_chiet_khau' ? (x ?? 0) * 100 : x ?? 0);
+    return <div className="grid gap-3 md:grid-cols-2 text-[12px]">
+      <label className="flex flex-col gap-1">Khách sạn ({don}) <input className="field" value={giai(v?.khach_san)} onChange={(e) => { const x = num(e.target.value); cap({ ...v, khach_san: k === 'ty_le_chiet_khau' ? x / 100 : x }); }} /></label>
+      <label className="flex flex-col gap-1">Vé máy bay ({don}) <input className="field" value={giai(v?.ve_may_bay)} onChange={(e) => { const x = num(e.target.value); cap({ ...v, ve_may_bay: k === 'ty_le_chiet_khau' ? x / 100 : x }); }} /></label>
+    </div>;
+  }
+  if (k === 'tai_khoan') return <div className="grid gap-3 md:grid-cols-2 text-[12px]">
+    <label className="flex flex-col gap-1">Số tài khoản {input(v?.so, (t) => cap({ ...v, so: t }))}</label>
+    <label className="flex flex-col gap-1">Ngân hàng, chi nhánh {input(v?.ngan_hang, (t) => cap({ ...v, ngan_hang: t }))}</label></div>;
+  if (k === 'ben_ban' || k === 'ben_mua') return <div className="grid gap-3 md:grid-cols-2 text-[12px]">
+    {(['ten', 'mst', 'dia_chi', 'dien_thoai'] as const).map((f) => <label key={f} className="flex flex-col gap-1">{({ ten: 'Tên', mst: 'Mã số thuế', dia_chi: 'Địa chỉ', dien_thoai: 'Điện thoại' } as any)[f]} {input(v?.[f], (t) => cap({ ...v, [f]: t }))}</label>)}</div>;
+  if (k === 'han_muc_thang') return <label className="flex flex-col gap-1 text-[12px] max-w-xs">Hạn mức/tháng (đ) <input className="field" value={v ?? ''} onChange={(e) => cap(num(e.target.value))} /></label>;
+  if (k === 'dia_ban_nhom_1_2') return <label className="flex flex-col gap-1 text-[12px]">Từ khoá địa danh nhóm I–II, cách nhau dấu phẩy
+    <input className="field" value={(v ?? []).join(', ')} onChange={(e) => cap(e.target.value.split(',').map((x: string) => x.trim()).filter(Boolean))} /></label>;
+  if (k === 'dinh_muc_phong') {
+    const rows: any[] = Array.isArray(v) ? v : [];
+    const set = (r: any[]) => cap(r);
+    return <div className="flex flex-col gap-2 text-[12px]">
+      {rows.map((g, i) => <div key={i} className="grid gap-2" style={{ gridTemplateColumns: '1fr 1.4fr 1fr 1fr auto' }}>
+        {input(g.nhom, (t) => set(rows.map((x, j) => j === i ? { ...x, nhom: t } : x)), 'Nhóm')}
+        {input((g.tu_khoa ?? []).join(', '), (t) => set(rows.map((x, j) => j === i ? { ...x, tu_khoa: t.split(',').map((y) => y.trim()).filter(Boolean) } : x)), 'Từ khoá chức danh')}
+        {input(g.muc ? g.muc[0] : '', (t) => set(rows.map((x, j) => j === i ? { ...x, muc: [num(t), x.muc?.[1] ?? 0] } : x)), 'Nhóm I–II (đ/đêm)')}
+        {input(g.muc ? g.muc[1] : '', (t) => set(rows.map((x, j) => j === i ? { ...x, muc: [x.muc?.[0] ?? 0, num(t)] } : x)), 'Nhóm III (đ/đêm)')}
+        <button type="button" className="btn btn-sm" onClick={() => set(rows.filter((_, j) => j !== i))}>Xoá</button>
+      </div>)}
+      <div><button type="button" className="btn btn-sm" onClick={() => set([...rows, { nhom: '', tu_khoa: [], muc: [0, 0] }])}>+ Thêm nhóm đối tượng</button></div>
+      <div className="text-[var(--ink-3)]">Để trống nhóm I–II hoặc nhóm III nếu là phòng Suite (không kiểm định mức).</div>
+    </div>;
+  }
+  if (k === 'ten_trang_thai') {
+    const lines = Object.entries(v ?? {}).map(([a, b]) => `${a} = ${b}`).join('\n');
+    return <label className="flex flex-col gap-1 text-[12px]">Nhãn trạng thái raw, mỗi dòng: mã = nhãn
+      <textarea className="field" rows={4} defaultValue={lines} onChange={(e) => cap(Object.fromEntries(e.target.value.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0]).map((p) => [p[0], p[1]])))} /></label>;
+  }
+  if (TEXT(k)) return <label className="flex flex-col gap-1 text-[12px]">Nội dung
+    <textarea className="field" rows={5} defaultValue={v ?? ''} onChange={(e) => cap(e.target.value)} /></label>;
+  return <div className="text-[12px] text-[var(--ink-3)]">Mục này chưa có bộ nhập; liên hệ kỹ thuật để thêm.</div>;
+}
+
 export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[] }) {
   const khoa = [...new Set([...Object.keys(deXuat ?? {}), ...Object.keys(dang ?? {})])];
   const [dangSua, setDangSua] = useState<string | null>(null);
@@ -112,19 +171,19 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: strin
               <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
               <td className="whitespace-nowrap">
                 {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
-                {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGia(JSON.stringify(dang?.[k] ?? null, null, 2)); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
+                {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
               </td>
             </tr>);
         })}</tbody>
       </table>
       {dangSua && <div className="card card-pad flex flex-col gap-2">
         <div className="text-[12px]"><b>Sửa: {NHAN[dangSua] ?? dangSua}</b> — nhập giá trị dạng JSON cho mục này. Lý do không bắt buộc; agent và người sửa đều thấy trong nhật ký.</div>
-        {dangSua === 'bac_chiet_khau' ? <BacSua dau={dang?.bac_chiet_khau ?? {}} onDoi={(v) => setGia(JSON.stringify(v))} />
-          : dangSua === 'phi_ve_theo_nhom' ? <PhiSua dau={dang?.phi_ve_theo_nhom ?? []} onDoi={(v) => setGia(JSON.stringify(v))} />
-          : <textarea className="field mono text-[11.5px]" rows={8} value={gia} onChange={(e) => setGia(e.target.value)} />}
+        {dangSua === 'bac_chiet_khau' ? <BacSua dau={dang?.bac_chiet_khau ?? {}} onDoi={(v) => setGiaCoCau(v)} />
+          : dangSua === 'phi_ve_theo_nhom' ? <PhiSua dau={dang?.phi_ve_theo_nhom ?? []} onDoi={(v) => setGiaCoCau(v)} />
+          : <SuaMuc k={dangSua} dau={dang?.[dangSua]} onDoi={(v) => setGiaCoCau(v)} />}
         <input className="field" placeholder="Lý do (không bắt buộc)" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
         <div className="flex gap-2">
-          <button className="btn btn-primary btn-sm" onClick={async () => { const v = dangSua === 'bac_chiet_khau' || dangSua === 'phi_ve_theo_nhom' ? (gia || JSON.stringify(giaCoCau ?? null)) : gia; const r = await suaThamSoDong(hdId, dangSua, v, lyDo); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Lưu thay đổi</button>
+          <button className="btn btn-primary btn-sm" onClick={async () => { const r = await suaThamSoDong(hdId, dangSua, JSON.stringify(giaCoCau ?? null), lyDo); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Lưu thay đổi</button>
           <button className="btn btn-sm" onClick={() => setDangSua(null)}>Huỷ</button>
         </div>
       </div>}

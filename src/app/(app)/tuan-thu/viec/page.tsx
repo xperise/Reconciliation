@@ -1,0 +1,100 @@
+import Link from 'next/link';
+import { PageHeader } from '@/components/PageHeader';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { nguoiTT } from '@/lib/tuan-thu/db';
+import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
+import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
+import { coTheDuyet, coTheKiemSoat, nhomHienTai } from '@/lib/tuan-thu/may-trang-thai';
+import { TEN_PHONG_BAN, TEN_MUC_DO } from '@/lib/tuan-thu/types';
+
+export const dynamic = 'force-dynamic';
+
+type Viec = { ma: string; tieuDe: string; chiTiet: string; href: string; uuTien: number };
+
+/**
+ * Việc của tôi: danh sách việc đang chờ đúng người đăng nhập, theo vai trò.
+ * Gom từ: bảng kê chờ phòng mình, cảnh báo chờ giải trình, quy tắc chờ chốt, đề xuất sửa đổi chờ đồng ý.
+ */
+export default async function Page() {
+  const n = await nguoiTT();
+  if (!n) return <p className="p-6 text-[var(--ink-2)]">Hãy đăng nhập để xem việc của bạn.</p>;
+  const org = await toChucHienTai();
+  const sb = supabaseAdmin();
+  const cau = await docCauHinhQuyTrinh(org);
+  const pb = n.phong_ban ?? '';
+  const viec: Viec[] = [];
+
+  // 1) Bảng kê đang ở bước phòng mình (hoặc CEO)
+  const { data: runs } = await sb.from('tt_lan_chay').select('id, buoc, vong, thang, dot, hop_dong_id, tt_hop_dong(ma_khach)')
+    .eq('org_id', org).neq('buoc', 'da_gui').order('created_at', { ascending: false }).limit(200);
+  const dsRun = (runs ?? []) as any[];
+  const idRun = dsRun.map((r) => r.id);
+  const { data: cbMo } = idRun.length ? await sb.from('tt_canh_bao').select('lan_chay_id, muc_do, giai_trinh, bo_qua').eq('org_id', org).in('lan_chay_id', idRun) : { data: [] as any[] };
+  const moCb = new Map<string, number>();
+  for (const c of (cbMo ?? []) as any[]) {
+    if (c.muc_do === 'theo_doi' || c.bo_qua || (c.giai_trinh ?? '').trim()) continue;
+    moCb.set(c.lan_chay_id, (moCb.get(c.lan_chay_id) ?? 0) + 1);
+  }
+  for (const r of dsRun) {
+    if (nhomHienTai(cau, r.buoc) === null) continue;
+    const ma = r.tt_hop_dong?.ma_khach ?? '';
+    const ten = `${ma} · tháng ${r.thang}${r.dot ? ` · đợt ${r.dot}` : ''}`;
+    const href = `/tuan-thu/chay/${r.id}`;
+    const laKeToan = r.buoc === 'cho_ke_toan' && pb === 'ke_toan';
+    const canhBao = moCb.get(r.id) ?? 0;
+    if (laKeToan) viec.push({ ma: 'bang_ke', tieuDe: `Xử lý bảng kê ${ten}`, chiTiet: `Vòng ${r.vong}${canhBao ? ` · ${canhBao} cảnh báo chờ giải trình` : ' · không còn cảnh báo chờ'}`, href, uuTien: canhBao ? 1 : 2 });
+    if (pb && pb !== 'ke_toan' && (coTheDuyet(cau, r.buoc, pb) || coTheKiemSoat(cau, r.buoc, pb, 'chan') || coTheKiemSoat(cau, r.buoc, pb, 'tra_ve'))) {
+      viec.push({ ma: 'kiem_soat', tieuDe: `Kiểm soát bảng kê ${ten}`, chiTiet: `${TEN_PHONG_BAN[pb] ?? pb} · vòng ${r.vong} · chặn hoặc trả về nếu có vấn đề`, href, uuTien: 1 });
+    }
+    if (pb === 'ceo') {
+      if (r.buoc === 'cho_ceo') viec.push({ ma: 'ceo', tieuDe: `Duyệt bảng kê ${ten}`, chiTiet: `Vòng ${r.vong} · chờ CEO duyệt`, href, uuTien: 1 });
+    }
+  }
+
+  // 2) Quy tắc của phòng mình đang chờ chốt (hợp đồng chưa kích hoạt)
+  if (pb) {
+    const { data: qt } = await sb.from('tt_quy_tac').select('hop_dong_id, chot, ma').eq('org_id', org).eq('phong_ban', pb).neq('chot', 'dong_y');
+    const theoHd = new Map<string, number>();
+    for (const q of (qt ?? []) as any[]) theoHd.set(q.hop_dong_id, (theoHd.get(q.hop_dong_id) ?? 0) + 1);
+    if (theoHd.size) {
+      const { data: hds } = await sb.from('tt_hop_dong').select('id, ma_khach, trang_thai').eq('org_id', org).in('id', [...theoHd.keys()]);
+      for (const h of (hds ?? []) as any[]) {
+        if (h.trang_thai === 'hieu_luc') continue;
+        viec.push({ ma: 'quy_tac', tieuDe: `Chốt quy tắc ${h.ma_khach}`, chiTiet: `${theoHd.get(h.id)} quy tắc của ${TEN_PHONG_BAN[pb] ?? pb} chưa đồng ý`, href: `/tuan-thu/quy-tac/${h.id}`, uuTien: 2 });
+      }
+    }
+  }
+
+  // 3) Đề xuất sửa đổi đang chờ phòng mình đồng ý
+  if (pb) {
+    const { data: sds } = await sb.from('tt_sua_doi').select('id, hop_dong_id, ma_quy_tac, so, trang_thai').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    const dsSd = (sds ?? []) as any[];
+    if (dsSd.length) {
+      const { data: dy } = await sb.from('tt_sua_doi_duyet').select('sua_doi_id, phong_ban').eq('org_id', org).eq('phong_ban', pb).in('sua_doi_id', dsSd.map((x) => x.id));
+      const daDy = new Set((dy ?? []).map((x: any) => x.sua_doi_id));
+      for (const sd of dsSd) if (!daDy.has(sd.id)) viec.push({ ma: 'sua_doi', tieuDe: `Đồng ý sửa đổi SĐ-${String(sd.so).padStart(2, '0')} · ${sd.ma_quy_tac}`, chiTiet: `${TEN_PHONG_BAN[pb] ?? pb} chưa đồng ý`, href: `/tuan-thu/quy-tac/${sd.hop_dong_id}?ma=${sd.ma_quy_tac}#sua-doi`, uuTien: 1 });
+    }
+  }
+
+  viec.sort((a, b) => a.uuTien - b.uuTien);
+  return (
+    <>
+      <PageHeader eyebrow="Tuân thủ bảng kê" title="Việc của tôi" description={`Việc đang chờ ${pb ? TEN_PHONG_BAN[pb] ?? pb : 'bạn'}. Bấm để đi thẳng tới đúng chỗ.`} />
+      {viec.length === 0 ? (
+        <div className="card card-pad text-[var(--ink-2)]">Không có việc đang chờ bạn.</div>
+      ) : (
+        <div className="card overflow-hidden">
+          <table className="tbl">
+            <thead><tr><th>Việc</th><th>Chi tiết</th><th></th></tr></thead>
+            <tbody>{viec.map((v, i) => (
+              <tr key={i}>
+                <td className="font-semibold">{v.tieuDe}</td>
+                <td className="text-[12px]">{v.chiTiet}</td>
+                <td><Link className="btn btn-sm btn-primary" href={v.href}>Mở</Link></td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

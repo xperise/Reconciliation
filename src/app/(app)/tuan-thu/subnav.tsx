@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 
 const MUC = [
   { href: '/tuan-thu/huong-dan', label: 'Hướng dẫn A→Z' },
+  { href: '/tuan-thu/viec', label: 'Việc của tôi' },
   { href: '/tuan-thu', label: 'Lần chạy bảng kê', exact: true },
   { href: '/tuan-thu/ceo', label: 'Tổng quan CEO' },
   { href: '/tuan-thu/cau-hinh', label: 'Cấu hình' },
