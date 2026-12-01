@@ -10,12 +10,12 @@
  * Cách đọc:
  *  1) Có TT_GOOGLE_SA_EMAIL + TT_GOOGLE_SA_KEY (tài khoản dịch vụ được chia sẻ quyền xem sheet) → Google Sheets API.
  *  2) Không có → tải CSV công khai (sheet phải để "Bất kỳ ai có link đều xem được").
- * ID sheet: TT_SHEET_CAU_HINH_ID (mặc định sheet hiện tại). gid từng tab: TT_SHEET_GID_<TÊN TAB VIẾT HOA>;
- * tab chưa có gid thì đọc theo tên tab.
+ * ID sheet: TT_SHEET_CAU_HINH_ID (mặc định sheet hiện tại). gid từng tab: TT_SHEET_GID_<TÊN TAB VIẾT HOA> (mặc định đã có đủ 4 tab);
+ * tab chưa có gid thì đọc theo tên tab (gviz — có thể mất ô kiểu chữ lẫn trong cột số).
  */
 
 export const SHEET_CAU_HINH_ID_MAC_DINH = '1XGFkMEda_6NaUxZ2vfhlSYk-pGu0WKqKoZrhfUw6tCA';
-const GID_MAC_DINH: Record<string, string> = { rebate: '1912953715', transportation_rebate: '670707253', statement_date: '1814608298' };
+const GID_MAC_DINH: Record<string, string> = { statement: '310718339', rebate: '1912953715', transportation_rebate: '670707253', statement_date: '1814608298' };
 const TAB = ['statement', 'rebate', 'transportation_rebate', 'statement_date'] as const;
 type Tab = (typeof TAB)[number];
 type Dong = Record<string, unknown>;
