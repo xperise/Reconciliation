@@ -48,7 +48,7 @@ export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, 
   const hieuLuc = c.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
   const { data: hd, error } = await sb.from('tt_hop_dong').insert(themOrg({
     ma_khach: ma, ten_khach: c.ten_hien_thi || c.ten, so_hop_dong: c.so_hop_dong, ngay_ky: c.ngay_ky,
-    ten_cong_ty_raw: c.ten, hieu_luc_tu: hieuLuc, trang_thai: 'dang_doc', tao_boi: nguoiId, corporate_id: c.corporate_id,
+    ten_cong_ty_raw: c.ten, hieu_luc_tu: hieuLuc, trang_thai: doc ? 'dang_doc' : 'loi', loi_doc: doc ? null : 'Chờ agent đọc — bấm "Đọc lại" để đọc.', tao_boi: nguoiId, corporate_id: c.corporate_id,
   }, orgId)).select('id').single();
   if (thieuCot(error?.message)) throw new Error(CAN_CHAY_SQL);
   if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số hoặc cùng công ty trên admin.' : error?.message ?? 'Không tạo được hợp đồng.');
