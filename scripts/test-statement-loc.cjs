@@ -1,0 +1,14 @@
+const ts=require("/tmp/node_modules/typescript"),fs=require("fs");
+const src=fs.readFileSync(__dirname+"/../src/lib/tuan-thu/statement-loc.ts","utf8");
+fs.writeFileSync("/tmp/statement-loc.js",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText);
+const M=require("/tmp/statement-loc.js");
+let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
+const tu=1700000000, den=tu+3*86400-1;
+const k=M.chiaKhoang(tu,den);
+ok(k.length===3,"3 ngày → 3 khoảng");
+ok(k[0].tu===tu && k[2].den===den,"khoảng bao đủ kỳ");
+ok(k.every((x,i)=>i===0||x.tu===k[i-1].den+1),"các khoảng liền nhau, không chồng");
+const rows=[{corporate_id:"A1"},{corporate_id:"B2"},{corporate_id:null},{}];
+ok(M.locTheoCorporate(rows,new Set(["A1"])).length===1,"chỉ giữ công ty đã liên kết");
+ok(M.locTheoCorporate(rows,new Set()).length===0,"không liên kết nào → không giữ dòng nào");
+console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;
