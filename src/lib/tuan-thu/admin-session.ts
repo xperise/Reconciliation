@@ -20,10 +20,19 @@ async function dangNhap(): Promise<Phien> {
   const pass = process.env.UTS_ADMIN_SERVICE_PASSWORD;
   if (!email || !pass) throw new Error('Thiếu UTS_ADMIN_SERVICE_EMAIL hoặc UTS_ADMIN_SERVICE_PASSWORD.');
   const md5 = createHash('md5').update(pass).digest('hex');
-  const r = await fetch(`${accountApi()}/api/v1/user/session/new`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: md5 }),
-    signal: AbortSignal.timeout(20_000),
-  });
+  const url = `${accountApi()}/api/v1/user/session/new`;
+  let r: Response;
+  try {
+    r = await fetch(url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: md5 }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (e: any) {
+    // "fetch failed" thường do sai địa chỉ, không kết nối được máy chủ, hoặc quá thời gian chờ
+    const ly = e?.cause?.code ?? e?.cause?.message ?? e?.name ?? 'không rõ';
+    const may = (() => { try { return new URL(url).host; } catch { return 'địa chỉ không hợp lệ'; } })();
+    throw new Error(`Không kết nối được tới Account API (${may}): ${ly}. Kiểm tra UTS_ACCOUNT_API_URL.`);
+  }
   const text = await r.text();
   let j: any = null;
   try { j = JSON.parse(text); } catch { /* không phải JSON */ }
