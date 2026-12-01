@@ -1,3 +1,4 @@
+import { kiemLogicRaw } from './kiem-logic';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BUCKET_TT, tenAnToan, thamSoHieuLuc } from './db';
 import { COT_SO, docRaw, ngayISO } from './raw';
@@ -60,8 +61,8 @@ export async function xuLyLanChay(lanChayId: string) {
   const { data: pb } = await sb.from('tt_phong_ban_khach').select('ten, ma_cost_center, thu_tu')
     .eq('hop_dong_id', hd.id).order('thu_tu');
   const danhMuc = (pb ?? []).map((x: any) => ({ ten: x.ten, ma_cost_center: x.ma_cost_center }));
-  const canhBao = kiemTra({ dong, ts, thang: lc.thang, dot: lc.dot ?? undefined,
-    danh_muc_phong_ban: danhMuc.map((x) => x.ten), thieu_cot: thieu, ten_cong_ty: hd.ten_cong_ty_raw || hd.ten_khach });
+  const canhBao = [...kiemTra({ dong, ts, thang: lc.thang, dot: lc.dot ?? undefined,
+    danh_muc_phong_ban: danhMuc.map((x) => x.ten), thieu_cot: thieu, ten_cong_ty: hd.ten_cong_ty_raw || hd.ten_khach }), ...kiemLogicRaw(dong)];
 
   const nhanKy = khoangKy(ts, lc.thang, lc.dot ?? undefined).nhan;
   const goc = `tuan-thu/${hd.ma_khach}/${lc.thang}${lc.dot ? `-dot${lc.dot}` : ''}/${lc.id}/v${lc.vong}`;
@@ -127,7 +128,7 @@ async function xuLyDaFormat(lc: any, hd: any, ts: ThamSoHopDong, phien_ban: numb
   const thayDoi = tuSua(kq.dong, ts);
   const { data: pb } = await sb.from('tt_phong_ban_khach').select('ten').eq('hop_dong_id', hd.id);
   const canhBao = [...canhBaoFile, ...kiemTra({ dong: kq.dong, ts, thang: lc.thang, dot: lc.dot ?? undefined,
-    danh_muc_phong_ban: (pb ?? []).map((x: any) => x.ten), thieu_cot: { khach_san: [], ve_may_bay: [] }, ten_cong_ty: hd.ten_cong_ty_raw || hd.ten_khach })];
+    danh_muc_phong_ban: (pb ?? []).map((x: any) => x.ten), thieu_cot: { khach_san: [], ve_may_bay: [] }, ten_cong_ty: hd.ten_cong_ty_raw || hd.ten_khach }), ...kiemLogicRaw(kq.dong)];
   // Đối chiếu raw (không bắt buộc): chỉ lấy giao dịch trong kỳ của lần chạy
   const rawPaths = Object.values((lc.raw_paths ?? {}) as Record<string, string>);
   if (rawPaths.length) {

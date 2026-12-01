@@ -1,0 +1,11 @@
+const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/kiem-logic.ts"),"utf8").replace(/^import .*\n/m,"");
+const mod=new Function("exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText+"; return {kiemLogicRaw};")({});
+let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
+const d=(dong,ma,tien,loai='khach_san')=>({loai,dong,v:{'Mã giao dịch':ma,'Thành tiền chưa VAT':tien}});
+const cb=mod.kiemLogicRaw([d(1,'B1',1000),d(2,'B1',1000),d(3,'B2',500),d(4,'',9999),d(5,'B3',300)]);
+ok(cb.some(x=>x.ma_quy_tac==='LOGIC-BOOKING' && x.dong.join()==='1,2'),'cùng mã, cùng tiền lặp → cảnh báo giải trình');
+ok(cb.some(x=>x.ma_quy_tac==='LOGIC-TONG' && x.dong.join()==='4'),'dòng không có mã mà có tiền → nghi dòng tổng');
+ok(!cb.some(x=>x.dong.includes(3)||x.dong.includes(5)),'booking bình thường không bị báo');
+ok(cb.every(x=>x.muc_do==='giai_trinh'),'mọi phát hiện là mức giải trình (kế toán giải trình hoặc bỏ qua có lý do)');
+console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;
