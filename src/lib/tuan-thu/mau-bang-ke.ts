@@ -132,13 +132,12 @@ export async function hocMau(buf: Buffer): Promise<CauTrucMau> {
   for (const loai of ['ve_may_bay', 'khach_san', 'tong_hop'] as const) {
     const ds = out.sheets.filter((x) => x.loai === loai);
     if (ds.length <= 1) { giu.push(...ds); continue; }
-    // Nguyên tắc: mỗi sheet theo chi nhánh/khu vực là một bảng kê riêng (giữ tất cả).
-    // Sheet đặt tên theo kỳ (ví dụ "31.07-28.08") là bản tổng hợp gộp mọi chi nhánh: không đưa vào bảng kê để tránh tính trùng.
+    // File mẫu là bảng kê khách đã chốt: lấy hết mọi sheet đang hiện (kể cả sheet tổng hợp theo kỳ).
+    // Bỏ qua sheet ẩn và bản sao ("Copy of…"), trừ khi không còn sheet nào khác.
     if ((loai as string) === 'khach_san' || (loai as string) === 've_may_bay') {
-      const tongHop = ds.filter((x) => /^\d{1,2}[.\/-]\d{1,2}\s*[-–]\s*\d{1,2}[.\/-]\d{1,2}$/.test(x.ten.trim()));
-      const chiNhanh = ds.filter((x) => !tongHop.includes(x));
-      giu.push(...chiNhanh);
-      for (const t of tongHop) out.ghiChu.push(`Sheet "${t.ten}" là bản tổng hợp theo kỳ gộp mọi chi nhánh — không đưa vào bảng kê để tránh tính trùng. Mỗi sheet chi nhánh (${chiNhanh.map((x) => `"${x.ten}"`).join(', ')}) được giữ thành bảng kê riêng.`);
+      const hienTat = ds.filter((x) => !(x as any).an && !/^copy of/i.test(x.ten));
+      giu.push(...(hienTat.length ? hienTat : ds));
+      if (ds.length > (hienTat.length || ds.length)) out.ghiChu.push(`Bỏ qua ${ds.length - hienTat.length} sheet ẩn hoặc bản sao ("Copy of…") của loại ${loai === 'khach_san' ? 'khách sạn' : 'vé máy bay'}.`);
       continue;
     }
     const hien = ds.filter((x) => !(x as any).an && !/^copy of/i.test(x.ten));
