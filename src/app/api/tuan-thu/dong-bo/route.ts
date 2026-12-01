@@ -15,6 +15,11 @@ export const maxDuration = 300;
  * Hợp đồng: admin hoặc quản trị. Bảng kê: admin, quản trị, hoặc người thuộc phòng Kế toán.
  */
 export async function POST(req: NextRequest) {
+  try { return await xuLy(req); }
+  catch (e) { return NextResponse.json({ ok: false, loi: e instanceof Error ? e.message : String(e) }, { status: 500 }); }
+}
+
+async function xuLy(req: NextRequest) {
   const n = await nguoiTT();
   if (!n) return NextResponse.json({ ok: false, loi: 'Chưa có quyền Tuân thủ.' }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { loai?: string; ky?: string };

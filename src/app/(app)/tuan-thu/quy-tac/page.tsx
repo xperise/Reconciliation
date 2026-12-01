@@ -1,3 +1,4 @@
+import { DongBoHopDong } from './dong-bo-hop-dong';
 import { xoaHopDong } from '../actions';
 import { XoaNut } from '../xoa-nut';
 import Link from 'next/link';
@@ -28,6 +29,7 @@ export default async function Page() {
   const khach = [...new Set(ds.map((h) => h.ma_khach))];
   return (
     <>
+      <DongBoHopDong />
       <PageHeader eyebrow="Tuân thủ bảng kê" title="Hợp đồng & bộ quy tắc"
         description="Danh sách khách hàng và hợp đồng. Bấm vào một hợp đồng để xem tóm tắt điều khoản, tham số máy và quy tắc của 4 phòng."
         action={<Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link>} />

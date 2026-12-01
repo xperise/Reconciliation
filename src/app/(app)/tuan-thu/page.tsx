@@ -1,4 +1,4 @@
-import { DongBoNgay } from './dong-bo-ngay';
+import { DongBoBangKe } from './dong-bo-ngay';
 import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { PageHeader } from '@/components/PageHeader';
@@ -23,7 +23,7 @@ export default async function Page() {
     <>
       <PageHeader eyebrow="Tuân thủ bảng kê" title="Lần chạy bảng kê"
         description="Kế toán upload raw (app format theo mẫu khách) hoặc bảng kê đã format (app kiểm tra và đề xuất bản sửa) → app tự sửa / kiểm theo bộ quy tắc hợp đồng → kế toán xác nhận và duyệt → CEO duyệt là app gửi bảng kê. Demand và Supply không duyệt: nhận cảnh báo và chỉ chặn hoặc trả về khi cần kiểm soát." />
-      <DongBoNgay thangMacDinh={(() => { const d = new Date(Date.now() + 7 * 3600_000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })()} />
+      <DongBoBangKe thangMacDinh={(() => { const d = new Date(Date.now() + 7 * 3600_000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })()} />
       <section className="card card-pad mb-5">
         <h2 className="card-title mb-3">Tạo lần chạy mới</h2>
         <TaoLanChay hopDong={((hd ?? []) as any[]).filter((h) => !h.trang_thai || h.trang_thai === 'hieu_luc')} />
