@@ -29,7 +29,7 @@ type KQ = { ok: true; id?: string; thongBao?: string } | { ok: false; loi: strin
 const loi = (e: unknown): KQ => ({ ok: false, loi: e instanceof Error ? e.message : String(e) });
 const lam = async (fn: () => Promise<KQ>): Promise<KQ> => { try { return await fn(); } catch (e) { return loi(e); } };
 
-async function ghiRaw(lanId: string, maKhach: string, thang: string, files: File[], daTai: { path: string; ten: string }[] = []) {
+export async function ghiRaw(lanId: string, maKhach: string, thang: string, files: File[], daTai: { path: string; ten: string }[] = []) {
   const paths: Record<string, string> = {}, ten: Record<string, string> = {};
   for (const t of daTai) { const k = `tep_${Object.keys(paths).length + 1}`; paths[k] = t.path; ten[k] = t.ten; }
   for (const f of files) {
@@ -1062,5 +1062,44 @@ export async function capNhatCorporateId(hopDongId: string, corporateId: string)
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.lien_ket_corporate_id', entity: 'tt_hop_dong', entityId: hopDongId, after: { corporate_id: v || null } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: v ? 'Đã liên kết corporate_id.' : 'Đã bỏ liên kết.' };
+  });
+}
+
+/**
+ * Tạo hợp đồng từ admin: lấy công ty và hợp đồng theo corporate_id, lưu PDF hợp đồng, rồi cho agent đọc.
+ * Hợp đồng vào trạng thái chờ chốt quy tắc như khi tải file thủ công.
+ */
+export async function taoHopDongTuAdmin(corporateId: string, maKhach: string): Promise<KQ & { id?: string }> {
+  return lam(async () => {
+    const n = await batBuoc();
+    if (!n.laAdmin && !coQuyen(n, 'quan_tri')) throw new Error('Chỉ admin hoặc người được cấp quyền quản trị mới lấy hợp đồng từ admin.');
+    const ma = maKhach.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,20}$/.test(ma)) throw new Error('Mã khách: 2–20 ký tự chữ, số, gạch ngang hoặc gạch dưới.');
+    const { layHopDongAdmin } = await import('@/lib/tuan-thu/corporate-api');
+    const c = await layHopDongAdmin(corporateId.trim());
+    if (!c.so_hop_dong) throw new Error('Công ty chưa có hợp đồng trên admin.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const hieuLuc = c.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
+    const { data: hd, error } = await sb.from('tt_hop_dong').insert(themOrg({
+      ma_khach: ma, ten_khach: c.ten_hien_thi || c.ten, so_hop_dong: c.so_hop_dong, ngay_ky: c.ngay_ky,
+      ten_cong_ty_raw: c.ten, hieu_luc_tu: hieuLuc, trang_thai: 'dang_doc', tao_boi: n.id, corporate_id: c.corporate_id,
+    }, org)).select('id').single();
+    if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số hoặc cùng công ty trên admin.' : error?.message ?? 'Không tạo được hợp đồng.');
+    if (c.file_url) {
+      const r = await fetch(c.file_url, { signal: AbortSignal.timeout(60_000) });
+      if (!r.ok) throw new Error(`Không tải được file hợp đồng từ admin (HTTP ${r.status}).`);
+      const buf = Buffer.from(await r.arrayBuffer());
+      const p = `tuan-thu/${ma}/hop-dong/${hd.id}/admin_${Date.now().toString(36)}.pdf`;
+      await luuTep(p, buf, 'application/pdf');
+      await sb.from('tt_hop_dong').update({ tep_hop_dong: [{ path: p, ten: `hop-dong-${c.so_hop_dong.replace(/[^\w-]+/g, '_')}.pdf` }], admin_dong_bo_luc: new Date().toISOString() }).eq('org_id', org).eq('id', hd.id);
+    } else {
+      throw new Error('Hợp đồng trên admin chưa có file PDF. Tải file thủ công trên trang này.');
+    }
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_hop_dong_tu_admin', entity: 'tt_hop_dong', entityId: hd.id, after: { ma, corporate_id: c.corporate_id } });
+    const { docHopDong } = await import('@/lib/tuan-thu/doc-hop-dong');
+    await docHopDong(hd.id);
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, id: hd.id, thongBao: 'Đã lấy hợp đồng từ admin và agent đã đọc xong.' };
   });
 }
