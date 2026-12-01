@@ -45,5 +45,19 @@ ok(T.phiVeTheoNhom(flight(1, "Đà Nẵng - Thái Lan", "Quốc tế"), { ...ts0
   ok(dong[0].v["Phí dịch vụ chưa VAT"] === 10000 && dong[1].v["Phí dịch vụ chưa VAT"] === 150000, "vé: phí 10.000 và 150.000 ghi đúng từng dòng");
   ok(dong[0].v["Chiết khấu trước VAT"] === 0, "vé không có chiết khấu theo bậc khách sạn"); }
 
+
+// Mốc ghi "đến" bao gồm, bậc sau bắt đầu từ +1 (kiểu admin / sheet): đúng mốc không rơi vào khoảng hở thành 0%
+{ const bacGom = [{ tu: 20e6, den: 100e6, ty: 0.005 }, { tu: 100e6 + 1, den: 200e6, ty: 0.01 }, { tu: 200e6 + 1, den: null, ty: 0.015 }];
+  const t2 = { ...ts0, bac_chiet_khau: { khach_san: bacGom } };
+  ok(T.tyLeChietKhau(t2, "khach_san", 100e6) === 0.005, "mốc bao gồm: đúng 100.000.000 vẫn 0,5% (không thành 0%)");
+  ok(T.tyLeChietKhau(t2, "khach_san", 100e6 + 0.5) === 0.005, "mốc bao gồm: 100.000.000,5 (khoảng hở) vẫn 0,5%");
+  ok(T.tyLeChietKhau(t2, "khach_san", 100e6 + 1) === 0.01, "mốc bao gồm: 100.000.001 sang 1%");
+  ok(T.tyLeChietKhau(t2, "khach_san", 19e6) === 0, "dưới mốc đầu: 0%"); }
+
+// Phí khách sạn dạng tỷ lệ (0 < phí < 1) tính trên thành tiền chưa VAT; số ≥ 1 là đồng/dòng
+{ const dong = [hotel(1000000, 1)]; T.tuSua(dong, { ...ts0, bac_chiet_khau: undefined, phi_dich_vu: { khach_san: 0.01, ve_may_bay: 0 } });
+  ok(dong[0].v["Phí dịch vụ chưa VAT"] === 10000, "phí khách sạn 1% của 1.000.000 = 10.000"); }
+{ const dong = [hotel(1000000, 1)]; T.tuSua(dong, { ...ts0, bac_chiet_khau: undefined, phi_dich_vu: { khach_san: 30000, ve_may_bay: 0 } });
+  ok(dong[0].v["Phí dịch vụ chưa VAT"] === 30000, "phí khách sạn 30.000 đ/dòng giữ nguyên"); }
 console.log(fail ? `\n${fail} FAIL` : "\nALL PASS");
 process.exitCode = fail ? 1 : 0;

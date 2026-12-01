@@ -22,7 +22,10 @@ const lech = (a: number, b: number) => Math.abs(a - b) > 1; // dung sai 1đ do l
 export function tyLeChietKhau(ts: ThamSoHopDong, loai: LoaiDichVu, tongThang: number): number {
   const bacs = ts.bac_chiet_khau?.[loai];
   if (bacs?.length) {
-    const b = bacs.find((x) => tongThang >= x.tu && (x.den === null || tongThang < x.den));
+    // Bậc cao nhất có mốc "từ" ≤ tổng. Cách này đúng cho cả hai kiểu ghi mốc:
+    //  - mốc nối nhau (0–100tr, 100tr–200tr): đúng 100tr vào bậc trên;
+    //  - mốc ghi "đến" bao gồm (…–100.000.000, 100.000.001–…): đúng 100tr vẫn ở bậc dưới, không rơi vào khoảng hở thành 0%.
+    const b = [...bacs].sort((p, q) => p.tu - q.tu).filter((x) => tongThang >= x.tu).pop();
     return b ? b.ty : 0;
   }
   return ts.ty_le_chiet_khau?.[loai] ?? 0;
@@ -70,7 +73,9 @@ export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
     dat('Tổng tiền chiết khấu', ck + vatCk, 'KT-01');
     // KT-02 phí dịch vụ (chỉ khi raw có cột phí)
     if ('Phí dịch vụ chưa VAT' in v) {
-      const phi = Math.round(d.loai === 've_may_bay' ? phiVeTheoNhom(d, ts) : (ts.phi_dich_vu?.[d.loai] ?? 0));
+      // Phí khách sạn: số lớn hơn 0 và nhỏ hơn 1 là tỷ lệ trên thành tiền chưa VAT (VD 0,01 = 1%), còn lại là đồng/dòng
+      const phiKs = ts.phi_dich_vu?.khach_san ?? 0;
+      const phi = Math.round(d.loai === 've_may_bay' ? phiVeTheoNhom(d, ts) : phiKs > 0 && phiKs < 1 ? base * phiKs : phiKs);
       const vatPhi = Math.round(phi * thueSuat);
       dat('Phí dịch vụ chưa VAT', phi, 'KT-02');
       dat('VAT phí dịch vụ', vatPhi, 'KT-02');

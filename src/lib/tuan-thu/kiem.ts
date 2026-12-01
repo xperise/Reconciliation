@@ -17,6 +17,22 @@ export interface DauVaoKiem {
   thieu_cot: Record<LoaiDichVu, string[]>;
   /** Tên công ty khách trên cột 'Tên công ty' của raw */
   ten_cong_ty: string;
+  /** Tên khác được coi là cùng khách (tên hiển thị, tên pháp nhân) */
+  ten_khac?: string[];
+  /** corporate_id của hợp đồng: dòng có cột corporate_id thì đối chiếu theo mã thay vì theo tên */
+  corporate_id?: string | null;
+}
+
+/** Khoá so tên: bỏ dấu, viết hoa, chỉ giữ chữ và số. */
+const khoaTen = (s: unknown) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Dòng có thuộc đúng khách không: theo corporate_id nếu cả dòng và hợp đồng đều có; không thì theo tên (bỏ dấu, nhiều tên). */
+export function dungKhach(d: DongRaw, x: Pick<DauVaoKiem, 'ten_cong_ty' | 'ten_khac' | 'corporate_id'>): boolean {
+  const ma = String(d.v['corporate_id'] ?? '').trim();
+  if (ma && x.corporate_id) return ma === x.corporate_id;
+  const ten = khoaTen(d.v['Tên công ty']);
+  return [x.ten_cong_ty, ...(x.ten_khac ?? [])].map(khoaTen).filter(Boolean).includes(ten);
 }
 
 /**
@@ -40,7 +56,8 @@ export function kiemTra(x: DauVaoKiem): CanhBao[] {
 
     // KT-08 đúng khách hàng
     // Chỉ kiểm khi file có cột 'Tên công ty' (raw có; bảng kê đã format thường không có)
-    const khac = ds.filter((d) => 'Tên công ty' in d.v && String(d.v['Tên công ty'] ?? '').trim().toUpperCase() !== x.ten_cong_ty.trim().toUpperCase());
+    // Dữ liệu đồng bộ từ API có corporate_id → so theo mã; file upload → so theo tên (bỏ dấu, chấp nhận tên hiển thị và tên pháp nhân)
+    const khac = ds.filter((d) => ('Tên công ty' in d.v || 'corporate_id' in d.v) && !dungKhach(d, x));
     if (khac.length) add({ ma_quy_tac: 'KT-08', phong_ban: 'ke_toan', muc_do: 'chan_gui', loai, dong: khac.map((d) => d.dong),
       noi_dung: `${ten}: ${khac.length} dòng không thuộc ${x.ten_cong_ty}` });
 
