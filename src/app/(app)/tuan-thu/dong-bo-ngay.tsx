@@ -22,7 +22,11 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
       const r = await fetch('/api/tuan-thu/dong-bo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ loai: 'bang_ke', ky }) });
       const j: any = await r.json().catch(() => null);
       if (!r.ok || !j?.ok) setKq(j?.loi ?? `Lỗi HTTP ${r.status}`);
-      else setKq(`Kỳ ${ky}: ${(j.khach ?? []).length} khách đã xử lý.${(j.loi ?? []).length ? ' Lỗi lấy dữ liệu: ' + j.loi.join(' | ') : ' Không có lỗi.'}`);
+      else {
+        const ds = (j.khach ?? []) as any[];
+        const chiTiet = ds.map((k) => `${k.ma}: ${k.ghi_chu}`).join(' · ');
+        setKq(`Kỳ ${ky}: ${ds.length} khách đủ điều kiện. ${chiTiet || 'Không có khách nào.'}${(j.loi ?? []).length ? ' Lỗi lấy dữ liệu: ' + j.loi.join(' | ') : ''}`);
+      }
     } catch (e) { setKq(e instanceof Error ? e.message : String(e)); }
     finally { setDang(false); }
   }

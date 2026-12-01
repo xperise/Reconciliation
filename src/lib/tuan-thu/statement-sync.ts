@@ -79,9 +79,11 @@ export async function dongBoKy(orgId: string, ky: string, hopDongs: HopDongDongB
     const coGd = DICH_VU.some((dv) => dongKhach[dv].length > 0);
     // Đã có lần chạy cho khách và kỳ này thì không tạo thêm; dữ liệu trạng thái vẫn được cập nhật
     const { data: cu } = await sb.from('tt_lan_chay').select('id').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('thang', ky).is('dot', null).order('created_at', { ascending: false }).limit(1);
-    if (cu?.length) lanChayId = cu[0].id;
-    else if (coGd) lanChayId = await taoLanChayTuDong(orgId, hd, ky, dongKhach, trang);
-    ketQua.khach.push({ ma: hd.ma_khach, trang_thai: trang, lan_chay_id: lanChayId });
+    let ghiChu: string;
+    if (cu?.length) { lanChayId = cu[0].id; ghiChu = 'Đã có lần chạy cho kỳ này nên không tạo thêm'; }
+    else if (coGd) { lanChayId = await taoLanChayTuDong(orgId, hd, ky, dongKhach, trang); ghiChu = 'Đã tạo lần chạy mới'; }
+    else ghiChu = 'Không có giao dịch trong kỳ nên không tạo lần chạy';
+    ketQua.khach.push({ ma: hd.ma_khach, trang_thai: trang, lan_chay_id: lanChayId, ghi_chu: ghiChu });
     const thieu = DICH_VU.filter((dv) => trang[dv] === 'thieu');
     if (thieu.length) {
       await thongBaoPhong(orgId, ['ke_toan'], {
