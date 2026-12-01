@@ -137,7 +137,7 @@ async function xuLyDaFormat(lc: any, hd: any, ts: ThamSoHopDong, phien_ban: numb
     const ky = khoangKy(ts, lc.thang, lc.dot ?? undefined);
     const raw: DongRaw[] = [];
     for (const p of rawPaths) raw.push(...(await docRaw(await tai(p))).dong);
-    const trongKy = raw.filter((d) => { const i = ngayISO(d.v['Ngày giao dịch']); return i >= ky.tu && i <= ky.den; });
+    const trongKy = raw.filter((d) => { const i = ngayISO(d.v['Ngày tính kỳ'] || d.v['Ngày giao dịch']); return i >= ky.tu && i <= ky.den; });
     canhBao.push(...doiChieuRaw(kq.dong, trongKy));
   } else canhBao.push({ ma_quy_tac: 'KT-05', phong_ban: 'ke_toan', muc_do: 'theo_doi', dong: [], noi_dung: 'Không upload raw kèm — chưa đối chiếu được giao dịch thiếu / thừa / lệch so với raw.' });
 

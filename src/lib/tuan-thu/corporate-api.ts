@@ -164,6 +164,7 @@ export type CauHinhAdmin = HopDongAdmin & {
   phat: { ty: number; ngay: number | null } | null;            // phạt trả chậm
   thuong: { ty: number; ngay: number | null } | null;          // thưởng trả sớm
   dich_vu: string[] | null;                                    // usable_services
+  ngay_bang_ke: CheDoNgay;                                     // ngày xuất bảng kê theo dịch vụ
 };
 
 const Q_CAU_HINH = `query CauHinh($corporate_id: String!) {
@@ -173,6 +174,7 @@ const Q_CAU_HINH = `query CauHinh($corporate_id: String!) {
     corporate_reconcilliation { corporate_policy { name type rebates { from_amount to_amount rate } } }
   }
   corporate_configuration(input: { corporate_id: $corporate_id }) { usable_services }
+  corporate_export_configs(input: { corporate_id: $corporate_id }) { service type }
 }`;
 
 const so = (x: unknown) => { const n = Number(x); return x !== null && x !== undefined && x !== '' && Number.isFinite(n) ? n : null; };
@@ -204,5 +206,52 @@ export async function cauHinhAdmin(corporateId: string): Promise<CauHinhAdmin> {
     phat: tl(cr?.penalty),
     thuong: tl(cr?.reward),
     dich_vu: Array.isArray(d?.corporate_configuration?.usable_services) ? d.corporate_configuration.usable_services : null,
+    ngay_bang_ke: cheDoTuCauHinhXuat(d?.corporate_export_configs),
   };
+}
+
+// ---------------------------------------------------------------------
+// Ngày xuất bảng kê theo từng dịch vụ (admin: Contract Information → "Statement export mode").
+// Query: corporate_export_configs(input: { corporate_id }) { service type } — đã gọi thử production 01/12/2026:
+// service HOTEL / FLIGHT; type BOOKING_DATE, CHECK_OUT_DATE (và có thể CHECK_IN_DATE, DEPARTURE_DATE).
+// 31/49 công ty có hợp đồng PDF chưa cấu hình → dùng mặc định NGAY_BANG_KE_MAC_DINH.
+// ---------------------------------------------------------------------
+
+export type LoaiNgay = 'booking' | 'checkin' | 'checkout' | 'departure';
+export type CheDoNgay = { hotel: LoaiNgay; flight: LoaiNgay; tu_admin: { hotel: boolean; flight: boolean } };
+/** Mặc định khi admin chưa cấu hình: khách sạn theo ngày trả phòng, vé theo ngày đặt (quy tắc chung của team). */
+export const NGAY_BANG_KE_MAC_DINH: { hotel: LoaiNgay; flight: LoaiNgay } = { hotel: 'checkout', flight: 'booking' };
+export const TEN_LOAI_NGAY: Record<LoaiNgay, string> = { booking: 'ngày đặt', checkin: 'ngày nhận phòng', checkout: 'ngày trả phòng', departure: 'ngày bay' };
+
+/** Mã loại ngày của admin → loại ngày; không nhận ra thì null. */
+export function loaiNgayTuAdmin(type: unknown): LoaiNgay | null {
+  const t = String(type ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (t === 'BOOKINGDATE') return 'booking';
+  if (t === 'CHECKINDATE') return 'checkin';
+  if (t === 'CHECKOUTDATE') return 'checkout';
+  if (t === 'DEPARTUREDATE' || t === 'FLIGHTDATE' || t === 'FLYDATE') return 'departure';
+  return null;
+}
+
+/** Từ danh sách cấu hình xuất của admin → chế độ ngày của khách (thiếu thì mặc định). */
+export function cheDoTuCauHinhXuat(ds: { service?: unknown; type?: unknown }[] | null | undefined): CheDoNgay {
+  const tim = (sv: string) => (ds ?? []).map((x) => (String(x.service ?? '').toUpperCase() === sv ? loaiNgayTuAdmin(x.type) : null)).find(Boolean) ?? null;
+  const h = tim('HOTEL'), f = tim('FLIGHT');
+  return { hotel: h ?? NGAY_BANG_KE_MAC_DINH.hotel, flight: f ?? NGAY_BANG_KE_MAC_DINH.flight, tu_admin: { hotel: !!h, flight: !!f } };
+}
+
+/**
+ * Chế độ ngày của nhiều công ty trong ít lần gọi (gộp tối đa 40 công ty mỗi request bằng alias GraphQL).
+ * Lỗi thì ném lỗi: lấy sai loại ngày sẽ ra sai kỳ bảng kê, nên không tự đoán.
+ */
+export async function cheDoNgayAdmin(corporateIds: string[]): Promise<Record<string, CheDoNgay>> {
+  const ids = [...new Set(corporateIds.filter(Boolean))];
+  const out: Record<string, CheDoNgay> = {};
+  for (let i = 0; i < ids.length; i += 40) {
+    const lo = ids.slice(i, i + 40);
+    const q = `query { ${lo.map((id, j) => `c${j}: corporate_export_configs(input: { corporate_id: ${JSON.stringify(id)} }) { service type }`).join('\n')} }`;
+    const d = await gql<any>(q, {});
+    lo.forEach((id, j) => { out[id] = cheDoTuCauHinhXuat(d?.[`c${j}`]); });
+  }
+  return out;
 }

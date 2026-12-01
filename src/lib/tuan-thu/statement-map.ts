@@ -49,7 +49,10 @@ function tienChung(r: any, daVat: number) {
 export type DongTho = Record<string, string | number>;
 
 /** Hàng khách sạn: mỗi khách một dòng. */
-export function khachSanSangRaw(rows: any[], dauSTT = 1): DongTho[] {
+/** Ngày tính kỳ của dòng theo loại ngày đã dùng để lấy dữ liệu (để quy tắc "ngoài kỳ" so đúng ngày). */
+const TEN_NGAY: Record<string, string> = { booking: 'ngày đặt', checkin: 'ngày nhận phòng', checkout: 'ngày trả phòng', departure: 'ngày bay' };
+
+export function khachSanSangRaw(rows: any[], dauSTT = 1, loaiNgay: 'booking' | 'checkin' | 'checkout' = 'booking'): DongTho[] {
   // Dự phòng cho API cũ không có tiền theo khách: chia đơn giá booking cho số dòng cùng mã
   const soDongCungMa: Record<string, number> = {};
   for (const r of rows) { const m = chu(r.booking_code); soDongCungMa[m] = (soDongCungMa[m] ?? 0) + 1; }
@@ -98,12 +101,14 @@ export function khachSanSangRaw(rows: any[], dauSTT = 1): DongTho[] {
       'Số hóa đơn': soHoaDon(r.invNo ?? r.invoice_no),
       'Ghi chú': chu(r.note),
       'corporate_id': chu(r.corporate_id),
+      'Ngày tính kỳ': unixSangNgay(loaiNgay === 'checkout' ? r.booking_check_out_date : loaiNgay === 'checkin' ? r.booking_check_in_date : r.booking_date),
+      'Cách tính kỳ': TEN_NGAY[loaiNgay],
     };
   });
 }
 
 /** Hàng vé máy bay: mỗi bản ghi một dòng. */
-export function veSangRaw(rows: any[], dauSTT = 1): DongTho[] {
+export function veSangRaw(rows: any[], dauSTT = 1, loaiNgay: 'booking' | 'departure' = 'booking'): DongTho[] {
   return rows.map((r, i) => {
     const chuaVat = tron(r.total_fare_vat_excluded), vat = tron(r.fare_vat), daVat = chuaVat + vat;
     return {
@@ -141,6 +146,8 @@ export function veSangRaw(rows: any[], dauSTT = 1): DongTho[] {
       'Số hóa đơn': soHoaDon(r.invNo ?? r.invoice_no),
       'Ghi chú': chu(r.note),
       'corporate_id': chu(r.corporate_id),
+      'Ngày tính kỳ': unixSangNgay(loaiNgay === 'departure' ? r.booking_departure_departure_date : r.booking_date),
+      'Cách tính kỳ': TEN_NGAY[loaiNgay],
     };
   });
 }
@@ -158,11 +165,12 @@ export async function xlsxTu(cot: string[], dong: DongTho[], tenSheet: string): 
 /** Cột file raw sinh từ API: cột bắt buộc + cột bảng kê chuẩn có dữ liệu từ API + corporate_id. */
 const THEM_KS = ['Địa bàn', 'Hạng phòng', 'Nội địa/Quốc tế', 'Người đặt dịch vụ', 'Người duyệt chuyến đi', 'Bypass approve name',
   'Bypass approve email', 'Ngày checkin/Ngày đi', 'Ngày checkout/Ngày về', 'Chức danh hành khách', 'Giới tính', 'Cost center',
-  'Tên chuyến đi', 'Phí dịch vụ chưa VAT', 'VAT phí dịch vụ', 'Tổng phí dịch vụ', 'VAT chiết khấu', 'Ghi chú', 'corporate_id'];
+  'Tên chuyến đi', 'Phí dịch vụ chưa VAT', 'VAT phí dịch vụ', 'Tổng phí dịch vụ', 'VAT chiết khấu', 'Ghi chú', 'corporate_id',
+  'Ngày tính kỳ', 'Cách tính kỳ'];
 const THEM_VE = ['Nội địa/Quốc tế', 'Người đặt dịch vụ', 'Người duyệt chuyến đi', 'Bypass approve name', 'Bypass approve email',
   'Chức danh hành khách', 'Cost center', 'Hạng ghế chuyến đi', 'Hạng ghế chuyến về', 'Ngày checkin/Ngày đi', 'Ngày checkout/Ngày về',
   'Tên chuyến đi', 'Số lượng', 'Phí dịch vụ chưa VAT', 'VAT phí dịch vụ', 'Tổng phí dịch vụ', 'VAT chiết khấu',
-  'Mã giao dịch (Chiều đi)', 'Mã giao dịch (Chiều về)', 'Ghi chú', 'corporate_id'];
+  'Mã giao dịch (Chiều đi)', 'Mã giao dịch (Chiều về)', 'Ghi chú', 'corporate_id', 'Ngày tính kỳ', 'Cách tính kỳ'];
 const gop = (a: string[], b: string[]) => [...a, ...b.filter((x) => !a.includes(x))];
 export const COT_KHACH_SAN = gop(COT_BAT_BUOC.khach_san, THEM_KS);
 export const COT_VE = gop(COT_BAT_BUOC.ve_may_bay, THEM_VE);

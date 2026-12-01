@@ -85,9 +85,12 @@ export function kiemTra(x: DauVaoKiem): CanhBao[] {
 
     // DM-01 ngoài kỳ
     const ky = khoangKy(ts, x.thang, x.dot);
-    const ngoai = ds.filter((d) => { const i = ngayISO(d.v['Ngày giao dịch']); return !i || i < ky.tu || i > ky.den; });
+    // Dữ liệu đồng bộ có "Ngày tính kỳ" (theo cấu hình ngày xuất bảng kê của khách: ngày đặt / trả phòng / bay); file upload thì theo ngày giao dịch
+    const ngayKy = (d: DongRaw) => ngayISO(d.v['Ngày tính kỳ'] || d.v['Ngày giao dịch']);
+    const ngoai = ds.filter((d) => { const i = ngayKy(d); return !i || i < ky.tu || i > ky.den; });
+    const cach = String(ds.find((d) => d.v['Cách tính kỳ'])?.v['Cách tính kỳ'] ?? 'ngày giao dịch');
     if (ngoai.length) add({ ma_quy_tac: 'DM-01', phong_ban: 'demand', muc_do: 'giai_trinh', loai, dong: ngoai.map((d) => d.dong),
-      noi_dung: `${ten}: ${ngoai.length} dòng có ngày giao dịch ngoài kỳ (${ky.nhan}) — kế toán giải trình` });
+      noi_dung: `${ten}: ${ngoai.length} dòng có ${cach} ngoài kỳ (${ky.nhan}) — kế toán giải trình` });
 
     // DM-07 Trip ID và người duyệt
     const thieuDuyet = ds.filter((d) => trong(d.v['Trip ID']) || trong(d.v['Người duyệt chuyến đi']));

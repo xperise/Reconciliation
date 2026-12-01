@@ -53,6 +53,7 @@ function HienGt({ k, v }: { k: string; v: any }) {
 type AdminProp = { ok: true; du_lieu: CauHinhAdmin } | { ok: false; loi: string } | null;
 type SoAdmin = { gt: string | string[]; kq: 'khop' | 'lech' | 'khong_co' | 'tham_khao' };
 const KHONG_CO: SoAdmin = { gt: 'Admin không có', kq: 'khong_co' };
+const TEN_NGAY_BK: Record<string, string> = { booking: 'ngày đặt', checkin: 'ngày nhận phòng', checkout: 'ngày trả phòng', departure: 'ngày bay' };
 const TEN_DICH_VU_ADMIN: Record<string, string> = {
   PROPERTY_BOOKING: 'Khách sạn', FLIGHT_BOOKING: 'Vé máy bay', BE_BOOKING: 'Be', CAR_RENTAL_BOOKING: 'Thuê xe',
   XPAY: 'XPAY', EXPENSE: 'Chi phí (Expense)', XCARD: 'XCARD',
@@ -105,6 +106,9 @@ function soVoiAdmin(k: string, dang: any, a: CauHinhAdmin): SoAdmin {
 function chiCoTrenAdmin(a: CauHinhAdmin): { nhan: string; gt: string | string[] }[] {
   return [
     { nhan: 'Hiệu lực hợp đồng', gt: a.hieu_luc_tu ? `Từ tháng ${a.hieu_luc_tu.split('-').reverse().join('/')}` : 'Admin không có' },
+    { nhan: 'Ngày xuất bảng kê', gt: a.ngay_bang_ke ? [
+      `Khách sạn: theo ${TEN_NGAY_BK[a.ngay_bang_ke.hotel]}${a.ngay_bang_ke.tu_admin.hotel ? '' : ' (admin chưa cấu hình, dùng mặc định)'}`,
+      `Vé máy bay: theo ${TEN_NGAY_BK[a.ngay_bang_ke.flight]}${a.ngay_bang_ke.tu_admin.flight ? '' : ' (admin chưa cấu hình, dùng mặc định)'}`] : 'Admin không có' },
     { nhan: 'Dịch vụ được dùng', gt: a.dich_vu?.length ? a.dich_vu.map((x) => TEN_DICH_VU_ADMIN[x] ?? x).join(', ') : 'Admin không có' },
     { nhan: 'Thưởng / phạt thanh toán', gt: [
       a.thuong ? `Thưởng ${pctText(a.thuong.ty)} nếu trả trong ${a.thuong.ngay ?? '?'} ngày` : 'Thưởng: Admin không có',
