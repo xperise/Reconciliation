@@ -72,7 +72,7 @@ export async function taoLanChay(fd: FormData): Promise<KQ> {
     // Ghim phiên bản skill hiện tại của từng phòng vào lần chạy (SQL 57)
     const pins: Record<string, number> = {};
     for (const r of (await docCauHinhQuyTrinh()).roles) { try { pins[r.key] = (await skillHienHanh(r.key)).phien_ban; } catch { /* phòng chưa có skill */ } }
-    await sb.from('tt_lan_chay').update({ skill_phien_ban: pins }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
+    await sb.from('tt_lan_chay').update({ skill_phien_ban: pins, agent_chung_phien_ban: await (await import('@/lib/tuan-thu/agent-chung')).pinAgentChung(await toChucHienTai()) }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
     try {
       const rawFiles = (fd.getAll('raw') as File[]).filter((f) => f && f.size), rawDaTai = tepDaTai(fd, 'raw_json', await toChucHienTai());
       if (cheDo === 'raw' || rawFiles.length || rawDaTai.length) {

@@ -26,3 +26,10 @@ export async function skillChungVersion(ma: MaAgentChung, orgId: string): Promis
 export async function skillChung(ma: MaAgentChung, orgId: string): Promise<string> {
   return (await skillChungVersion(ma, orgId)).noi_dung;
 }
+
+/** Phiên bản đang dùng của mọi agent dùng chung, ghi vào lần chạy khi tạo. */
+export async function pinAgentChung(orgId: string): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const ma of AGENT_CHUNG) out[ma] = (await skillChungVersion(ma, orgId)).phien_ban;
+  return out;
+}

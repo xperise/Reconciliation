@@ -8,6 +8,7 @@ import { laBuocCuoiDuyet } from '@/lib/tuan-thu/cau-hinh';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { TEN_DICH_VU, TEN_MUC_DO, TEN_PHONG_BAN, PhongBan, LoaiDichVu } from '@/lib/tuan-thu/types';
 import { thongTinGui } from '../../actions';
+import { KhoiThieuDuLieu } from './khoi-thieu';
 import { BoQua, BoQuaMotO, BoQuaTatCaO, ChonBan, Duyet, GiaiTrinh, GoChan, KiemSoat, TaiLai, XacNhanMot, XacNhanTatCa } from './panels';
 import { GoiYGiaiTrinh, RaSoat } from '../../agent-ui';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -72,8 +73,10 @@ export default async function Page({ params }: { params: { id: string } }) {
     g.n++; g.chenh += Number(t.sau) - Number(t.truoc); if (t.xac_nhan) g.xn++; nhomSua.set(k, g);
   }
 
+  const { data: thieuRows } = await sb.from('tt_statement_trang_thai').select('dich_vu, khoang_loi, loi_cuoi').eq('org_id', await toChucHienTai()).eq('hop_dong_id', lc.hop_dong_id).eq('ky', lc.thang).eq('trang_thai', 'thieu');
   return (
     <>
+      <KhoiThieuDuLieu lanId={lc.id} muc={(thieuRows ?? []) as any[]} choLamLai={lc.buoc === 'cho_ke_toan'} />
       <PageHeader eyebrow={`Lần chạy · ${hd.ma_khach} · quy tắc v${lc.phien_ban_quy_tac}${lc.vong > 1 ? ` · vòng ${lc.vong}` : ''}`}
         title={`Bảng kê ${hd.ten_khach} ${nhanThang(lc.thang, lc.dot)}`}
         description={th.nhan_ky}

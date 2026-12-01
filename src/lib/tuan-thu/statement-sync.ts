@@ -52,7 +52,7 @@ export async function dongBoKy(orgId: string, ky: string, hopDongs: HopDongDongB
   for (const dv of DICH_VU) {
     loiTheoDv[dv] = [];
     for (const k of khoangs) {
-      try { tatCa[dv].push(...(await layCoThuLai(dv, k, base))); }
+      try { const rows = await layCoThuLai(dv, k, base); tatCa[dv].push(...rows); await luuKhoangKhach(orgId, hopDongs, ky, dv, k, rows); }
       catch (e) {
         const loi = e instanceof Error ? e.message : String(e);
         loiTheoDv[dv].push({ tu: k.tu, den: k.den, loi, so_lan: 3 });
@@ -101,8 +101,10 @@ async function taoLanChayTuDong(orgId: string, hd: HopDongDongBo, ky: string, do
   const { xuLyLanChay } = await import('./xu-ly');
   const sb = supabaseAdmin();
   const { phien_ban } = await thamSoHieuLuc(hd.id, ky);
+  const { pinAgentChung } = await import('./agent-chung');
   const { data: lc, error } = await sb.from('tt_lan_chay').insert({
     org_id: orgId, hop_dong_id: hd.id, thang: ky, dot: null, phien_ban_quy_tac: phien_ban, che_do: 'raw',
+    agent_chung_phien_ban: await pinAgentChung(orgId),
   }).select('id').single();
   if (error || !lc) throw new Error(error?.message ?? 'Không tạo được lần chạy tự động.');
   const files: File[] = [];
@@ -116,3 +118,74 @@ async function taoLanChayTuDong(orgId: string, hd: HopDongDongBo, ky: string, do
   return lc.id;
 }
 
+
+
+/** Lưu dòng của từng khách trong một khoảng ngày (thay thế dòng cũ của khoảng đó). */
+async function luuKhoangKhach(orgId: string, hopDongs: HopDongDongBo[], ky: string, dv: DichVuStatement, k: KhoangNgay, rows: any[]) {
+  const sb = supabaseAdmin();
+  for (const hd of hopDongs) {
+    const f = locTheoCorporate(rows, new Set([hd.corporate_id]));
+    await sb.from('tt_statement_khoang').delete().eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('ky', ky).eq('dich_vu', dv).eq('tu', k.tu);
+    if (f.length) await sb.from('tt_statement_khoang').insert({ org_id: orgId, hop_dong_id: hd.id, ky, dich_vu: dv, tu: k.tu, den: k.den, so_dong: f.length, dong: f });
+  }
+}
+
+/**
+ * Thử lại các khoảng ngày lỗi của một kỳ và một dịch vụ, cho mọi khách đã liên kết.
+ * Khoảng thành công được gỡ khỏi danh sách lỗi; trạng thái khách cập nhật theo.
+ */
+export async function thuLaiKyDv(orgId: string, ky: string, dv: DichVuStatement): Promise<{ khoang_ok: number; khoang_loi: number; loi: string[] }> {
+  const sb = supabaseAdmin();
+  const base = process.env.UTS_CHATBOT_API_URL;
+  if (!base) throw new Error('Thiếu UTS_CHATBOT_API_URL.');
+  const { data: trang } = await sb.from('tt_statement_trang_thai').select('hop_dong_id, khoang_loi').eq('org_id', orgId).eq('ky', ky).eq('dich_vu', dv).eq('trang_thai', 'thieu');
+  const cua = (trang ?? []) as any[];
+  const cacKhoang = new Map<number, KhoangNgay>();
+  for (const t of cua) for (const x of (t.khoang_loi ?? []) as any[]) cacKhoang.set(x.tu, { tu: x.tu, den: x.den });
+  const { data: hds } = await sb.from('tt_hop_dong').select('id, ma_khach, corporate_id').eq('org_id', orgId).eq('trang_thai', 'hieu_luc').not('corporate_id', 'is', null);
+  const hopDongs = (hds ?? []) as HopDongDongBo[];
+  const thanhCong = new Set<number>();
+  const loi: string[] = [];
+  for (const k of cacKhoang.values()) {
+    try {
+      const rows = await layCoThuLai(dv, k, base);
+      await luuKhoangKhach(orgId, hopDongs, ky, dv, k, rows);
+      thanhCong.add(k.tu);
+    } catch (e) { loi.push(`${new Date(k.tu * 1000).toISOString().slice(0, 10)}: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  for (const t of cua) {
+    const conLai = ((t.khoang_loi ?? []) as any[]).filter((x) => !thanhCong.has(x.tu));
+    await sb.from('tt_statement_trang_thai').update({ khoang_loi: conLai, trang_thai: conLai.length ? 'thieu' : 'du', loi_cuoi: loi.length ? loi[loi.length - 1] : null, cap_nhat_luc: new Date().toISOString() })
+      .eq('org_id', orgId).eq('hop_dong_id', t.hop_dong_id).eq('ky', ky).eq('dich_vu', dv);
+  }
+  return { khoang_ok: thanhCong.size, khoang_loi: cacKhoang.size - thanhCong.size, loi };
+}
+
+/**
+ * Làm lại file raw và phân tích lại lần chạy từ dữ liệu đã lưu theo khoảng.
+ * Chỉ làm khi bảng kê còn ở bước kế toán (chưa duyệt).
+ */
+export async function taoLaiRawLanChay(orgId: string, lanId: string): Promise<{ so_dong: number }> {
+  const { ghiRaw } = await import('@/app/(app)/tuan-thu/actions');
+  const { xuLyLanChay } = await import('./xu-ly');
+  const sb = supabaseAdmin();
+  const { data: lc } = await sb.from('tt_lan_chay').select('id, hop_dong_id, thang, buoc').eq('org_id', orgId).eq('id', lanId).single();
+  if (!lc) throw new Error('Không tìm thấy lần chạy.');
+  if (lc.buoc !== 'cho_ke_toan') throw new Error('Chỉ làm lại khi bảng kê còn ở bước kế toán.');
+  const { data: hd } = await sb.from('tt_hop_dong').select('ma_khach').eq('org_id', orgId).eq('id', lc.hop_dong_id).single();
+  const docDv = async (dv: DichVuStatement) => {
+    const { data } = await sb.from('tt_statement_khoang').select('dong').eq('org_id', orgId).eq('hop_dong_id', lc.hop_dong_id).eq('ky', lc.thang).eq('dich_vu', dv).order('tu');
+    return ((data ?? []) as any[]).flatMap((x) => x.dong as any[]);
+  };
+  const hotel = await docDv('hotel'), flight = await docDv('flight');
+  if (!hotel.length && !flight.length) throw new Error('Chưa có dữ liệu đã lưu cho kỳ này để làm lại.');
+  const files: File[] = [];
+  const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (hotel.length) files.push(new File([new Uint8Array(await xlsxTu(COT_KHACH_SAN, khachSanSangRaw(hotel), 'khach_san'))], `hotel_${lc.thang}.xlsx`, { type: XLSX_TYPE }));
+  if (flight.length) files.push(new File([new Uint8Array(await xlsxTu(COT_VE, veSangRaw(flight), 've_may_bay'))], `flight_${lc.thang}.xlsx`, { type: XLSX_TYPE }));
+  const { paths, ten } = await ghiRaw(lc.id, hd?.ma_khach ?? 'KHACH', lc.thang, files, []);
+  await sb.from('tt_lan_chay').update({ raw_paths: paths, raw_ten: ten }).eq('org_id', orgId).eq('id', lc.id);
+  await sb.from('tt_nhat_ky_lan_chay').insert({ org_id: orgId, lan_chay_id: lc.id, vong: null, loai: 'lam_lai_raw', noi_dung: `Làm lại bảng kê từ dữ liệu đã lấy: ${hotel.length} dòng khách sạn, ${flight.length} dòng vé. Cảnh báo được phân tích lại.` });
+  await xuLyLanChay(lc.id);
+  return { so_dong: hotel.length + flight.length };
+}
