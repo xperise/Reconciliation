@@ -37,6 +37,10 @@ async function xuLy(req: NextRequest) {
     const vn = new Date(Date.now() + 7 * 3600_000);
     const ky = body.ky && /^\d{4}-\d{2}$/.test(body.ky) ? body.ky : `${vn.getUTCFullYear()}-${String(vn.getUTCMonth() + 1).padStart(2, '0')}`;
     const { data: hds } = await sb.from('tt_hop_dong').select('id, ma_khach, corporate_id').eq('org_id', org).eq('trang_thai', 'hieu_luc').not('corporate_id', 'is', null);
+    if (!hds?.length) {
+      const { count } = await sb.from('tt_hop_dong').select('id', { count: 'exact', head: true }).eq('org_id', org).eq('trang_thai', 'hieu_luc');
+      return NextResponse.json({ ok: false, loi: `Không có khách nào để đồng bộ. Điều kiện: hợp đồng đã kích hoạt và đã liên kết corporate_id. Hiện có ${count ?? 0} hợp đồng đã kích hoạt, nhưng chưa khách nào có corporate_id.` }, { status: 400 });
+    }
     const kq = await dongBoKy(org, ky, (hds ?? []) as any[]);
     return NextResponse.json({ ok: true, loai: 'bang_ke', ...kq });
   }
