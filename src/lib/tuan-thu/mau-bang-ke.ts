@@ -124,6 +124,7 @@ export async function hocMau(buf: Buffer): Promise<CauTrucMau> {
       for (let r = dau; r <= cuoi; r++) { const row = ws.getRow(r); const pb = chuan(gt(row.getCell(sh.thCot.pb).value)); if (!pb) continue;
         sh.thDong.push({ pb, cc: sh.thCot.cc ? (chuan(gt(row.getCell(sh.thCot.cc).value)) || null) : null, nd: sh.thCot.nd ? (chuan(gt(row.getCell(sh.thCot.nd).value)) || null) : null, dv: chuan(gt(row.getCell(sh.thCot.dv).value)) }); }
     }
+    (sh as any)._soDong = soDong;   // dùng để chọn sheet đầy đủ nhất khi có nhiều sheet cùng loại
     out.sheets.push(sh);
   }
   // Nhiều sheet cùng loại (bản cũ, "Copy of…", sheet ẩn): giữ sheet đang hiện, ưu tiên sheet có nhãn kỳ mới nhất / đứng sau cùng
@@ -132,7 +133,9 @@ export async function hocMau(buf: Buffer): Promise<CauTrucMau> {
     const ds = out.sheets.filter((x) => x.loai === loai);
     if (ds.length <= 1) { giu.push(...ds); continue; }
     const hien = ds.filter((x) => !(x as any).an && !/^copy of/i.test(x.ten));
-    const chon = (hien.length ? hien : ds)[(hien.length ? hien : ds).length - 1];
+    const nhom = hien.length ? hien : ds;
+    // Sheet đầy đủ nhất (nhiều dòng nhất) là nguồn chuẩn; sheet tách theo chi nhánh thường là tập con của nó
+    const chon = [...nhom].sort((a, b) => ((b as any)._soDong ?? 0) - ((a as any)._soDong ?? 0) || nhom.indexOf(b) - nhom.indexOf(a))[0];
     giu.push(chon);
     out.ghiChu.push(`Có ${ds.length} sheet loại ${loai === 'khach_san' ? 'khách sạn' : loai === 've_may_bay' ? 'vé máy bay' : 'tổng hợp'} (${ds.map((x) => `"${x.ten}"${(x as any).an ? ' (ẩn)' : ''}`).join(', ')}) — dùng "${chon.ten}" làm mẫu, các sheet còn lại bỏ khỏi bảng kê.`);
   }
