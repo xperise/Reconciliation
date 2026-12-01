@@ -191,3 +191,65 @@ export async function taoLaiRawLanChay(orgId: string, lanId: string): Promise<{ 
   await xuLyLanChay(lc.id);
   return { so_dong: hotel.length + flight.length };
 }
+
+/**
+ * Đồng bộ một kỳ theo từng phần để không vượt thời gian cho phép của một lần gọi.
+ * Danh sách việc cố định: trước là các khoảng ngày (dịch vụ × khoảng), sau là từng khách (tạo lần chạy).
+ * Mỗi lần gọi làm đúng `soLuong` việc bắt đầu từ `bat`; trả về `tiep` để giao diện gọi tiếp.
+ */
+export async function dongBoTungPhan(orgId: string, ky: string, hopDongs: HopDongDongBo[], bat: number, soLuong: number) {
+  const sb = supabaseAdmin();
+  const base = process.env.UTS_CHATBOT_API_URL;
+  if (!base) throw new Error('Thiếu UTS_CHATBOT_API_URL (URL report của Beautiful).');
+  const { tu, den } = khoangKy(ky);
+  const khoangs = chiaKhoang(tu, den);
+  const viec: ({ t: 'khoang'; dv: DichVuStatement; k: KhoangNgay } | { t: 'khach'; hd: HopDongDongBo })[] = [];
+  for (const dv of DICH_VU) for (const k of khoangs) viec.push({ t: 'khoang', dv, k });
+  for (const hd of hopDongs) viec.push({ t: 'khach', hd });
+  const het = Math.min(bat + soLuong, viec.length);
+  const loi: string[] = [];
+  const khachXong: { ma: string; ghi_chu: string; lan_chay_id: string | null }[] = [];
+
+  for (let i = bat; i < het; i++) {
+    const v = viec[i];
+    if (v.t === 'khoang') {
+      try {
+        const rows = await layCoThuLai(v.dv, v.k, base);
+        await luuKhoangKhach(orgId, hopDongs, ky, v.dv, v.k, rows);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        loi.push(`${v.dv} ${new Date(v.k.tu * 1000).toISOString().slice(0, 10)}: ${msg}`);
+        // Ghi khoảng lỗi cho mọi khách của kỳ (vì chưa lọc được theo khách)
+        for (const hd of hopDongs) {
+          const { data: cu } = await sb.from('tt_statement_trang_thai').select('khoang_loi').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('ky', ky).eq('dich_vu', v.dv).maybeSingle();
+          const ds = ((cu?.khoang_loi ?? []) as any[]).filter((x) => x.tu !== v.k.tu);
+          ds.push({ tu: v.k.tu, den: v.k.den, loi: msg, so_lan: 3 });
+          await sb.from('tt_statement_trang_thai').upsert({ org_id: orgId, hop_dong_id: hd.id, ky, dich_vu: v.dv, trang_thai: 'thieu', khoang_loi: ds, loi_cuoi: msg, cap_nhat_luc: new Date().toISOString() }, { onConflict: 'org_id,hop_dong_id,ky,dich_vu' });
+        }
+      }
+    } else {
+      const hd = v.hd;
+      const trang: Record<string, 'du' | 'thieu' | 'khong_co_gd'> = {};
+      const dongKhach: Record<string, any[]> = {};
+      for (const dv of DICH_VU) {
+        const { data: st } = await sb.from('tt_statement_trang_thai').select('trang_thai, khoang_loi').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('ky', ky).eq('dich_vu', dv).maybeSingle();
+        const { data: kh } = await sb.from('tt_statement_khoang').select('dong').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('ky', ky).eq('dich_vu', dv).order('tu');
+        const rows = ((kh ?? []) as any[]).flatMap((x) => x.dong as any[]);
+        dongKhach[dv] = rows;
+        const thieu = st?.trang_thai === 'thieu';
+        trang[dv] = thieu ? 'thieu' : rows.length ? 'du' : 'khong_co_gd';
+        await sb.from('tt_statement_trang_thai').upsert({ org_id: orgId, hop_dong_id: hd.id, ky, dich_vu: dv, trang_thai: thieu ? 'thieu' : 'du', khoang_loi: st?.khoang_loi ?? [], loi_cuoi: null, so_dong: rows.length, cap_nhat_luc: new Date().toISOString() }, { onConflict: 'org_id,hop_dong_id,ky,dich_vu' });
+      }
+      const { data: cu } = await sb.from('tt_lan_chay').select('id').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('thang', ky).is('dot', null).order('created_at', { ascending: false }).limit(1);
+      let lanChayId: string | null = cu?.[0]?.id ?? null;
+      let ghiChu: string;
+      if (lanChayId) ghiChu = 'Đã có lần chạy cho kỳ này nên không tạo thêm';
+      else if (DICH_VU.some((dv) => dongKhach[dv].length > 0)) { lanChayId = await taoLanChayTuDong(orgId, hd, ky, dongKhach, trang); ghiChu = 'Đã tạo lần chạy mới'; }
+      else ghiChu = 'Không có giao dịch trong kỳ nên không tạo lần chạy';
+      khachXong.push({ ma: hd.ma_khach, ghi_chu: ghiChu, lan_chay_id: lanChayId });
+      const thieuDv = DICH_VU.filter((dv) => trang[dv] === 'thieu');
+      if (thieuDv.length) await thongBaoPhong(orgId, ['ke_toan'], { tieuDe: `Thiếu dữ liệu ${hd.ma_khach} kỳ ${ky}: ${thieuDv.map((d) => d === 'hotel' ? 'Khách sạn' : 'Vé máy bay').join(', ')}`, noiDung: 'Hệ thống đã thử lại nhưng vẫn không lấy đủ dữ liệu. Bạn có thể duyệt có ghi nhận, hoặc thử lại khoảng lỗi trên lần chạy.', lienKet: lanChayId ? `/tuan-thu/chay/${lanChayId}` : '/tuan-thu/viec', entity: 'tt_hop_dong', entityId: hd.id });
+    }
+  }
+  return { tong: viec.length, tiep: het < viec.length, tiep_tu: het, loi, khach: khachXong };
+}

@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { quetKhachMoi } from '@/lib/tuan-thu/khach-tu-admin';
-import { dongBoKy } from '@/lib/tuan-thu/statement-sync';
+import { dongBoKy, dongBoTungPhan } from '@/lib/tuan-thu/statement-sync';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 async function xuLy(req: NextRequest) {
   const n = await nguoiTT();
   if (!n) return NextResponse.json({ ok: false, loi: 'Chưa có quyền Tuân thủ.' }, { status: 403 });
-  const body = (await req.json().catch(() => ({}))) as { loai?: string; ky?: string };
+  const body = (await req.json().catch(() => ({}))) as { loai?: string; ky?: string; bat?: number; so_luong?: number };
   const org = await toChucHienTai();
   const sb = supabaseAdmin();
   if (body.loai === 'hop_dong') {
@@ -41,8 +41,11 @@ async function xuLy(req: NextRequest) {
       const { count } = await sb.from('tt_hop_dong').select('id', { count: 'exact', head: true }).eq('org_id', org).eq('trang_thai', 'hieu_luc');
       return NextResponse.json({ ok: false, loi: `Không có khách nào để đồng bộ. Điều kiện: hợp đồng đã kích hoạt và đã liên kết corporate_id. Hiện có ${count ?? 0} hợp đồng đã kích hoạt, nhưng chưa khách nào có corporate_id.` }, { status: 400 });
     }
-    const kq = await dongBoKy(org, ky, (hds ?? []) as any[]);
-    return NextResponse.json({ ok: true, loai: 'bang_ke', ...kq });
+    // Chia việc thành nhiều lần gọi nhỏ để không vượt thời gian của máy chủ; giao diện gọi tiếp khi tiep = true
+    const bat = Math.max(0, Number(body.bat ?? 0) || 0);
+    const soLuong = Math.min(6, Math.max(1, Number(body.so_luong ?? 6) || 6));
+    const kq = await dongBoTungPhan(org, ky, (hds ?? []) as any[], bat, soLuong);
+    return NextResponse.json({ ok: true, loai: 'bang_ke', ky, ...kq });
   }
   return NextResponse.json({ ok: false, loi: 'loai phải là hop_dong hoặc bang_ke.' }, { status: 400 });
 }
