@@ -379,7 +379,21 @@ export async function thongTinGui(lanId: string, linkBangKe?: string) {
 
 async function guiBangKe(lanId: string) {
   const sb = supabaseAdmin();
-  const { data: lc0 } = await sb.from('tt_lan_chay').select('bang_ke_path').eq('org_id', await toChucHienTai()).eq('id', lanId).single();
+  const org = await toChucHienTai();
+  // Chốt quyền gửi trước khi gửi: chỉ một lần gọi được nhận; lần sau (bấm lại, duyệt trùng) bị chặn.
+  const { data: nhan } = await sb.from('tt_lan_chay').update({ gui_luc: new Date().toISOString() }).eq('org_id', org).eq('id', lanId).is('gui_luc', null).select('id');
+  if (!nhan?.length) throw new Error('Bảng kê này đã được gửi hoặc đang gửi. Không gửi lại để tránh trùng.');
+  try {
+    await guiBangKeDaChot(sb, org, lanId);
+  } catch (e) {
+    // Gửi thất bại: nhả khoá để có thể gửi lại sau khi sửa nguyên nhân
+    await sb.from('tt_lan_chay').update({ gui_luc: null }).eq('org_id', org).eq('id', lanId);
+    throw e;
+  }
+}
+
+async function guiBangKeDaChot(sb: ReturnType<typeof supabaseAdmin>, org: string, lanId: string) {
+  const { data: lc0 } = await sb.from('tt_lan_chay').select('bang_ke_path').eq('org_id', org).eq('id', lanId).single();
   if (!lc0?.bang_ke_path) throw new Error('Chưa có file bảng kê.');
   // Tên file đính kèm thư: giữ tên gốc kế toán đặt (có dấu) nếu là bảng kê kế toán upload / bản đã sửa
   const { data: lcTen } = await sb.from('tt_lan_chay').select('che_do, bk_goc_ten').eq('org_id', await toChucHienTai()).eq('id', lanId).single();
@@ -391,7 +405,7 @@ async function guiBangKe(lanId: string) {
   if (!data) throw new Error('Không tải được file bảng kê.');
   const sent = await sendMail({ to, cc: cc || undefined, subject, html,
     attachments: [{ filename: tenTep, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: Buffer.from(await data.arrayBuffer()) }] });
-  await sb.from('tt_lan_chay').update({ buoc: 'da_gui', gui_luc: new Date().toISOString(), gui_den: to, gui_cc: cc, thread_id: sent.threadId }).eq('org_id', await toChucHienTai()).eq('id', lanId);
+  await sb.from('tt_lan_chay').update({ buoc: 'da_gui', gui_luc: new Date().toISOString(), gui_den: to, gui_cc: cc, thread_id: sent.threadId }).eq('org_id', org).eq('id', lanId);
 }
 
 // ---------------------------------------------------------------------
