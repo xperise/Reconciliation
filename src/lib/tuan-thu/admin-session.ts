@@ -24,8 +24,18 @@ async function dangNhap(): Promise<Phien> {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: md5 }),
     signal: AbortSignal.timeout(20_000),
   });
-  const j: any = await r.json().catch(() => null);
-  if (!r.ok || !j?.access_token) throw new Error(`Đăng nhập dịch vụ admin thất bại: ${j?.error ?? j?.code ?? `HTTP ${r.status}`}`);
+  const text = await r.text();
+  let j: any = null;
+  try { j = JSON.parse(text); } catch { /* không phải JSON */ }
+  // Token có thể nằm ở nhiều vị trí tuỳ phiên bản API: thử lần lượt
+  const token = j?.access_token ?? j?.data?.access_token ?? j?.token ?? j?.data?.token ?? null;
+  if (!r.ok || !token) {
+    // Không in giá trị nhạy cảm; chỉ nêu mã lỗi và tên các khoá trả về để chẩn đoán
+    const ma = j?.error?.code ?? j?.code ?? j?.error ?? j?.message ?? null;
+    const khoa = j && typeof j === 'object' ? Object.keys(j).join(', ') : 'không phải JSON';
+    throw new Error(`Đăng nhập dịch vụ admin thất bại: HTTP ${r.status}${ma ? `, lỗi ${typeof ma === 'string' ? ma : JSON.stringify(ma).slice(0, 120)}` : ''}. Khoá trả về: ${khoa || 'trống'}.`);
+  }
+  j = { ...j, access_token: token, renewal_token: j?.renewal_token ?? j?.data?.renewal_token };
   // Làm mới sau 25 phút (theo tài liệu); hạn thật do server quyết
   return { access_token: j.access_token, renewal_token: j.renewal_token, het_han: Date.now() + 25 * 60_000 };
 }
