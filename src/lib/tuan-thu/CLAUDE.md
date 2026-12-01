@@ -41,6 +41,7 @@ _Cập nhật: 01/12/2026 · migration mới nhất 74_
   - File PDF ở `files.uts.network`, tải không cần token. Lấy mọi file PDF của hợp đồng (hợp đồng + phụ lục).
   - Nút "Đồng bộ hợp đồng từ admin": tạo tối đa 10 nháp mỗi lượt (không đọc), trình duyệt gọi agent đọc từng hợp đồng. Cron đọc ngay trong giới hạn ~200 giây. Bỏ qua công ty trùng tên pháp nhân / số hợp đồng với hợp đồng chưa liên kết `corporate_id` (báo để liên kết tay).
   - Tạo hợp đồng từ admin: tải PDF trước, lưu file lỗi thì xoá hợp đồng vừa tạo (không để dòng kẹt "đang đọc").
+  - Trang hợp đồng (bảng tham số máy) có cột "Thông tin từ Admin" (`cauHinhAdmin` trong `corporate-api.ts`, gọi khi hợp đồng có `corporate_id`): so được thì gắn Khớp / Lệch admin (số hợp đồng, bên mua theo MST, hạn mức tháng, kỳ đối soát D30 / D1530, chiết khấu theo mốc ↔ rebate của gói); admin không có thì ghi "Admin không có" (phí dịch vụ, tài khoản, bên bán, ngày ký, định mức phòng). Cuối bảng thêm mục chỉ có trên admin: hiệu lực, dịch vụ được dùng (`corporate_configuration(input: { corporate_id }) { usable_services }`), thưởng / phạt thanh toán, file hợp đồng. Lỗi admin chỉ hiện ở cột, không làm hỏng trang.
   - `danhSachCongTyAdmin` / `HopDongAdmin` dùng chung với MLX (`src/lib/mlx/admin-sync.ts`): giữ các trường `ten`, `mst`, `dia_chi`, `ten_hien_thi`.
 - Mới trước đó: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
 - Còn dở / nợ:

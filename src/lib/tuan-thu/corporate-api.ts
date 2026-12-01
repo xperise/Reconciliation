@@ -147,3 +147,62 @@ export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
   }
   return ds;
 }
+
+// ---------------------------------------------------------------------
+// Cấu hình hiện tại của một công ty trên admin, để so với tham số hợp đồng trong Tuân thủ.
+// Đã gọi thử production 01/12/2026: corporate_reconcilliation.corporate_policy (gói, kỳ D30 / D1530, rebates theo
+// tổng chi tiêu tháng), corporate_credit (hạn mức, nợ tối đa, phạt / thưởng thanh toán),
+// corporate_configuration(input: { corporate_id }) { usable_services }.
+// Admin KHÔNG có: phí dịch vụ, tài khoản nhận tiền, ngày ký, định mức phòng, chiết khấu phẳng theo dịch vụ.
+// ---------------------------------------------------------------------
+
+export type CauHinhAdmin = HopDongAdmin & {
+  goi: { ten: string | null; ma: string | null } | null;       // gói đối soát, vd GOLD PACKAGE / D30
+  ky: { kieu: 'thang' } | { kieu: 'hai_dot'; ngay_cat: number } | null;
+  rebate: { tu: number; den: number | null; ty: number }[];    // bậc rebate theo tổng chi tiêu tháng (mọi dịch vụ)
+  cong_no: { han_muc_thang: number | null; no_toi_da: number | null } | null;
+  phat: { ty: number; ngay: number | null } | null;            // phạt trả chậm
+  thuong: { ty: number; ngay: number | null } | null;          // thưởng trả sớm
+  dich_vu: string[] | null;                                    // usable_services
+};
+
+const Q_CAU_HINH = `query CauHinh($corporate_id: String!) {
+  corporate(corporate_id: $corporate_id) {
+    ${TRUONG_CONG_TY}
+    corporate_credit { max_debt monthly_limit penalty { rate days } reward { rate days } }
+    corporate_reconcilliation { corporate_policy { name type rebates { from_amount to_amount rate } } }
+  }
+  corporate_configuration(input: { corporate_id: $corporate_id }) { usable_services }
+}`;
+
+const so = (x: unknown) => { const n = Number(x); return x !== null && x !== undefined && x !== '' && Number.isFinite(n) ? n : null; };
+
+/** Kỳ đối soát từ mã gói admin: D30 = 1 kỳ/tháng; D1530 = 2 đợt (ngày 15 và cuối tháng). Mã khác: null. */
+export function kyTuMaGoi(ma: string | null | undefined): CauHinhAdmin['ky'] {
+  const m = String(ma ?? '').toUpperCase();
+  if (m === 'D30') return { kieu: 'thang' };
+  if (m === 'D1530') return { kieu: 'hai_dot', ngay_cat: 15 };
+  return null;
+}
+
+export async function cauHinhAdmin(corporateId: string): Promise<CauHinhAdmin> {
+  const d = await gql<any>(Q_CAU_HINH, { corporate_id: corporateId });
+  const c = d?.corporate;
+  if (!c) throw new Error('Không tìm thấy công ty trên admin.');
+  const pol = c.corporate_reconcilliation?.corporate_policy ?? null;
+  const cr = c.corporate_credit ?? null;
+  const tl = (x: any) => (x && so(x.rate) !== null ? { ty: so(x.rate)!, ngay: so(x.days) } : null);
+  return {
+    ...chuanHoaCongTy(c),
+    goi: pol ? { ten: chuoi(pol.name), ma: chuoi(pol.type) } : null,
+    ky: kyTuMaGoi(pol?.type),
+    rebate: ((pol?.rebates ?? []) as any[]).map((r) => {
+      const den = so(r.to_amount);
+      return { tu: so(r.from_amount) ?? 0, den: den === null || den >= 999_999_999 ? null : den, ty: so(r.rate) ?? 0 };
+    }).sort((a, b) => a.tu - b.tu),
+    cong_no: cr ? { han_muc_thang: so(cr.monthly_limit), no_toi_da: so(cr.max_debt) } : null,
+    phat: tl(cr?.penalty),
+    thuong: tl(cr?.reward),
+    dich_vu: Array.isArray(d?.corporate_configuration?.usable_services) ? d.corporate_configuration.usable_services : null,
+  };
+}

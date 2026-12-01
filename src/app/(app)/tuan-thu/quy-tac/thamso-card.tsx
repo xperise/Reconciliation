@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { chapNhanDeXuatThamSo, suaThamSoDong } from '../actions';
+import type { CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
 
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
 const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất' };
@@ -41,6 +42,83 @@ function HienGt({ k, v }: { k: string; v: any }) {
   const r = hienThi(k, v);
   if (Array.isArray(r)) return <div className="flex flex-col gap-0.5">{r.map((x, i) => <div key={i}>{x}</div>)}</div>;
   return <span>{r}</span>;
+}
+
+
+// ---------------------------------------------------------------------
+// Cột "Thông tin từ Admin": cấu hình hiện tại trên admin, kèm nhãn Khớp / Lệch ở các mục so được.
+// Admin không có mục nào thì ghi rõ "Admin không có".
+// ---------------------------------------------------------------------
+type AdminProp = { ok: true; du_lieu: CauHinhAdmin } | { ok: false; loi: string } | null;
+type SoAdmin = { gt: string | string[]; kq: 'khop' | 'lech' | 'khong_co' | 'tham_khao' };
+const KHONG_CO: SoAdmin = { gt: 'Admin không có', kq: 'khong_co' };
+const TEN_DICH_VU_ADMIN: Record<string, string> = {
+  PROPERTY_BOOKING: 'Khách sạn', FLIGHT_BOOKING: 'Vé máy bay', BE_BOOKING: 'Be', CAR_RENTAL_BOOKING: 'Thuê xe',
+  XPAY: 'XPAY', EXPENSE: 'Chi phí (Expense)', XCARD: 'XCARD',
+};
+const khoaChu = (x: any) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const kyChu = (k: any) => (!k ? '—' : k.kieu === 'hai_dot' ? `2 đợt, cắt ngày ${k.ngay_cat}` : '1 kỳ/tháng');
+/** Hai bộ mốc giống nhau: cùng số mốc, cùng tỷ lệ, mốc từ/đến lệch không quá 1đ (admin hay ghi 100.000.001). */
+function mocGiong(a: { tu: number; den: number | null; ty: number }[], b: { tu: number; den: number | null; ty: number }[]) {
+  if (a.length !== b.length) return false;
+  const gan = (x: number | null, y: number | null) => (x === null || y === null ? x === y : Math.abs(x - y) <= 1);
+  return a.every((m, i) => Math.abs(m.ty - b[i].ty) < 1e-9 && gan(m.tu, b[i].tu) && gan(m.den, b[i].den));
+}
+function soVoiAdmin(k: string, dang: any, a: CauHinhAdmin): SoAdmin {
+  switch (k) {
+    case 'so_hop_dong':
+      if (!a.so_hop_dong) return KHONG_CO;
+      return { gt: a.so_hop_dong, kq: khoaChu(a.so_hop_dong) === khoaChu(dang) ? 'khop' : 'lech' };
+    case 'ten_khach': case 'ma_khach':
+      return a.ten_hien_thi ? { gt: `Admin không có ${k === 'ma_khach' ? 'mã khách' : 'mục này'}; tên hiển thị: ${a.ten_hien_thi}`, kq: 'tham_khao' } : KHONG_CO;
+    case 'ben_mua': {
+      const gt = [a.ten, a.mst && `MST ${a.mst}`, a.dia_chi, a.so_dien_thoai && `ĐT ${a.so_dien_thoai}`].filter(Boolean) as string[];
+      if (!gt.length) return KHONG_CO;
+      const mstHd = khoaChu(dang?.mst), mstAd = khoaChu(a.mst);
+      return { gt, kq: mstHd && mstAd ? (mstHd === mstAd ? 'khop' : 'lech') : 'tham_khao' };
+    }
+    case 'han_muc_thang': {
+      const gt = [a.han_muc_thang != null ? `Hợp đồng: ${dong(a.han_muc_thang)} đ` : 'Hợp đồng: Admin không có',
+        ...(a.cong_no ? [`Công nợ: hạn mức tháng ${a.cong_no.han_muc_thang != null ? dong(a.cong_no.han_muc_thang) + ' đ' : '—'}, nợ tối đa ${a.cong_no.no_toi_da != null ? dong(a.cong_no.no_toi_da) + ' đ' : '—'}`] : [])];
+      if (a.han_muc_thang == null) return { gt, kq: 'khong_co' };
+      return { gt, kq: dang != null && Number(dang) === a.han_muc_thang ? 'khop' : 'lech' };
+    }
+    case 'ky':
+      if (!a.ky) return a.goi ? { gt: `Gói ${a.goi.ten ?? ''} (${a.goi.ma ?? '?'}) — chưa rõ kỳ`, kq: 'tham_khao' } : KHONG_CO;
+      return { gt: `${kyChu(a.ky)} — gói ${a.goi?.ten ?? ''} (${a.goi?.ma ?? ''})`,
+        kq: dang?.kieu === a.ky.kieu && (a.ky.kieu !== 'hai_dot' || Number(dang?.ngay_cat) === (a.ky as any).ngay_cat) ? 'khop' : 'lech' };
+    case 'bac_chiet_khau': {
+      if (!a.rebate.length) return { gt: 'Admin không có bậc rebate', kq: dang && Object.values(dang).some((x: any) => x?.length) ? 'lech' : 'khong_co' };
+      const gt = [`Rebate theo tổng chi tiêu tháng (mọi dịch vụ): ${mocText(a.rebate)}`];
+      const ds = ['khach_san', 've_may_bay'].map((l) => dang?.[l]).filter((x: any) => Array.isArray(x) && x.length) as any[][];
+      if (!ds.length) return { gt: [...gt, 'Hợp đồng chưa có mốc chiết khấu nào'], kq: 'lech' };
+      return { gt, kq: ds.every((x) => mocGiong(x, a.rebate)) ? 'khop' : 'lech' };
+    }
+    case 'ty_le_chiet_khau':
+      return { gt: a.rebate.length ? 'Admin không có tỷ lệ phẳng theo dịch vụ; admin dùng bậc rebate (xem dòng Chiết khấu theo mốc)' : 'Admin không có', kq: 'khong_co' };
+    default:
+      return KHONG_CO;   // phí dịch vụ, phí vé theo hành trình, tài khoản, bên bán, ngày ký, định mức phòng…
+  }
+}
+/** Các mục chỉ có trên admin (hợp đồng không có tham số tương ứng): hiện thêm cuối bảng để team đối chiếu. */
+function chiCoTrenAdmin(a: CauHinhAdmin): { nhan: string; gt: string | string[] }[] {
+  return [
+    { nhan: 'Hiệu lực hợp đồng', gt: a.hieu_luc_tu ? `Từ tháng ${a.hieu_luc_tu.split('-').reverse().join('/')}` : 'Admin không có' },
+    { nhan: 'Dịch vụ được dùng', gt: a.dich_vu?.length ? a.dich_vu.map((x) => TEN_DICH_VU_ADMIN[x] ?? x).join(', ') : 'Admin không có' },
+    { nhan: 'Thưởng / phạt thanh toán', gt: [
+      a.thuong ? `Thưởng ${pctText(a.thuong.ty)} nếu trả trong ${a.thuong.ngay ?? '?'} ngày` : 'Thưởng: Admin không có',
+      a.phat ? `Phạt ${pctText(a.phat.ty)} nếu trả chậm quá ${a.phat.ngay ?? '?'} ngày` : 'Phạt: Admin không có'] },
+    { nhan: 'File hợp đồng trên admin', gt: a.tep.length ? a.tep.map((t) => t.ten) : 'Admin không có' },
+  ];
+}
+function OAdmin({ s }: { s: SoAdmin }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className={s.kq === 'khong_co' ? 'text-[var(--ink-3)]' : ''}><HienGt k="" v={s.gt} /></div>
+      {s.kq === 'khop' && <span className="pill pill-stable self-start">Khớp admin</span>}
+      {s.kq === 'lech' && <span className="pill pill-critical self-start">Lệch admin</span>}
+    </div>
+  );
 }
 
 type Mot = { tu: string; den: string; ty: string };
@@ -162,7 +240,9 @@ function SuaMuc({ k, dau, onDoi }: { k: string; dau: Gia; onDoi: (v: Gia) => voi
   return <div className="text-[12px] text-[var(--ink-3)]">Mục này chưa có bộ nhập; liên hệ kỹ thuật để thêm.</div>;
 }
 
-export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[] }) {
+export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[]; admin?: AdminProp }) {
+  const ad = admin && admin.ok ? admin.du_lieu : null;
+  const lech = ad ? Object.keys(dang ?? {}).filter((k) => soVoiAdmin(k, dang?.[k], ad).kq === 'lech').length : 0;
   const khoa = [...new Set([...Object.keys(deXuat ?? {}), ...Object.keys(dang ?? {})])];
   const [dangSua, setDangSua] = useState<string | null>(null);
   const [gia, setGia] = useState('');
@@ -180,8 +260,11 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: strin
         <button className="btn btn-sm btn-primary" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, 'tat_ca'); setThongBao(r.ok ? (r.thongBao ?? 'Xong.') : r.loi); location.reload(); }}>Chấp nhận tất cả đề xuất khác</button>
         {thongBao && <span className="text-[12px]">{thongBao}</span>}
       </div>}
+      {admin === null && <div className="text-[12px] text-[var(--ink-3)]">Cột "Thông tin từ Admin": hợp đồng chưa liên kết corporate_id nên chưa lấy được cấu hình trên admin. Điền corporate_id ở phần thông tin hợp đồng phía trên.</div>}
+      {admin && !admin.ok && <div className="callout callout-high text-[12px]">Không lấy được cấu hình trên admin: {admin.loi}</div>}
+      {ad && <div className="text-[12px]">{lech ? <span className="pill pill-critical">{lech} mục lệch admin</span> : <span className="pill pill-stable">Các mục so được đều khớp admin</span>} <span className="text-[var(--ink-3)] ml-1">So với cấu hình hiện tại của {ad.ten_hien_thi || ad.ten} trên admin. Mục admin không có thì không so.</span></div>}
       <table className="tbl text-[12.5px]">
-        <thead><tr><th>Tham số</th><th>Đang áp dụng (bản nháp)</th><th>Agent đề xuất</th><th>Trạng thái</th><th></th></tr></thead>
+        <thead><tr><th>Tham số</th><th>Đang áp dụng (bản nháp)</th><th>Agent đề xuất</th><th>Thông tin từ Admin</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>{khoa.map((k) => {
           const diff = khac(k);
           const tt = diff ? 'Khác đề xuất' : suaTay.has(k) ? 'Đã sửa tay' : 'Khớp';
@@ -190,13 +273,24 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat }: { hdId: strin
               <td>{NHAN[k] ?? k}</td>
               <td><HienGt k={k} v={dang?.[k]} /></td>
               <td>{deXuat && k in deXuat ? <HienGt k={k} v={deXuat[k]} /> : <span className="text-[var(--ink-3)]">—</span>}</td>
+              <td>{ad ? <OAdmin s={soVoiAdmin(k, dang?.[k], ad)} /> : <span className="text-[var(--ink-3)]">{admin && !admin.ok ? 'Không lấy được' : 'Chưa liên kết admin'}</span>}</td>
               <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
               <td className="whitespace-nowrap">
                 {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
                 {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
               </td>
             </tr>);
-        })}</tbody>
+        })}
+        {ad && chiCoTrenAdmin(ad).map((x) => (
+          <tr key={`admin-${x.nhan}`}>
+            <td>{x.nhan}</td>
+            <td className="text-[var(--ink-3)]">Hợp đồng không có tham số này</td>
+            <td className="text-[var(--ink-3)]">—</td>
+            <td><HienGt k="" v={x.gt} /></td>
+            <td><span className="pill pill-neutral">Chỉ có trên admin</span></td>
+            <td></td>
+          </tr>))}
+        </tbody>
       </table>
       {dangSua && <div className="card card-pad flex flex-col gap-2">
         <div className="text-[12px]"><b>Sửa: {NHAN[dangSua] ?? dangSua}</b> — nhập giá trị dạng JSON cho mục này. Lý do không bắt buộc; agent và người sửa đều thấy trong nhật ký.</div>
