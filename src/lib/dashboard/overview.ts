@@ -12,7 +12,7 @@ import type { VM } from "./views";
 import { drillPanel } from "./views";
 import type { SrcNccSum } from "./types";
 import { canonNcc, nccOfSrc, nccTen } from "./alias";
-import { dvCtx, tripBridge, hoanOf, HoanRow, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode } from "./ops";
+import { dvCtx, tripBridge, hoanOf, HoanRow, gmvShow, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode } from "./ops";
 
 /** Lựa chọn của người xem dành cho các màn hình này (nằm chung trong VM.st) */
 export interface OpsState { mode?: Mode; ngay?: string; dim?: string; dimAll?: string }
@@ -296,7 +296,7 @@ export function opsStrip(v0: VM, tab = ""): string {
     return [l, ty(cur), s, x ?? 0, stCls(x), go, ic];
   };
   const k: Tile[] = [
-    money("GMV" + (day ? " ngày" : " kỳ"), "ri-shopping-bag-3-line", B.cur.gmv, B.plan.gmv, cmpS?.gmv),
+    money("GMV" + (day ? " ngày" : " kỳ"), "ri-shopping-bag-3-line", gmvShow(B.cur), B.plan.gmv, cmpS ? gmvShow(cmpS) : undefined),
     B.noDaily ? ["Margin", "—", NO_DAILY, 0, "muted", go, "ri-percent-line"]
       : covTile(["Margin", pc(mg, 2), [mgP ? `KH ${pc(mgP, 2)}` : "", cmpS ? `${dPlain(dPt(mg, mgOf(cmpS)), true)} so ${cmpL}` : ""].filter(Boolean).join(" · "), mg != null && mgP ? mg / mgP : 0, stCls(mg != null && mgP ? mg / mgP : null), go, "ri-percent-line"], B),
     covTile(money("Net revenue", "ri-funds-line", B.cur.nr, B.plan.nr, cmpS?.nr), B),
@@ -345,9 +345,9 @@ function homeOps(v: VM): string {
     return `<b class="num${cls}">${x == null ? "—" : kind === "money" ? tyN(x) : kind === "pct" ? pc(x, 2) : n0(x)}</b>` + cmpLines(B, f, kind);
   };
   const rows: [string, (k: "ts" | "m" | "all") => string, boolean?][] = [
-    ["GMV", (k) => cell(k, (s) => s.gmv, "money"), true],
-    ["Chiết khấu khách hàng", (k) => k === "ts" ? `<span class="c-muted small">—</span>` : cell(k, (s) => s.ck || 0, "money")],
-    [day ? "% đạt kế hoạch ngày" : "% đạt kế hoạch", (k) => { const B = BS[k]; if (B.noDaily) return "—"; const x = B.plan.gmv ? B.cur.gmv / B.plan.gmv : null;
+    ["GMV", (k) => cell(k, (s) => gmvShow(s), "money"), true],
+    ["Chiết khấu khách hàng", (k) => cell(k, (s) => k === "ts" ? s.ckT || 0 : k === "m" ? s.ck || 0 : (s.ck || 0) + (s.ckT || 0), "money")],
+    [day ? "% đạt kế hoạch ngày" : "% đạt kế hoạch", (k) => { const B = BS[k]; if (B.noDaily) return "—"; const x = B.plan.gmv ? gmvShow(B.cur) / B.plan.gmv : null;
       return B.plan.gmv ? `<span class="num c-${stCls(x)}">${pc(x, 0)}</span><div class="t2">${tyN(B.plan.gmv)} kế hoạch</div>` : `<span class="c-muted small">chưa có kế hoạch</span>`; }],
     ["Giá vốn", (k) => cell(k, (s) => s.gv, "money")],
     ["GMV đã có giá vốn", (k) => { const B = BS[k]; if (B.noDaily) return "—"; const c = covOf(B.cur);
@@ -425,7 +425,7 @@ function tsMain(v: VM): string {
   else {
     const showAll = S(v).dimAll === "1";
     const all = byDim(C, W, "ts", dim), rows = dim === "dv" || showAll ? all : topRest(all, 10);
-    const tg = sum(all, (r) => r.cur.gmv), tn = sum(all, (r) => r.cur.nr);
+    const tg = sum(all, (r) => gmvShow(r.cur)), tn = sum(all, (r) => r.cur.nr);
     const cmpL = day ? "TB 7 ngày" : W.prevL;
     const share = (x: number, t: number) => { const p = t ? x / t : 0; return `<div class="sh"><span class="num">${pc(t ? x / t : null, 1)}</span><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div>`; };
     const line = (r: { k?: string; ten: string; sub: string; cur: Sum; cmp: Sum }, cls = "") => {
@@ -433,10 +433,10 @@ function tsMain(v: VM): string {
       const name = isRest ? `<button type="button" class="lnk" data-st="dimAll" data-v="1">${esc(r.ten)} <i class="ri-arrow-down-s-line"></i> xem tất cả</button>` : `${esc(r.ten)}${r.sub ? `<div class="t2">${esc(r.sub)}</div>` : ""}`;
       const m = mgOf(r.cur), mc = mgOf(r.cmp);
       return `<tr class="${cls}"${dr}><td>${name}</td>` +
-        `<td class="r"><span class="num">${tyN(r.cur.gmv)}</span><div class="t2">${tyN(r.cmp.gmv)} ${dPctTxt(dPct(r.cur.gmv, r.cmp.gmv))}</div></td>` +
+        `<td class="r"><span class="num">${tyN(gmvShow(r.cur))}</span><div class="t2">${tyN(gmvShow(r.cmp))} ${dPctTxt(dPct(gmvShow(r.cur), gmvShow(r.cmp)))}</div></td>` +
         `<td class="r"><span class="num${r.cur.nr < 0 ? " c-critical" : ""}">${tyN(r.cur.nr)}</span><div class="t2">${tyN(r.cmp.nr)} ${dPctTxt(dPct(r.cur.nr, r.cmp.nr))}</div></td>` +
         `<td class="r"><span class="num">${pc(m, 2)}</span><div class="t2">${pc(mc, 2)} ${dPtTxt(dPt(m, mc))}</div></td>` +
-        `<td class="r">${share(r.cur.gmv, tg)}</td><td class="r">${share(r.cur.nr, tn)}</td>` +
+        `<td class="r">${share(gmvShow(r.cur), tg)}</td><td class="r">${share(r.cur.nr, tn)}</td>` +
         `<td class="r num${(covOf(r.cur) ?? 1) < 0.7 ? " c-critical" : ""}">${pc(covOf(r.cur), 0)}</td></tr>`;
     };
     const tot = { ten: "Tổng Travel & SaaS", sub: "", cur: B.cur, cmp: day ? (B.avg as Sum) : B.prev };
@@ -628,7 +628,7 @@ export function opsDrill(v0: VM, key: string, tab = ""): string {
   const cur = self?.cur || { gmv: 0, gv: 0, gmvC: 0, nr: 0, kh: 0 }, cmp = self?.cmp || cur;
   const m = mgOf(cur), mc = mgOf(cmp), cv = covOf(cur);
   const stats = `<div class="stat-row">` +
-    stat("GMV", ty(cur.gmv)) + stat(`so ${cmpL}`, `${tyN(cmp.gmv)} ${dPctTxt(dPct(cur.gmv, cmp.gmv))}`) +
+    stat("GMV", ty(gmvShow(cur))) + stat(`so ${cmpL}`, `${tyN(gmvShow(cmp))} ${dPctTxt(dPct(gmvShow(cur), gmvShow(cmp)))}`) +
     stat("Giá vốn", ty(cur.gv)) + stat("Net revenue", ty(cur.nr), cur.nr < 0 ? "critical" : "") +
     stat("Margin", `${pc(m, 2)} ${dPtTxt(dPt(m, mc))}`) + stat("Có giá vốn", pc(cv, 0), cv != null && cv < 0.7 ? "critical" : "") +
     `</div>`;
@@ -637,13 +637,13 @@ export function opsDrill(v0: VM, key: string, tab = ""): string {
   const other = (["dv", "kh", "ncc"] as Dim[]).filter((d) => d !== dim);
   const cross = (d2: Dim) => {
     const rs = byDim(C, W, seg, d2, flt as never);
-    const tg = sum(rs, (r) => r.cur.gmv) || 1;
+    const tg = sum(rs, (r) => gmvShow(r.cur)) || 1;
     if (!rs.length) return card(`Theo ${DIM_NAME[d2].toLowerCase()}`, `${DIM_NAME[d2]} của ${esc(ten)}`, "", empty("Không có phát sinh trong khoảng đang xem"));
     const body = rs.map((r) => {
       const mm = mgOf(r.cur);
       return `<tr data-drill="${esc(drillKey(seg, d2, r.k))}" title="Bấm để xem ${esc(r.ten)}"><td>${esc(r.ten)}${r.sub ? `<div class="t2">${esc(r.sub)}</div>` : ""}</td>` +
-        `<td class="r num">${tyN(r.cur.gmv)}<div class="t2">${dPctTxt(dPct(r.cur.gmv, r.cmp.gmv))}</div></td>` +
-        `<td class="r num${r.cur.nr < 0 ? " c-critical" : ""}">${tyN(r.cur.nr)}</td><td class="r num">${pc(mm, 1)}</td><td class="r num">${pc(r.cur.gmv / tg, 1)}</td></tr>`;
+        `<td class="r num">${tyN(gmvShow(r.cur))}<div class="t2">${dPctTxt(dPct(gmvShow(r.cur), gmvShow(r.cmp)))}</div></td>` +
+        `<td class="r num${r.cur.nr < 0 ? " c-critical" : ""}">${tyN(r.cur.nr)}</td><td class="r num">${pc(mm, 1)}</td><td class="r num">${pc(gmvShow(r.cur) / tg, 1)}</td></tr>`;
     }).join("");
     return card(`Theo ${DIM_NAME[d2].toLowerCase()}`, `${DIM_NAME[d2]} của ${esc(ten)}`, `${rs.length} dòng · ${unitLabel()}`,
       `<div class="tw dp-tbl"><table class="cmp"><thead><tr><th>${DIM_NAME[d2]}</th><th class="r">GMV</th><th class="r">Net revenue</th><th class="r">Margin</th><th class="r">Tỷ trọng</th></tr></thead><tbody>${body}</tbody></table></div>`);
@@ -712,7 +712,7 @@ export function opsDrill(v0: VM, key: string, tab = ""): string {
       apStat + apSrc((r) => nccOfSrc(C.D.suppliers, r) === canonNcc(C.D.suppliers, k)) +
       `<div class="small" style="margin-top:6px">${ap ? "" : "Chưa có trong sổ phải trả nên chưa có tuổi nợ / quá hạn. "}Đối soát NCC chưa có ngày hóa đơn, payment term và số đã trả.</div>`);
   } else {
-    const gm = new Map(byDim(C, W, seg, "kh", flt as never).map((r) => [r.k, r.cur.gmv] as [string, number]));
+    const gm = new Map(byDim(C, W, seg, "kh", flt as never).map((r) => [r.k, gmvShow(r.cur)] as [string, number]));
     // gộp theo nhóm cho khớp khóa ở bảng GMV
     const byG = new Map<string, (typeof ARC)[number]>();
     ARC.forEach((c) => {
@@ -798,9 +798,9 @@ const dWord = (a: number, b: number) => (b ? `${a >= b ? "tăng" : "giảm"} ${p
 function leadOf(name: string, B: Block, W: Win): string {
   if (B.noDaily) return `${name}: chưa có số theo ngày.`;
   const cmp = W.mode === "ngay" ? B.avg : B.prev, cmpL = W.mode === "ngay" ? "TB 7 ngày" : W.prevL;
-  const parts = [`GMV ${tt(B.cur.gmv)}`];
-  if (B.plan.gmv) parts.push(`đạt ${pc(B.cur.gmv / B.plan.gmv, 0)} kế hoạch`);
-  if (cmp && cmp.gmv) parts.push(`${dWord(B.cur.gmv, cmp.gmv)} so ${cmpL}`);
+  const parts = [`GMV ${tt(gmvShow(B.cur))}`];
+  if (B.plan.gmv) parts.push(`đạt ${pc(gmvShow(B.cur) / B.plan.gmv, 0)} kế hoạch`);
+  if (cmp && cmp.gmv) parts.push(`${dWord(gmvShow(B.cur), gmvShow(cmp))} so ${cmpL}`);
   const m = mgOf(B.cur);
   return `${name}: ${parts.join(", ")}; Net revenue ${tt(B.cur.nr)}, margin ${pc(m, 2)}.`;
 }
@@ -837,8 +837,8 @@ function sumHome(v: VM): string {
   const C = v.Cc, W = winOf(v);
   const BA = block(C, W, null), BT = block(C, W, "ts"), BM = block(C, W, "m");
   const pts: Pt[] = [];
-  const pTs = BT.plan.gmv ? BT.cur.gmv / BT.plan.gmv : null, pM = BM.plan.gmv ? BM.cur.gmv / BM.plan.gmv : null;
-  if (!BT.noDaily) pts.push([`Travel & SaaS: GMV ${tt(BT.cur.gmv)}${pTs != null ? ` (${pc(pTs, 0)} kế hoạch)` : ""}, margin ${pc(mgOf(BT.cur), 2)}, ${n0(BT.cur.kh)} khách.`, sevPlan(pTs)]);
+  const pTs = BT.plan.gmv ? gmvShow(BT.cur) / BT.plan.gmv : null, pM = BM.plan.gmv ? BM.cur.gmv / BM.plan.gmv : null;
+  if (!BT.noDaily) pts.push([`Travel & SaaS: GMV ${tt(gmvShow(BT.cur))}${pTs != null ? ` (${pc(pTs, 0)} kế hoạch)` : ""}, margin ${pc(mgOf(BT.cur), 2)}, ${n0(BT.cur.kh)} khách.`, sevPlan(pTs)]);
   if (!BM.noDaily && (BM.cur.gmv || BM.plan.gmv)) pts.push([`Mobility: GMV ${tt(BM.cur.gmv)}${pM != null ? ` (${pc(pM, 0)} kế hoạch)` : ""}, margin ${pc(mgOf(BM.cur), 2)}, ${n0(BM.cur.kh)} khách.`, sevPlan(pM)]);
   // biến động lớn nhất theo khách
   if (W.mode === "ky") {
@@ -861,18 +861,18 @@ function sumTs(v: VM): string {
   const pts: Pt[] = [];
   if (!B.noDaily && mg) {
     const ns = byDim(C, W, "ts", "ncc");
-    if (ns.length) pts.push([`Theo NCC: ${ns.slice(0, 4).map((r) => `${r.ten} ${tt(r.cur.gmv)}, margin ${pc(mgOf(r.cur), 1)}`).join(" · ")}.`, "neutral"]);
+    if (ns.length) pts.push([`Theo NCC: ${ns.slice(0, 4).map((r) => `${r.ten} ${tt(gmvShow(r.cur))}, margin ${pc(mgOf(r.cur), 1)}`).join(" · ")}.`, "neutral"]);
   }
   if (!B.noDaily) {
     // theo mảng: đạt kế hoạch, thay đổi
     const T = C.D.targets.find((t) => t.ky === W.ky);
     const planDv: Record<string, number> = T ? { Hotel: Number(T.gmv_hotel || 0), Flight: Number(T.gmv_flight || 0), SaaS: Number(T.gmv_saas_t || 0), "F&B": Number(T.gmv_fnb || 0) } : {};
     const dvs = mg ? [] : byDim(C, W, "ts", "dv");
-    if (dvs.length) pts.push([`Theo mảng: ${dvs.map((r) => { const p = W.mode === "ky" ? planDv[r.k] : 0; return `${r.ten} ${tt(r.cur.gmv)}${p ? ` (${pc(r.cur.gmv / p, 0)} KH)` : ""}, margin ${pc(mgOf(r.cur), 1)}`; }).join(" · ")}.`, "neutral"]);
-    const ks = byDim(C, W, "ts", "kh"), tot = sum(ks, (r) => r.cur.gmv);
+    if (dvs.length) pts.push([`Theo mảng: ${dvs.map((r) => { const p = W.mode === "ky" ? planDv[r.k] : 0; return `${r.ten} ${tt(gmvShow(r.cur))}${p ? ` (${pc(gmvShow(r.cur) / p, 0)} KH)` : ""}, margin ${pc(mgOf(r.cur), 1)}`; }).join(" · ")}.`, "neutral"]);
+    const ks = byDim(C, W, "ts", "kh"), tot = sum(ks, (r) => gmvShow(r.cur));
     if (ks.length && tot) {
-      const t3 = sum(ks.slice(0, 3), (r) => r.cur.gmv) / tot;
-      pts.push([`${n0(ks.filter((r) => r.cur.gmv > 0).length)} khách phát sinh; 3 khách lớn nhất (${ks.slice(0, 3).map((r) => r.ten).join(", ")}) chiếm ${pc(t3, 0)} GMV.`, t3 > 0.6 ? "high" : "neutral"]);
+      const t3 = sum(ks.slice(0, 3), (r) => gmvShow(r.cur)) / tot;
+      pts.push([`${n0(ks.filter((r) => gmvShow(r.cur) > 0).length)} khách phát sinh; 3 khách lớn nhất (${ks.slice(0, 3).map((r) => r.ten).join(", ")}) chiếm ${pc(t3, 0)} GMV.`, t3 > 0.6 ? "high" : "neutral"]);
       const neg = ks.filter((r) => r.cur.nr < 0).sort((a, b) => a.cur.nr - b.cur.nr).slice(0, 3);
       if (neg.length) pts.push([`Net revenue âm: ${neg.map((r) => `${r.ten} (${tt(r.cur.nr)})`).join(", ")}.`, "high"]);
     }

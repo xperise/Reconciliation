@@ -20,14 +20,16 @@ export type Mode = "ky" | "ngay";
 export type Dim = "dv" | "kh" | "ncc";
 /** Một dòng phát sinh đã chuẩn hoá. ngay = null khi nguồn chỉ có số cả tháng. */
 /** gmvC = phần GMV đã có giá vốn (bảng kê chưa nối được đối soát NCC thì chưa có giá vốn) */
-export interface Fact { seg: Seg; ky: string; ngay: string | null; kh: string; ncc: string; dv: string; gmv: number; gv: number; gmvC: number; /** chiết khấu khách hàng (Mobility, theo loại CK ở Master data MLX) */ ck?: number }
+export interface Fact { seg: Seg; ky: string; ngay: string | null; kh: string; ncc: string; dv: string; gmv: number; gv: number; gmvC: number; /** chiết khấu của dòng Travel (chỉ tổng hợp Travel & SaaS, không tab Hotel/Flight) — GMV hiển thị = gmv + ckT */ ckT?: number; /** chiết khấu khách hàng (Mobility, theo loại CK ở Master data MLX) */ ck?: number }
 /** nr (Net revenue) = GMV đã có giá vốn − giá vốn − chiết khấu khách hàng */
-export interface Sum { gmv: number; gv: number; gmvC: number; nr: number; kh: number; ck?: number }
+export interface Sum { gmv: number; gv: number; gmvC: number; nr: number; kh: number; ck?: number; ckT?: number }
 export const ZERO: Sum = { gmv: 0, gv: 0, gmvC: 0, nr: 0, kh: 0 };
 /** Margin = Net revenue ÷ GMV — tính trên phần GMV đã có giá vốn */
 export const mgOf = (s: { gmvC: number; nr: number }) => (s.gmvC ? s.nr / s.gmvC : null);
 /** Tỷ lệ GMV đã có giá vốn */
 export const covOf = (s: { gmv: number; gmvC: number }) => (s.gmv ? s.gmvC / s.gmv : null);
+/** GMV có chiết khấu (trước chiết khấu) = GMV đang trừ chiết khấu + chiết khấu Travel. Net revenue không đổi: GMV có CK − CK − giá vốn */
+export const gmvShow = (s: { gmv: number; ckT?: number }) => s.gmv + (s.ckT || 0);
 
 /* ---------------- Cấu hình giá vốn Mobility ---------------- */
 export const CFG_KY = "CFG";
@@ -89,7 +91,7 @@ export function facts(C: Ctx): Facts {
     if (seg === "m" && mob && r.dich_vu === "Mobility") return;
     const ngay = r.ngay && /^\d{4}-\d{2}-\d{2}$/.test(r.ngay) ? r.ngay : null;
     const gmvC = r.gmv_co_gv == null ? r.gmv : Number(r.gmv_co_gv);
-    all.push({ seg, ky: ngay ? kyOfDate(ngay) : r.ky, ngay, kh: seg === "ts" ? grpKey(D, r.ma_kh) : r.ma_kh, ncc: r.ma_ncc || "", dv: SVC_NAME[r.dich_vu] || r.dich_vu, gmv: r.gmv, gv: r.gia_von, gmvC });
+    all.push({ seg, ky: ngay ? kyOfDate(ngay) : r.ky, ngay, kh: seg === "ts" ? grpKey(D, r.ma_kh) : r.ma_kh, ncc: r.ma_ncc || "", dv: SVC_NAME[r.dich_vu] || r.dich_vu, gmv: r.gmv, gv: r.gia_von, gmvC, ckT: seg === "ts" && !D.dvOnly ? Number((r as { chiet_khau?: number | null }).chiet_khau || 0) : 0 });
   });
   if (mob) {
     Object.entries(mob.names).forEach(([k, n]) => { if (!names.has(k)) names.set(k, n); });
@@ -142,10 +144,11 @@ export function sumOf(fs: Fact[]): Sum {
   const gmv = sum(fs, (f) => f.gmv), gv = sum(fs, (f) => f.gv), gmvC = sum(fs, (f) => f.gmvC);
   const kh = new Set(fs.filter((f) => f.gmv > 0 && !laTong(f.kh)).map((f) => f.kh)).size;
   const ck = sum(fs, (f) => f.ck || 0);
-  return { gmv, gv, gmvC, nr: gmvC - gv - ck, kh, ck };
+  const ckT = sum(fs, (f) => f.ckT || 0);
+  return { gmv, gv, gmvC, nr: gmvC - gv - ck, kh, ck, ckT };
 }
-const add = (a: Sum, b: Sum): Sum => ({ gmv: a.gmv + b.gmv, gv: a.gv + b.gv, gmvC: a.gmvC + b.gmvC, nr: a.nr + b.nr, kh: a.kh + b.kh, ck: (a.ck || 0) + (b.ck || 0) });
-const scale = (s: Sum, k: number): Sum => ({ gmv: s.gmv * k, gv: s.gv * k, gmvC: s.gmvC * k, nr: s.nr * k, kh: s.kh * k, ck: (s.ck || 0) * k });
+const add = (a: Sum, b: Sum): Sum => ({ gmv: a.gmv + b.gmv, gv: a.gv + b.gv, gmvC: a.gmvC + b.gmvC, nr: a.nr + b.nr, kh: a.kh + b.kh, ck: (a.ck || 0) + (b.ck || 0), ckT: (a.ckT || 0) + (b.ckT || 0) });
+const scale = (s: Sum, k: number): Sum => ({ gmv: s.gmv * k, gv: s.gv * k, gmvC: s.gmvC * k, nr: s.nr * k, kh: s.kh * k, ck: (s.ck || 0) * k, ckT: (s.ckT || 0) * k });
 
 /* ---------------- Cửa sổ thời gian ---------------- */
 export interface Win {

@@ -442,7 +442,7 @@ async function rebuild(sb: Sb) {
   /* --- gộp theo ngày × khách × NCC × dịch vụ --- */
   // gồm cả kỳ gốc của các dòng đã quy về kỳ trước, để xóa số cũ của kỳ đó
   const kys = Array.from(new Set([...Array.from(kysGoc), ...kh.map((r) => r.ky)]));
-  const agg = new Map<string, { ky: string; ngay: string; ma_kh: string; ma_ncc: string | null; dich_vu: string; gmv: number; gia_von: number; gmv_co_gv: number }>();
+  const agg = new Map<string, { ky: string; ngay: string; ma_kh: string; ma_ncc: string | null; dich_vu: string; gmv: number; gia_von: number; gmv_co_gv: number; ck: number }>();
   let gmvAll = 0, gmvCov = 0;
   const theoNguon: Record<string, number> = {};
   // Be: giá vốn theo margin cố định
@@ -451,13 +451,15 @@ async function rebuild(sb: Sb) {
     const ma = khOf(r), n = nccOf.get(r.id) || null, dv = r.loai === "hotel" ? "Hotel" : r.loai === "flight" ? "Flight" : "Transportation";
     khMa.set(r.id, ma);
     const key = `${r.ky}|${r.ngay}|${ma}|${n || ""}|${dv}`;
-    const o = agg.get(key) || { ky: r.ky, ngay: r.ngay, ma_kh: ma, ma_ncc: n, dich_vu: dv, gmv: 0, gia_von: 0, gmv_co_gv: 0 };
+    const o = agg.get(key) || { ky: r.ky, ngay: r.ngay, ma_kh: ma, ma_ncc: n, dich_vu: dv, gmv: 0, gia_von: 0, gmv_co_gv: 0, ck: 0 };
     const G = gmvOf(r);
     o.gmv += G; gmvAll += G;
+    // chiết khấu khách hàng trên bảng kê (Travel): lưu vào fin_gmv để dashboard hiện GMV có chiết khấu
+    if (r.loai !== "transport") o.ck += Number(r.chiet_khau || 0);
     if (gv.has(r.id)) { o.gia_von += gv.get(r.id) as number; o.gmv_co_gv += G; gmvCov += G; const l = TIER_L[srcOf.get(r.id) ?? 0]; theoNguon[l] = (theoNguon[l] || 0) + G; }
     agg.set(key, o);
   });
-  const rows = Array.from(agg.values()).map((o) => ({ ...o, gmv: Math.round(o.gmv), gia_von: Math.round(o.gia_von), gmv_co_gv: Math.round(o.gmv_co_gv), chiet_khau: null, nguon: "bk" }));
+  const rows = Array.from(agg.values()).map(({ ck, ...o }) => ({ ...o, gmv: Math.round(o.gmv), gia_von: Math.round(o.gia_von), gmv_co_gv: Math.round(o.gmv_co_gv), chiet_khau: Math.round(ck), nguon: "bk" }));
 
   const { error: e1 } = await sb.from("fin_gmv").delete().in("ky", kys).in("dich_vu", ["Hotel", "Flight", "Transportation"]);
   chk(e1, "Xóa GMV Hotel/Flight/Transportation cũ");
