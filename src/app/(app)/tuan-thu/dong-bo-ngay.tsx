@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 /** Đồng bộ bảng kê theo kỳ: gọi nhiều lần nhỏ cho đến khi xong, để không vượt thời gian của máy chủ. */
 export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
+  const router = useRouter();
   const [ky, setKy] = useState(thangMacDinh);
   const [dang, setDang] = useState(false);
   const [kq, setKq] = useState('');
@@ -30,6 +32,7 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
       const chiTiet = khach.map((k) => `${k.ma}: ${k.ghi_chu}`).join(' · ');
       const chiTietHD = chanDoan.map((h) => `${h.ma}: ${h.ly_do}`).join(' · ');
       setKq(`Kỳ ${ky} đã đồng bộ xong. Hợp đồng: ${chiTietHD || 'không có'}. ${khach.length} khách đủ điều kiện. ${chiTiet || 'Không có khách nào.'}${loi.length ? ' Lỗi lấy dữ liệu: ' + loi.join(' | ') : ''}`);
+      router.refresh(); // tải lại danh sách lần chạy để thấy các lần chạy vừa tạo
     } catch (e) {
       setKq(e instanceof Error ? e.message : String(e));
     } finally {
