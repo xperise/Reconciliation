@@ -14,19 +14,22 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
       let bat = 0, tong = 0;
       let loi: string[] = [];
       let khach: any[] = [];
+      let chanDoan: any[] = [];
       for (let lan = 0; lan < 500; lan++) {
         setKq(`Đang đồng bộ kỳ ${ky}… ${tong ? `${Math.min(bat, tong)}/${tong} bước` : ''}`);
         const r = await fetch('/api/tuan-thu/dong-bo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ loai: 'bang_ke', ky, bat, so_luong: 6 }) });
         const j: any = await r.json().catch(() => null);
         if (!r.ok || !j?.ok) { setKq(j?.loi ?? `Lỗi HTTP ${r.status}`); return; }
         tong = j.tong;
+        if (j.chan_doan) chanDoan = j.chan_doan;
         loi = [...loi, ...(j.loi ?? [])];
         if (j.khach?.length) khach = [...khach, ...j.khach];
         if (!j.tiep) break;
         bat = j.tiep_tu;
       }
       const chiTiet = khach.map((k) => `${k.ma}: ${k.ghi_chu}`).join(' · ');
-      setKq(`Kỳ ${ky} đã đồng bộ xong. ${khach.length} khách đủ điều kiện. ${chiTiet || 'Không có khách nào.'}${loi.length ? ' Lỗi lấy dữ liệu: ' + loi.join(' | ') : ''}`);
+      const chiTietHD = chanDoan.map((h) => `${h.ma}: ${h.ly_do}`).join(' · ');
+      setKq(`Kỳ ${ky} đã đồng bộ xong. Hợp đồng: ${chiTietHD || 'không có'}. ${khach.length} khách đủ điều kiện. ${chiTiet || 'Không có khách nào.'}${loi.length ? ' Lỗi lấy dữ liệu: ' + loi.join(' | ') : ''}`);
     } catch (e) {
       setKq(e instanceof Error ? e.message : String(e));
     } finally {

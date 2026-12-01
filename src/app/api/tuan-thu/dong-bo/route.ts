@@ -42,10 +42,21 @@ async function xuLy(req: NextRequest) {
       return NextResponse.json({ ok: false, loi: `Không có khách nào để đồng bộ. Điều kiện: hợp đồng đã kích hoạt và đã liên kết corporate_id. Hiện có ${count ?? 0} hợp đồng đã kích hoạt, nhưng chưa khách nào có corporate_id.` }, { status: 400 });
     }
     // Chia việc thành nhiều lần gọi nhỏ để không vượt thời gian của máy chủ; giao diện gọi tiếp khi tiep = true
+    // Chẩn đoán: liệt kê mọi hợp đồng của tổ chức và lý do đủ / không đủ điều kiện (chỉ ở lượt đầu)
+    let chanDoan: any[] | undefined;
+    if (!body.bat) {
+      const { data: tat } = await sb.from('tt_hop_dong').select('ma_khach, ten_khach, trang_thai, corporate_id').eq('org_id', org);
+      chanDoan = (tat ?? []).map((h: any) => ({
+        ma: h.ma_khach, trang_thai: h.trang_thai,
+        corporate_id: h.corporate_id ? 'có' : 'chưa có',
+        du_dieu_kien: h.trang_thai === 'hieu_luc' && !!h.corporate_id,
+        ly_do: h.trang_thai !== 'hieu_luc' ? `hợp đồng đang "${h.trang_thai}", cần kích hoạt` : !h.corporate_id ? 'chưa liên kết corporate_id' : 'đủ điều kiện',
+      }));
+    }
     const bat = Math.max(0, Number(body.bat ?? 0) || 0);
     const soLuong = Math.min(6, Math.max(1, Number(body.so_luong ?? 6) || 6));
     const kq = await dongBoTungPhan(org, ky, (hds ?? []) as any[], bat, soLuong);
-    return NextResponse.json({ ok: true, loai: 'bang_ke', ky, ...kq });
+    return NextResponse.json({ ok: true, loai: 'bang_ke', ky, ...kq, ...(chanDoan ? { chan_doan: chanDoan } : {}) });
   }
   return NextResponse.json({ ok: false, loi: 'loai phải là hop_dong hoặc bang_ke.' }, { status: 400 });
 }
