@@ -1,7 +1,7 @@
 /**
  * Lấy statement từ Beautiful (Hotel, Flight, Be) rồi lọc theo corporate_id ngay trong bộ nhớ.
  * Nguồn: tài liệu "API dùng trong 4 trang Statement" (GET {VITE_CHAT_BOT_API_URL}/report/statement/...):
- *  - hotel:  booking_date_start/end, checkin_date_*, checkout_date_*  (Unix giây), trường corporate_id
+ *  - hotel:  checkout_date_start/end (Unix giây) — kỳ bảng kê tính theo ngày checkout; trường corporate_id
  *  - flight: booking_date_* hoặc departure_date_* (Unix giây), trường corporate_id
  *  - be:     booking_date_* (Unix giây), trường corporate_id
  * Không có tham số corporate_id ở server; lọc ở đây.
@@ -32,7 +32,11 @@ export function locTheoCorporate<T extends { corporate_id?: string | null }>(row
 
 /** Gọi một khoảng; lỗi hoặc quá thời gian thì ném lỗi để chỗ gọi quyết định thử lại. */
 export async function layKhoang(dv: DichVuStatement, khoang: KhoangNgay, token: string, opts: { baseUrl: string; timeoutMs?: number; cacNgayLoc?: 'booking' }): Promise<any[]> {
-  const q = new URLSearchParams({ booking_date_start: String(khoang.tu), booking_date_end: String(khoang.den) });
+  // Quy tắc theo dịch vụ: khách sạn lấy theo NGÀY CHECKOUT thuộc kỳ; vé máy bay lấy theo NGÀY BOOKING thuộc kỳ.
+  // Tên tham số theo tài liệu "API dùng trong 4 trang Statement" (hotel: checkout_date_*; flight: booking_date_*).
+  const q = dv === 'hotel'
+    ? new URLSearchParams({ checkout_date_start: String(khoang.tu), checkout_date_end: String(khoang.den) })
+    : new URLSearchParams({ booking_date_start: String(khoang.tu), booking_date_end: String(khoang.den) });
   const r = await fetch(`${opts.baseUrl.replace(/\/$/, '')}${DUONG_DAN[dv]}?${q}`, {
     headers: { Authorization: token },
     signal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
