@@ -434,13 +434,14 @@ function tsMain(v: VM): string {
       const m = mgOf(r.cur), mc = mgOf(r.cmp);
       return `<tr class="${cls}"${dr}><td>${name}</td>` +
         `<td class="r"><span class="num">${tyN(gmvShow(r.cur))}</span><div class="t2">${tyN(gmvShow(r.cmp))} ${dPctTxt(dPct(gmvShow(r.cur), gmvShow(r.cmp)))}</div></td>` +
+        `<td class="r"><span class="num">${r.cur.ckB ? tyN(r.cur.ckB) : "—"}</span><div class="t2">${r.cmp.ckB ? tyN(r.cmp.ckB) + " " + dPctTxt(dPct(r.cur.ckB || 0, r.cmp.ckB)) : "&nbsp;"}</div></td>` +
         `<td class="r"><span class="num${r.cur.nr < 0 ? " c-critical" : ""}">${tyN(r.cur.nr)}</span><div class="t2">${tyN(r.cmp.nr)} ${dPctTxt(dPct(r.cur.nr, r.cmp.nr))}</div></td>` +
         `<td class="r"><span class="num">${pc(m, 2)}</span><div class="t2">${pc(mc, 2)} ${dPtTxt(dPt(m, mc))}</div></td>` +
         `<td class="r">${share(gmvShow(r.cur), tg)}</td><td class="r">${share(r.cur.nr, tn)}</td>` +
         `<td class="r num${(covOf(r.cur) ?? 1) < 0.7 ? " c-critical" : ""}">${pc(covOf(r.cur), 0)}</td></tr>`;
     };
     const tot = { ten: "Tổng Travel & SaaS", sub: "", cur: B.cur, cmp: day ? (B.avg as Sum) : B.prev };
-    body = rows.length ? `<div class="tw"><table class="cmp dimt"><thead><tr><th>${esc(DIM_L.find((x) => x[0] === dim)?.[1].replace("Theo ", "") || "")}</th><th class="r">GMV</th><th class="r">Net revenue</th><th class="r">Margin</th><th class="r">Đóng góp GMV</th><th class="r">Đóng góp Net revenue</th><th class="r">Có giá vốn</th></tr></thead><tbody>${rows.map((r) => line(r, r.k === "__rest" ? "sub" : "")).join("")}${line(tot, "tot")}</tbody></table></div>` +
+    body = rows.length ? `<div class="tw"><table class="cmp dimt"><thead><tr><th>${esc(DIM_L.find((x) => x[0] === dim)?.[1].replace("Theo ", "") || "")}</th><th class="r">GMV</th><th class="r" title="Tổng tiền chiết khấu khách hàng trên bảng kê">Chiết khấu</th><th class="r">Net revenue</th><th class="r">Margin</th><th class="r">Đóng góp GMV</th><th class="r">Đóng góp Net revenue</th><th class="r">Có giá vốn</th></tr></thead><tbody>${rows.map((r) => line(r, r.k === "__rest" ? "sub" : "")).join("")}${line(tot, "tot")}</tbody></table></div>` +
       `<div class="small" style="margin-top:6px">Dòng nhỏ dưới mỗi số: ${esc(cmpL)} và mức tăng/giảm. Margin = Net revenue ÷ GMV, chênh lệch tính bằng điểm %.${dim === "kh" || dim === "ncc" ? (showAll ? ` Đang hiện cả ${all.length} dòng — <button type="button" class="lnk" data-st="dimAll" data-v="">thu gọn</button>.` : " Hiển thị 10 dòng lớn nhất, bấm “Còn lại” để xem tất cả.") : ""} Bấm vào một dòng để xem chi tiết.</div>`
       : empty("Chưa có GMV trong khoảng đang xem");
   }
