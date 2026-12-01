@@ -33,10 +33,19 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 30/11/2026 · migration mới nhất 71_
-- Mới: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
+_Cập nhật: 01/12/2026 · migration mới nhất 74_
+- **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
+  - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.
+  - Cấu trúc thật: `corporates(limit: Int!, last_id, search_value)` trả thẳng danh sách, trang sau dùng `last_id` = id dòng cuối; `corporate(corporate_id: String!)`. Trường: `id display_name company_name company_tax_code company_address company_email company_phone_number status corporate_contract { id effective_date monthly_limit files { url name } }`. Số hợp đồng = `corporate_contract.id`; `effective_date` là mili-giây; admin không có ngày ký (agent đọc từ PDF). Introspection bị chặn.
+  - Trạng thái công ty: CREATED / APPROVED / CONFIRMED; công ty đang dùng ở CONFIRMED → lấy cả APPROVED và CONFIRMED (`TRANG_THAI_DA_DUYET`).
+  - File PDF ở `files.uts.network`, tải không cần token. Lấy mọi file PDF của hợp đồng (hợp đồng + phụ lục).
+  - Nút "Đồng bộ hợp đồng từ admin": tạo tối đa 10 nháp mỗi lượt (không đọc), trình duyệt gọi agent đọc từng hợp đồng. Cron đọc ngay trong giới hạn ~200 giây. Bỏ qua công ty trùng tên pháp nhân / số hợp đồng với hợp đồng chưa liên kết `corporate_id` (báo để liên kết tay).
+  - Tạo hợp đồng từ admin: tải PDF trước, lưu file lỗi thì xoá hợp đồng vừa tạo (không để dòng kẹt "đang đọc").
+  - `danhSachCongTyAdmin` / `HopDongAdmin` dùng chung với MLX (`src/lib/mlx/admin-sync.ts`): giữ các trường `ten`, `mst`, `dia_chi`, `ten_hien_thi`.
+- Mới trước đó: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
 - Còn dở / nợ:
   - `README.md` ghi "chưa có bảng Supabase"; đầu `cau-hinh.ts`, `to-chuc.ts` ghi "chưa nối" — lỗi thời.
   - `to-chuc-server.ts`: phải bỏ dự phòng org mặc định trước khi mở tổ chức thứ hai.
   - `de-xuat.ts`: chưa có agent AI cho đề xuất.
   - `test-tu-gui.cjs` hard-code đường dẫn; chưa có lệnh test trong `package.json`.
+  - `package-lock.json` lệch `package.json` (thiếu exceljs) nên `npm ci` lỗi; dùng `npm install`.

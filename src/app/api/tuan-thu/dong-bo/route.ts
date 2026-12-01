@@ -10,7 +10,8 @@ export const maxDuration = 300;
 
 /**
  * Đồng bộ thủ công theo yêu cầu:
- *  - loai = "hop_dong": tìm công ty đã duyệt trên admin có hợp đồng và file PDF, tạo hợp đồng nháp còn thiếu.
+ *  - loai = "hop_dong": tìm công ty đã duyệt trên admin có hợp đồng và file PDF, tạo tối đa 10 hợp đồng nháp còn thiếu
+ *    (chưa cho agent đọc — trả danh sách để trình duyệt gọi đọc từng hợp đồng, tránh quá 300 giây).
  *  - loai = "bang_ke": lấy statement Hotel và Flight của kỳ (ky = YYYY-MM, mặc định tháng hiện tại) cho các khách đã liên kết.
  * Hợp đồng: admin hoặc quản trị. Bảng kê: admin, quản trị, hoặc người thuộc phòng Kế toán.
  */
@@ -27,7 +28,8 @@ async function xuLy(req: NextRequest) {
   const sb = supabaseAdmin();
   if (body.loai === 'hop_dong') {
     if (!n.laAdmin && !coQuyen(n, 'quan_tri')) return NextResponse.json({ ok: false, loi: 'Chỉ admin đồng bộ hợp đồng.' }, { status: 403 });
-    const kq = await quetKhachMoi(org, 30);
+    // Chỉ tạo nháp + lưu PDF (nhanh); trình duyệt gọi /api/tuan-thu/doc-hop-dong cho từng hợp đồng để agent đọc
+    const kq = await quetKhachMoi(org, 10, { docNgay: false });
     return NextResponse.json({ ok: true, loai: 'hop_dong', ...kq });
   }
   if (body.loai === 'bang_ke') {

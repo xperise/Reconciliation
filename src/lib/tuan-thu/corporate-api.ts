@@ -2,28 +2,33 @@ import { tokenAdmin, xoaTokenAdmin } from './admin-session';
 
 /**
  * Gọi Corporate API (GraphQL) của admin bằng phiên dịch vụ.
- * Nguồn: tài liệu "API trang Corporate Sum & Corporate Detail", trang 1–5 (tên query, tham số, token không có Bearer).
+ * Nguồn: tài liệu "API trang Corporate Sum & Corporate Detail" (token gửi thẳng, không có Bearer).
+ * Địa chỉ: production https://api-corporate.uts.network/graphql/v1, staging https://api-staging-corporate.uts.network/graphql/v1.
  *
- * LƯU Ý: tài liệu chỉ nêu tên query và tham số, không nêu đầy đủ tên trường trả về. Các trường trong
- * câu truy vấn dưới đây là giả định theo tên thường gặp; cần đối chiếu với docs/api/corporate-sum-and-detail.md
- * trong repo prod-admin ở lần gọi đầu tiên. Nếu lỗi "Cannot query field", sửa đúng tên trường tại đây.
+ * Tên trường dưới đây đã đối chiếu bằng cách gọi thật lên production ngày 01/12/2026 (introspection bị chặn,
+ * nên dò qua thông báo lỗi của GraphQL). Lưu ý cấu trúc thật:
+ *  - `corporates(limit: Int!, last_id, search_value)` trả về THẲNG danh sách Corporate; trang sau dùng last_id = id của dòng cuối.
+ *  - `corporate(corporate_id: String!)` trả về một Corporate.
+ *  - Số hợp đồng là `corporate_contract.id`; `effective_date` là mili-giây Unix; file nằm ở `corporate_contract.files[] { url name }`.
+ *  - Admin không lưu ngày ký: agent đọc ngày ký từ PDF.
+ *  - Trạng thái: CREATED → APPROVED (bấm Verify) → CONFIRMED. Công ty đang dùng thật ở trạng thái CONFIRMED.
  */
 
 export const CORPORATE_API_URL_ENV = 'UTS_CORPORATE_API_URL';
 
+const TRUONG_CONG_TY = `id display_name company_name company_tax_code company_address company_email company_phone_number status
+    corporate_contract { id effective_date monthly_limit files { url name } }`;
+
 const Q_CHI_TIET = `query CorporateDetail($corporate_id: String!) {
-  corporate(corporate_id: $corporate_id) {
-    corporate_id name display_name tax_code address email phone_number
-    contract { contract_id contract_date effective_date monthly_limit file_url reconciliation_cycle }
-  }
+  corporate(corporate_id: $corporate_id) { ${TRUONG_CONG_TY} }
 }`;
 
-// Schema thực tế (xác nhận từ lỗi máy chủ): corporates trả về danh sách Corporate trực tiếp, không có items/last_id.
 const Q_DANH_SACH = `query Corporates($last_id: String, $limit: Int!, $search_value: String) {
-  corporates(last_id: $last_id, limit: $limit, search_value: $search_value) {
-    corporate_id name display_name tax_code address email phone_number status
-  }
+  corporates(last_id: $last_id, limit: $limit, search_value: $search_value) { ${TRUONG_CONG_TY} }
 }`;
+
+/** Trạng thái công ty được coi là đã duyệt (đủ điều kiện lấy hợp đồng). */
+export const TRANG_THAI_DA_DUYET = ['APPROVED', 'CONFIRMED'];
 
 async function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
   const url = process.env[CORPORATE_API_URL_ENV];
@@ -41,16 +46,21 @@ async function gql<T>(query: string, variables: Record<string, unknown>): Promis
     } catch (e: any) {
       const ly = e?.cause?.code ?? e?.cause?.message ?? e?.name ?? 'không rõ';
       const may = (() => { try { return new URL(url).host; } catch { return 'địa chỉ không hợp lệ'; } })();
-      throw new Error(`Không kết nối được tới Corporate API (${may}): ${ly}. Kiểm tra UTS_CORPORATE_API_URL (phải kết thúc bằng /graphql/v1).`);
+      throw new Error(`Không kết nối được tới Corporate API (${may}): ${ly}. Kiểm tra UTS_CORPORATE_API_URL (phải kết thúc bằng /graphql/v1)${ly === 'ENOTFOUND' ? '. Máy chủ này không tồn tại; địa chỉ đúng: production https://api-corporate.uts.network/graphql/v1, staging https://api-staging-corporate.uts.network/graphql/v1' : ''}.`);
     }
-    if (r.status === 401 && lan === 0) { xoaTokenAdmin(); continue; }
     const j: any = await r.json().catch(() => null);
+    // Token hết hạn: server trả HTTP 401, hoặc HTTP 200 kèm {"reason":"unauthorized"}
+    const tuChoi = r.status === 401 || j?.reason === 'unauthorized';
+    if (tuChoi && lan === 0) { xoaTokenAdmin(); continue; }
+    if (tuChoi) throw new Error('Corporate API từ chối token (unauthorized). Kiểm tra tài khoản dịch vụ có quyền admin và đăng nhập đúng môi trường (prod hoặc staging) với UTS_CORPORATE_API_URL.');
     if (!r.ok) throw new Error(`Corporate API HTTP ${r.status}`);
     if (j?.errors?.length) throw new Error(`Corporate API: ${j.errors.map((e: any) => e.message).join('; ')}`);
     return j.data as T;
   }
   throw new Error('Corporate API: không xác thực được.');
 }
+
+export type TepAdmin = { url: string; ten: string };
 
 export type HopDongAdmin = {
   corporate_id: string;
@@ -61,57 +71,78 @@ export type HopDongAdmin = {
   email: string | null;
   so_dien_thoai: string | null;
   so_hop_dong: string | null;
-  ngay_ky: string | null;  // YYYY-MM-DD
-  hieu_luc_tu: string | null; // YYYY-MM
-  file_url: string | null;
+  ngay_ky: string | null;  // YYYY-MM-DD — admin không lưu, luôn null; agent đọc từ PDF
+  hieu_luc_tu: string | null; // YYYY-MM (giờ Việt Nam)
+  file_url: string | null;    // file PDF đầu tiên (giữ để tương thích)
+  tep: TepAdmin[];            // mọi file PDF của hợp đồng (hợp đồng + phụ lục)
+  han_muc_thang: number | null;
   trang_thai?: string | null;
 };
 
 const chuoi = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
-const ngayYMD = (x: unknown) => { const s = chuoi(x); return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null; };
-const thangYM = (x: unknown) => { const s = ngayYMD(x); return s ? s.slice(0, 7) : null; };
+
+/** Ngày hiệu lực của admin là mili-giây Unix (có thể kèm chuỗi ngày ở bản khác): đổi sang tháng YYYY-MM theo giờ Việt Nam. */
+export function thangHieuLuc(x: unknown): string | null {
+  let ms: number | null = null;
+  if (typeof x === 'number' && Number.isFinite(x)) ms = x < 1e12 ? x * 1000 : x;
+  else if (typeof x === 'string' && /^\d+$/.test(x.trim())) { const n = Number(x); ms = n < 1e12 ? n * 1000 : n; }
+  else if (typeof x === 'string' && /^\d{4}-\d{2}/.test(x.trim())) return x.trim().slice(0, 7);
+  if (ms === null) return null;
+  return new Date(ms + 7 * 3600_000).toISOString().slice(0, 7);
+}
+
+const laPdf = (f: { url?: unknown; name?: unknown }) => /\.pdf($|\?)/i.test(String(f.url ?? '')) || /\.pdf$/i.test(String(f.name ?? ''));
+
+/** Chuẩn hoá một Corporate của admin. */
+export function chuanHoaCongTy(c: any): HopDongAdmin {
+  const hd = c?.corporate_contract ?? null;
+  const tep: TepAdmin[] = ((hd?.files ?? []) as any[])
+    .filter((f) => chuoi(f?.url) && laPdf(f))
+    .map((f) => ({ url: String(f.url).trim(), ten: chuoi(f.name) ?? 'hop-dong.pdf' }));
+  const han = Number(hd?.monthly_limit);
+  return {
+    corporate_id: String(c?.id ?? ''),
+    ten: chuoi(c?.company_name) ?? chuoi(c?.display_name) ?? '',
+    ten_hien_thi: chuoi(c?.display_name),
+    mst: chuoi(c?.company_tax_code),
+    dia_chi: chuoi(c?.company_address),
+    email: chuoi(c?.company_email),
+    so_dien_thoai: chuoi(c?.company_phone_number),
+    so_hop_dong: chuoi(hd?.id),
+    ngay_ky: null,
+    hieu_luc_tu: thangHieuLuc(hd?.effective_date),
+    file_url: tep[0]?.url ?? null,
+    tep,
+    han_muc_thang: Number.isFinite(han) && han > 0 ? han : null,
+    trang_thai: chuoi(c?.status),
+  };
+}
 
 /** Chi tiết công ty và hợp đồng trên admin, đã chuẩn hoá. */
 export async function layHopDongAdmin(corporateId: string): Promise<HopDongAdmin> {
   const d = await gql<any>(Q_CHI_TIET, { corporate_id: corporateId });
   const c = d?.corporate;
   if (!c) throw new Error('Không tìm thấy công ty trên admin.');
-  return {
-    corporate_id: corporateId,
-    ten: chuoi(c.name) ?? '',
-    ten_hien_thi: chuoi(c.display_name),
-    mst: chuoi(c.tax_code),
-    dia_chi: chuoi(c.address),
-    email: chuoi(c.email),
-    so_dien_thoai: chuoi(c.phone_number),
-    so_hop_dong: chuoi(c.contract?.contract_id),
-    ngay_ky: ngayYMD(c.contract?.contract_date),
-    hieu_luc_tu: thangYM(c.contract?.effective_date),
-    file_url: chuoi(c.contract?.file_url),
-  };
+  return chuanHoaCongTy(c);
 }
 
-/** Toàn bộ công ty trên admin (phân trang theo last_id), dùng để đồng bộ master data. */
-/** Công ty đã duyệt trên admin (status APPROVED — theo tài liệu, bước Verify). */
+/** Công ty đã duyệt trên admin (APPROVED hoặc CONFIRMED). */
 export async function danhSachCongTyDaDuyet(): Promise<HopDongAdmin[]> {
   const tat = await danhSachCongTyAdmin('');
-  return tat.filter((c) => c.trang_thai === 'APPROVED');
+  return tat.filter((c) => TRANG_THAI_DA_DUYET.includes(c.trang_thai ?? ''));
 }
 
+/** Toàn bộ công ty trên admin (phân trang theo last_id = id dòng cuối), dùng để đồng bộ master data và hợp đồng. */
 export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
   const ds: HopDongAdmin[] = [];
+  const LIMIT = 100;
   let last: string | null = null;
-  for (let trang = 0; trang < 1000; trang++) {
-    const d: any = await gql<any>(Q_DANH_SACH, { last_id: last, limit: 100, search_value: tim });
+  for (let trang = 0; trang < 200; trang++) {
+    const d: any = await gql<any>(Q_DANH_SACH, { last_id: last, limit: LIMIT, search_value: tim || null });
     const items: any[] = Array.isArray(d?.corporates) ? d.corporates : [];
-    for (const c of items) ds.push({
-      corporate_id: String(c.corporate_id), ten: chuoi(c.name) ?? '', ten_hien_thi: chuoi(c.display_name), mst: chuoi(c.tax_code),
-      dia_chi: chuoi(c.address), email: chuoi(c.email), so_dien_thoai: chuoi(c.phone_number), so_hop_dong: null, ngay_ky: null, hieu_luc_tu: null, file_url: null, trang_thai: chuoi(c.status),
-    });
-    // Phân trang: lấy corporate_id của dòng cuối làm con trỏ cho trang kế; hết dòng thì dừng
-    if (items.length < 100) break;
-    const next = String(items[items.length - 1].corporate_id ?? '');
-    if (!next || next === last) break;
+    for (const c of items) ds.push(chuanHoaCongTy(c));
+    const next = items.length ? String(items[items.length - 1].id) : null;
+    if (!next || items.length < LIMIT || next === last) break;
     last = next;
   }
   return ds;

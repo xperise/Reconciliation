@@ -1090,29 +1090,15 @@ export async function taoHopDongTuAdmin(corporateId: string, maKhach: string): P
     const ma = maKhach.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{2,20}$/.test(ma)) throw new Error('Mã khách: 2–20 ký tự chữ, số, gạch ngang hoặc gạch dưới.');
     const { layHopDongAdmin } = await import('@/lib/tuan-thu/corporate-api');
+    const { taoHopDongTuAdminCore } = await import('@/lib/tuan-thu/khach-tu-admin');
     const c = await layHopDongAdmin(corporateId.trim());
     if (!c.so_hop_dong) throw new Error('Công ty chưa có hợp đồng trên admin.');
-    const sb = supabaseAdmin();
+    if (!c.tep.length) throw new Error('Hợp đồng trên admin chưa có file PDF. Tải file thủ công trên trang này.');
     const org = await toChucHienTai();
-    const hieuLuc = c.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
-    const { data: hd, error } = await sb.from('tt_hop_dong').insert(themOrg({
-      ma_khach: ma, ten_khach: c.ten_hien_thi || c.ten, so_hop_dong: c.so_hop_dong, ngay_ky: c.ngay_ky,
-      ten_cong_ty_raw: c.ten, hieu_luc_tu: hieuLuc, trang_thai: 'dang_doc', tao_boi: n.id, corporate_id: c.corporate_id,
-    }, org)).select('id').single();
-    if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số hoặc cùng công ty trên admin.' : error?.message ?? 'Không tạo được hợp đồng.');
-    if (c.file_url) {
-      const r = await fetch(c.file_url, { signal: AbortSignal.timeout(60_000) });
-      if (!r.ok) throw new Error(`Không tải được file hợp đồng từ admin (HTTP ${r.status}).`);
-      const buf = Buffer.from(await r.arrayBuffer());
-      const p = `tuan-thu/${ma}/hop-dong/${hd.id}/admin_${Date.now().toString(36)}.pdf`;
-      await luuTep(p, buf, 'application/pdf');
-      await sb.from('tt_hop_dong').update({ tep_hop_dong: [{ path: p, ten: `hop-dong-${c.so_hop_dong.replace(/[^\w-]+/g, '_')}.pdf` }], admin_dong_bo_luc: new Date().toISOString() }).eq('org_id', org).eq('id', hd.id);
-    } else {
-      throw new Error('Hợp đồng trên admin chưa có file PDF. Tải file thủ công trên trang này.');
-    }
+    // Tải PDF trước rồi mới tạo hợp đồng; lưu file lỗi thì tự xoá hợp đồng vừa tạo; sau đó agent đọc
+    const id = await taoHopDongTuAdminCore(org, c.corporate_id, ma, n.id, c, true);
+    const hd = { id };
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_hop_dong_tu_admin', entity: 'tt_hop_dong', entityId: hd.id, after: { ma, corporate_id: c.corporate_id } });
-    const { docHopDong } = await import('@/lib/tuan-thu/doc-hop-dong');
-    await docHopDong(hd.id);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, id: hd.id, thongBao: 'Đã lấy hợp đồng từ admin và agent đã đọc xong.' };
   });
