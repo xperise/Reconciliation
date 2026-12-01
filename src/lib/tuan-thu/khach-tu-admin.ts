@@ -17,6 +17,10 @@ export function maKhachTuTen(ten: string, daCo: Set<string>): string {
 export const khoaSoSanh = (s: string | null | undefined) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/đ/g, 'd').replace(/Đ/g, 'D').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/** Lỗi do chưa chạy migration thêm cột liên kết admin (72, 73): đổi sang thông báo tiếng Việt chỉ rõ file SQL cần chạy. */
+export const CAN_CHAY_SQL = 'Cơ sở dữ liệu chưa có cột liên kết admin: cần chạy trên Supabase (SQL Editor) lần lượt supabase/migrations/72_tuan_thu_corporate_id.sql, 73_tuan_thu_dong_bo_admin.sql, 74_tuan_thu_thu_lai_khoang.sql rồi bấm lại.';
+const thieuCot = (m?: string | null) => !!m && /(corporate_id|admin_dong_bo_luc).*(schema cache|does not exist)|column .*(corporate_id|admin_dong_bo_luc)/i.test(m);
+
 /** Tải mọi file PDF của hợp đồng về bộ nhớ trước khi ghi gì vào hệ thống (lỗi thì không để lại dữ liệu dở). */
 async function taiPdfAdmin(c: HopDongAdmin): Promise<{ ten: string; buf: Buffer }[]> {
   const tep = c.tep?.length ? c.tep : c.file_url ? [{ url: c.file_url, ten: 'hop-dong.pdf' }] : [];
@@ -24,6 +28,7 @@ async function taiPdfAdmin(c: HopDongAdmin): Promise<{ ten: string; buf: Buffer 
   const out: { ten: string; buf: Buffer }[] = [];
   for (const t of tep) {
     const r = await fetch(t.url, { signal: AbortSignal.timeout(60_000) });
+    if (r.status === 403 || r.status === 404) throw new Error(`File "${t.ten}" trên admin không mở được (HTTP ${r.status}; kho lưu trữ báo từ chối truy cập, thường do file đã bị xoá hoặc upload chưa xong). Mở công ty trên admin để tải lại file hợp đồng, hoặc tải PDF thủ công trong Tuân thủ.`);
     if (!r.ok) throw new Error(`Không tải được file "${t.ten}" từ admin (HTTP ${r.status}).`);
     out.push({ ten: t.ten, buf: Buffer.from(await r.arrayBuffer()) });
   }
@@ -45,6 +50,7 @@ export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, 
     ma_khach: ma, ten_khach: c.ten_hien_thi || c.ten, so_hop_dong: c.so_hop_dong, ngay_ky: c.ngay_ky,
     ten_cong_ty_raw: c.ten, hieu_luc_tu: hieuLuc, trang_thai: 'dang_doc', tao_boi: nguoiId, corporate_id: c.corporate_id,
   }, orgId)).select('id').single();
+  if (thieuCot(error?.message)) throw new Error(CAN_CHAY_SQL);
   if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số hoặc cùng công ty trên admin.' : error?.message ?? 'Không tạo được hợp đồng.');
   try {
     const goc = `tuan-thu/${ma}/hop-dong/${hd.id}`, dau = Date.now().toString(36);
@@ -55,7 +61,7 @@ export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, 
       tep.push({ path: p, ten: files[i].ten });
     }
     const { error: e2 } = await sb.from('tt_hop_dong').update({ tep_hop_dong: tep, admin_dong_bo_luc: new Date().toISOString() }).eq('org_id', orgId).eq('id', hd.id);
-    if (e2) throw new Error(e2.message);
+    if (e2) throw new Error(thieuCot(e2.message) ? CAN_CHAY_SQL : e2.message);
   } catch (e) {
     // Lưu file lỗi: xoá hợp đồng vừa tạo để lần sau tạo lại được (không để dòng kẹt "đang đọc")
     await sb.from('tt_hop_dong').delete().eq('org_id', orgId).eq('id', hd.id);
@@ -87,7 +93,9 @@ export async function quetKhachMoi(orgId: string, toiDa = 5, tuyChon: { docNgay?
   const docNgay = tuyChon.docNgay ?? true;
   const batDau = Date.now(), han = tuyChon.hanDocMs ?? 200_000;
   const sb = supabaseAdmin();
-  const { data: da } = await sb.from('tt_hop_dong').select('corporate_id, ma_khach, ten_khach, ten_cong_ty_raw, so_hop_dong').eq('org_id', orgId);
+  const { data: da, error: eDa } = await sb.from('tt_hop_dong').select('corporate_id, ma_khach, ten_khach, ten_cong_ty_raw, so_hop_dong').eq('org_id', orgId);
+  // Chưa chạy SQL 72: dừng sớm với một thông báo rõ (trước đây mỗi công ty báo lỗi tiếng Anh và bỏ qua kiểm tra trùng)
+  if (eDa) throw new Error(thieuCot(eDa.message) ? CAN_CHAY_SQL : `Không đọc được danh sách hợp đồng: ${eDa.message}`);
   const dsDa = (da ?? []) as any[];
   const corpDaCo = new Set(dsDa.map((x) => x.corporate_id).filter(Boolean));
   const maDaCo = new Set(dsDa.map((x) => x.ma_khach));
