@@ -30,12 +30,19 @@ async function gql<T>(query: string, variables: Record<string, unknown>): Promis
   if (!url) throw new Error(`Thiếu ${CORPORATE_API_URL_ENV}.`);
   for (let lan = 0; lan < 2; lan++) {
     const token = await tokenAdmin();
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', Authorization: token },
-      body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    let r: Response;
+    try {
+      r = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Authorization: token },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch (e: any) {
+      const ly = e?.cause?.code ?? e?.cause?.message ?? e?.name ?? 'không rõ';
+      const may = (() => { try { return new URL(url).host; } catch { return 'địa chỉ không hợp lệ'; } })();
+      throw new Error(`Không kết nối được tới Corporate API (${may}): ${ly}. Kiểm tra UTS_CORPORATE_API_URL (phải kết thúc bằng /graphql/v1).`);
+    }
     if (r.status === 401 && lan === 0) { xoaTokenAdmin(); continue; }
     const j: any = await r.json().catch(() => null);
     if (!r.ok) throw new Error(`Corporate API HTTP ${r.status}`);
