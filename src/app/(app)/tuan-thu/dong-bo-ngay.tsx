@@ -8,6 +8,7 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
   const [ky, setKy] = useState(thangMacDinh);
   const [dang, setDang] = useState(false);
   const [kq, setKq] = useState('');
+  const [ketQua, setKetQua] = useState<{ khach: any[]; chanDoan: any[]; loi: string[] } | null>(null);
   const [kt, setKt] = useState('');
 
   async function chay() {
@@ -30,8 +31,7 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
         bat = j.tiep_tu;
       }
       const chiTiet = khach.map((k) => `${k.ma}: ${k.ghi_chu}`).join(' · ');
-      const chiTietHD = chanDoan.map((h) => `${h.ma}: ${h.ly_do}`).join(' · ');
-      setKq(`Kỳ ${ky} đã đồng bộ xong. Hợp đồng: ${chiTietHD || 'không có'}. ${khach.length} khách đủ điều kiện. ${chiTiet || 'Không có khách nào.'}${loi.length ? ' Lỗi lấy dữ liệu: ' + loi.join(' | ') : ''}`);
+      setKq(`Đã đồng bộ kỳ ${ky}.`);
       router.refresh(); // tải lại danh sách lần chạy để thấy các lần chạy vừa tạo
     } catch (e) {
       setKq(e instanceof Error ? e.message : String(e));
@@ -60,9 +60,42 @@ export function DongBoBangKe({ thangMacDinh }: { thangMacDinh: string }) {
         <button className="btn btn-sm btn-primary" disabled={dang} onClick={chay}>{dang ? 'Đang đồng bộ…' : 'Đồng bộ bảng kê kỳ này'}</button>
       </div>
       {kq && <div className="text-[12.5px] mt-3">{kq}</div>}
+      {ketQua && <KetQuaDongBo {...ketQua} ky={ky} />}
       <div className="mt-3"><button className="btn btn-sm" onClick={kiemTra}>Kiểm tra kết nối</button></div>
       {kt && <pre className="text-[12px] mt-2 whitespace-pre-wrap">{kt}</pre>}
       <div className="text-[11.5px] text-[var(--ink-3)] mt-2">Đồng bộ chạy theo từng phần nhỏ, nên có thể mất vài phút. Chỉ tạo lần chạy cho khách chưa có lần chạy trong kỳ.</div>
     </section>
+  );
+}
+
+/** Kết quả đồng bộ dạng thẻ: khách đã tạo lần chạy, khách đủ điều kiện, và lý do chưa đủ điều kiện, nhóm theo nguyên nhân. */
+function KetQuaDongBo({ khach, chanDoan, loi, ky }: { khach: any[]; chanDoan: any[]; loi: string[]; ky: string }) {
+  const dat = chanDoan.filter((h) => h.du_dieu_kien);
+  const chuaKichHoat = chanDoan.filter((h) => !h.du_dieu_kien && h.trang_thai !== 'hieu_luc');
+  const chuaLienKet = chanDoan.filter((h) => !h.du_dieu_kien && h.trang_thai === 'hieu_luc');
+  const nhom = (ds: any[]) => ds.map((h) => h.ma).join(' · ') || '—';
+  return (
+    <div className="mt-4 flex flex-col gap-3 text-[12.5px]">
+      <div className="rounded-[var(--r-sm)] border border-[var(--line)] p-3">
+        <div className="font-semibold mb-2">Lần chạy kỳ {ky} ({khach.length} khách đủ điều kiện)</div>
+        {khach.length === 0 ? <div className="text-[var(--ink-3)]">Không có khách nào đủ điều kiện.</div> : (
+          <ul className="flex flex-col gap-1">{khach.map((k) => (
+            <li key={k.ma}><b>{k.ma}</b> — {k.ghi_chu}</li>))}</ul>
+        )}
+      </div>
+      <div className="rounded-[var(--r-sm)] border border-[var(--line)] p-3">
+        <div className="font-semibold mb-2">Chưa đủ điều kiện</div>
+        <div className="mb-1"><b>Hợp đồng chưa kích hoạt</b> ({chuaKichHoat.length}): <span className="text-[var(--ink-2)]">{nhom(chuaKichHoat)}</span></div>
+        <div><b>Đã kích hoạt nhưng chưa liên kết corporate_id</b> ({chuaLienKet.length}): <span className="text-[var(--ink-2)]">{nhom(chuaLienKet)}</span></div>
+        <div className="text-[11.5px] text-[var(--ink-3)] mt-2">Hợp đồng chưa kích hoạt: mở và hoàn tất chốt quy tắc, rồi kích hoạt. Hợp đồng chưa liên kết: điền corporate_id ở trang hợp đồng.</div>
+      </div>
+      {loi.length > 0 && (
+        <div className="rounded-[var(--r-sm)] border border-[var(--red)] p-3 text-[var(--red)]">
+          <div className="font-semibold mb-1">Lỗi khi lấy dữ liệu ({loi.length})</div>
+          <ul className="flex flex-col gap-1">{loi.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </div>
+      )}
+      <div className="text-[11.5px] text-[var(--ink-3)]">Đủ điều kiện: {dat.map((h) => h.ma).join(' · ') || 'không có'}.</div>
+    </div>
   );
 }
