@@ -14,14 +14,15 @@ import { Ctx, num, SEG_DV, Seg, hasActual, laTong, onTimeByGroup, SEG_GROUPS, ma
 import type { ArRow } from "./types";
 import { nccTen } from "./alias";
 import { kyIdx, kyAdd, kyOfDate, kyEnd, addDays, todayIso, sum, ok } from "./util";
+import { computeDiscount, parseRule } from "@/lib/mlx/discount";
 
 export type Mode = "ky" | "ngay";
 export type Dim = "dv" | "kh" | "ncc";
 /** Một dòng phát sinh đã chuẩn hoá. ngay = null khi nguồn chỉ có số cả tháng. */
 /** gmvC = phần GMV đã có giá vốn (bảng kê chưa nối được đối soát NCC thì chưa có giá vốn) */
-export interface Fact { seg: Seg; ky: string; ngay: string | null; kh: string; ncc: string; dv: string; gmv: number; gv: number; gmvC: number }
-/** nr (Net revenue) = GMV đã có giá vốn − giá vốn */
-export interface Sum { gmv: number; gv: number; gmvC: number; nr: number; kh: number }
+export interface Fact { seg: Seg; ky: string; ngay: string | null; kh: string; ncc: string; dv: string; gmv: number; gv: number; gmvC: number; /** chiết khấu khách hàng (Mobility, theo loại CK ở Master data MLX) */ ck?: number }
+/** nr (Net revenue) = GMV đã có giá vốn − giá vốn − chiết khấu khách hàng */
+export interface Sum { gmv: number; gv: number; gmvC: number; nr: number; kh: number; ck?: number }
 export const ZERO: Sum = { gmv: 0, gv: 0, gmvC: 0, nr: 0, kh: 0 };
 /** Margin = Net revenue ÷ GMV — tính trên phần GMV đã có giá vốn */
 export const mgOf = (s: { gmvC: number; nr: number }) => (s.gmvC ? s.nr / s.gmvC : null);
@@ -92,7 +93,18 @@ export function facts(C: Ctx): Facts {
   });
   if (mob) {
     Object.entries(mob.names).forEach(([k, n]) => { if (!names.has(k)) names.set(k, n); });
-    mob.rows.forEach(([d, key, u, g]) => all.push({ seg: "m", ky: kyOfDate(d), ngay: d, kh: key, ncc: u, dv: "Mobility", gmv: g, gv: g * (1 - cfg.rate(u)), gmvC: g }));
+    // Chiết khấu khách hàng (Mobility): công thức theo loại CK ở Master data MLX (CK 4 / CK 5 lũy tiến, CK đặc biệt x%, SGS),
+    // tính trên GMV XPAY của khách trong tháng; chưa có loại CK → % cũ. Chia về từng ngày = chiết khấu lũy kế đến ngày đó − đến hôm trước.
+    const CK = mob.ck || {}, run = new Map<string, { t: number; t7: number; ck: number }>();
+    const ckOf = (key: string, t: number, t7: number) => { const c = CK[key]; if (!c) return 0; const rule = parseRule(c.r);
+      if (rule?.kind === "SGS") { const ck1 = Math.round(t7 * 0.02); return Math.round(ck1 + (t - ck1) * 0.085); }   // giống computeDiscount (SGS) — chỉ có tổng chuyến ≥ 700k
+      if (rule?.kind === "UNKNOWN") return 0;
+      return computeDiscount([t], rule, c.p).discount; };
+    [...mob.rows].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).forEach(([d, key, u, g, , g7]) => {
+      const ky = kyOfDate(d), rk = `${key}|${ky}`, o = run.get(rk) || { t: 0, t7: 0, ck: 0 };
+      o.t += g; o.t7 += g7 || 0; const tot = ckOf(key, o.t, o.t7), ck = tot - o.ck; o.ck = tot; run.set(rk, o);
+      all.push({ seg: "m", ky, ngay: d, kh: key, ncc: u, dv: "Mobility", gmv: g, gv: g * (1 - cfg.rate(u)), gmvC: g, ck });
+    });
   }
   const byDay = new Map<string, Fact[]>();
   all.forEach((f) => { if (!f.ngay) return; const k = `${f.seg}|${f.ngay}`; const a = byDay.get(k) || []; a.push(f); byDay.set(k, a); });
@@ -129,10 +141,11 @@ export function dayFacts(C: Ctx, seg: Seg, day: string): { fs: Fact[]; from: str
 export function sumOf(fs: Fact[]): Sum {
   const gmv = sum(fs, (f) => f.gmv), gv = sum(fs, (f) => f.gv), gmvC = sum(fs, (f) => f.gmvC);
   const kh = new Set(fs.filter((f) => f.gmv > 0 && !laTong(f.kh)).map((f) => f.kh)).size;
-  return { gmv, gv, gmvC, nr: gmvC - gv, kh };
+  const ck = sum(fs, (f) => f.ck || 0);
+  return { gmv, gv, gmvC, nr: gmvC - gv - ck, kh, ck };
 }
-const add = (a: Sum, b: Sum): Sum => ({ gmv: a.gmv + b.gmv, gv: a.gv + b.gv, gmvC: a.gmvC + b.gmvC, nr: a.nr + b.nr, kh: a.kh + b.kh });
-const scale = (s: Sum, k: number): Sum => ({ gmv: s.gmv * k, gv: s.gv * k, gmvC: s.gmvC * k, nr: s.nr * k, kh: s.kh * k });
+const add = (a: Sum, b: Sum): Sum => ({ gmv: a.gmv + b.gmv, gv: a.gv + b.gv, gmvC: a.gmvC + b.gmvC, nr: a.nr + b.nr, kh: a.kh + b.kh, ck: (a.ck || 0) + (b.ck || 0) });
+const scale = (s: Sum, k: number): Sum => ({ gmv: s.gmv * k, gv: s.gv * k, gmvC: s.gmvC * k, nr: s.nr * k, kh: s.kh * k, ck: (s.ck || 0) * k });
 
 /* ---------------- Cửa sổ thời gian ---------------- */
 export interface Win {
@@ -312,7 +325,7 @@ export function bridgeOf(C: Ctx, W: Win, seg: Seg, groupBy: (f: Fact) => string)
 /* ---------------- Net revenue theo khách trong cửa sổ hiện tại ---------------- */
 export function nrByCustomer(C: Ctx, W: Win, seg: Seg): { k: string; ten: string; sub: string; gmv: number; gmvC: number; nr: number }[] {
   const F = facts(C), m = new Map<string, { gmv: number; gmvC: number; nr: number }>();
-  windowFacts(C, W, seg, "cur").forEach((f) => { if (laTong(f.kh)) return; const o = m.get(f.kh) || { gmv: 0, gmvC: 0, nr: 0 }; o.gmv += f.gmv; o.gmvC += f.gmvC; o.nr += f.gmvC - f.gv; m.set(f.kh, o); });
+  windowFacts(C, W, seg, "cur").forEach((f) => { if (laTong(f.kh)) return; const o = m.get(f.kh) || { gmv: 0, gmvC: 0, nr: 0 }; o.gmv += f.gmv; o.gmvC += f.gmvC; o.nr += f.gmvC - f.gv - (f.ck || 0); m.set(f.kh, o); });
   return Array.from(m.entries()).map(([k, o]) => { const c = seg === "ts" ? custInfo(C, k) : { ten: F.names.get(k) || k, nhom: C.cust.get(k)?.nhom || "", pm: C.cust.get(k)?.pm || "" }; return { k, ten: c.ten, sub: [c.nhom, c.pm ? "PM " + c.pm : ""].filter(Boolean).join(" · "), ...o }; })
     .sort((a, b) => b.nr - a.nr);
 }

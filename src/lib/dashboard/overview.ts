@@ -346,6 +346,7 @@ function homeOps(v: VM): string {
   };
   const rows: [string, (k: "ts" | "m" | "all") => string, boolean?][] = [
     ["GMV", (k) => cell(k, (s) => s.gmv, "money"), true],
+    ["Chiết khấu khách hàng", (k) => k === "ts" ? `<span class="c-muted small">—</span>` : cell(k, (s) => s.ck || 0, "money")],
     [day ? "% đạt kế hoạch ngày" : "% đạt kế hoạch", (k) => { const B = BS[k]; if (B.noDaily) return "—"; const x = B.plan.gmv ? B.cur.gmv / B.plan.gmv : null;
       return B.plan.gmv ? `<span class="num c-${stCls(x)}">${pc(x, 0)}</span><div class="t2">${tyN(B.plan.gmv)} kế hoạch</div>` : `<span class="c-muted small">chưa có kế hoạch</span>`; }],
     ["Giá vốn", (k) => cell(k, (s) => s.gv, "money")],
@@ -364,7 +365,7 @@ function homeOps(v: VM): string {
   };
   const F = facts(C);
   const tbl = `<table class="cmp seg-cmp"><thead><tr><th>${esc(unitLabel())}</th>${cols.map(head).join("")}</tr></thead><tbody>${rows.map(([l, f, hl]) => `<tr${hl ? ' class="hl"' : ""}><td>${esc(l)}</td>${cols.map((k) => `<td class="r">${f(k)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  const foot = `<div class="small" style="margin-top:6px">Net revenue = GMV − giá vốn · Margin = Net revenue ÷ GMV, cả hai tính trên phần GMV đã có giá vốn (Travel & SaaS: dòng bảng kê nối được file đối soát NCC). Mobility lấy giao dịch ở tab Mobility${F.mobTab ? "" : " (chưa đọc được — đang dùng số trong file template)"}, giá vốn theo % chiết khấu từng đơn vị cung cấp — sửa ở tab <a href="#" data-go="data">Dữ liệu</a>.${day ? " Travel & SaaS: ngày chưa up số lấy số ngày gần nhất trước đó." : W.cutDom ? ` Kỳ đang chạy: so với ngày 1–${W.cutDom} của kỳ trước (số chỉ có theo tháng thì so cả tháng).` : ""}</div>`;
+  const foot = `<div class="small" style="margin-top:6px">Net revenue = GMV − giá vốn − chiết khấu khách hàng (Mobility: theo loại chiết khấu từng khách ở Master data MLX — CK 4 / CK 5 lũy tiến, CK đặc biệt x%, SGS — tính trên GMV XPAY của khách trong tháng; chưa có loại CK thì dùng % cũ) · Margin = Net revenue ÷ GMV, cả hai tính trên phần GMV đã có giá vốn (Travel & SaaS: dòng bảng kê nối được file đối soát NCC). Mobility lấy giao dịch ở tab Mobility${F.mobTab ? "" : " (chưa đọc được — đang dùng số trong file template)"}, giá vốn theo % chiết khấu từng đơn vị cung cấp — sửa ở tab <a href="#" data-go="data">Dữ liệu</a>.${day ? " Travel & SaaS: ngày chưa up số lấy số ngày gần nhất trước đó." : W.cutDom ? ` Kỳ đang chạy: so với ngày 1–${W.cutDom} của kỳ trước (số chỉ có theo tháng thì so cả tháng).` : ""}</div>`;
   const cmpCard = card("Hai mảng kinh doanh", day ? `Ngày ${fmtDate(W.ngay)}` : `Kỳ ${W.curL}`, winNote(W), `<div class="tw">${tbl}</div>${carriedNote(BS.ts)}${foot}`);
 
   /* Cầu nối GMV, Net revenue theo khách, tuổi nợ — mỗi thứ tách Travel & SaaS / Mobility */

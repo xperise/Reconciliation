@@ -67,6 +67,22 @@ async function bangKeMap(customers: Customer[]): Promise<Record<string, BangKe>>
    -------------------------------------------------------------------------- */
 const MOB_MERGE: Record<string, string> = { "26000055": "20000020", "26000034": "24000290", "26000041": "20006788", "26000029": "20006419", "000000000ML": "109839192" };
 const MOB_UNK = "(Chưa rõ đơn vị)";
+/** Loại chiết khấu khách (Master data MLX): mã hợp đồng → {loai_ck, % cũ}. Lỗi / chưa có bảng → {} (chiết khấu = 0) */
+async function mlxCkMap(): Promise<Record<string, { r: string; p: number }>> {
+  const out: Record<string, { r: string; p: number }> = {};
+  try {
+    for (let from = 0; from < 50000; from += 1000) {
+      type R = { ma_hop_dong: string | null; loai_ck?: string | null; chiet_khau: number | null };
+      let res = await adminClient().from("mlx_customers").select("ma_hop_dong, loai_ck, chiet_khau").range(from, from + 999) as { data: R[] | null; error: { message: string } | null };
+      if (res.error && /loai_ck/.test(res.error.message)) res = await adminClient().from("mlx_customers").select("ma_hop_dong, chiet_khau").range(from, from + 999) as { data: R[] | null; error: { message: string } | null };
+      const { data, error } = res;
+      if (error || !data) break;
+      for (const c of data as { ma_hop_dong: string | null; loai_ck?: string | null; chiet_khau: number | null }[]) { const k = String(c.ma_hop_dong || "").trim(); if (k) out[k] = { r: String(c.loai_ck || "").trim(), p: Number(c.chiet_khau) || 0 }; }
+      if (data.length < 1000) break;
+    }
+  } catch { /* bỏ qua */ }
+  return out;
+}
 async function mobAgg(): Promise<MobAgg | null> {
   try {
     const { data, error } = await adminClient().from("mob_state").select("tx:data->tx, merge:data->merge, plan:data->plan, updated_at").eq("id", "main").maybeSingle();
@@ -87,9 +103,10 @@ async function mobAgg(): Promise<MobAgg | null> {
       units.add(u);
       if (!names[key] && t[7]) names[key] = String(t[7]).replace(/^[A-Z0-9]{3,6}\s*-\s*/, "").trim();
       const k = `${day}|${key}|${u}`, r = by.get(k);
-      if (r) { r[3] += amt; r[4]++; } else by.set(k, [day, key, u, amt, 1]);
+      const a7 = amt >= 700000 ? amt : 0;
+      if (r) { r[3] += amt; r[4]++; r[5] = (r[5] || 0) + a7; } else by.set(k, [day, key, u, amt, 1, a7]);
     }
-    return { rows: Array.from(by.values()), names, units: Array.from(units).sort(), updated_at: d.updated_at, plan: mobEffectivePlan(d.plan) };
+    return { rows: Array.from(by.values()), names, units: Array.from(units).sort(), updated_at: d.updated_at, plan: mobEffectivePlan(d.plan), ck: await mlxCkMap() };
   } catch {
     return null; // chưa có bảng mob_state → Tổng quan dùng số Mobility trong fin_gmv
   }

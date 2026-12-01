@@ -18,7 +18,7 @@ Commit prefix: `Dashboard · …`
   - Đối soát chỉ nối khi tên khách khớp bảng kê.
   - Giá hệ thống quy theo Thành tiền bảng kê ÷ giá bán khi tỷ lệ < 98%; dòng hoàn → giá vốn âm.
   - Booking có dòng bán + hoàn cộng ~0 → giá vốn = 0.
-- **Net revenue** = GMV đã có giá vốn − giá vốn (`ops.ts`).
+- **Net revenue** = GMV đã có giá vốn − giá vốn − **chiết khấu khách hàng** (`ops.ts`). Chiết khấu chỉ có ở Mobility: `data/route.ts` đọc `mlx_customers.loai_ck / chiet_khau` theo mã HĐ; `facts()` tính bằng `computeDiscount` của MLX trên GMV XPAY của khách trong tháng (SGS dùng tổng chuyến ≥ 700k, cột 6 của `MobDay`), chia về ngày = lũy kế đến ngày − đến hôm trước. Dòng "Chiết khấu khách hàng" ở Điều hành.
 - **Phải thu Travel** = GMV bảng kê theo khách × kỳ; đã thu / ngày thu / hoá đơn / đến hạn lấy theo sổ phải thu.
 - **Phải trả:** mỗi NCC × kỳ một dòng `fin_ap` (`so_ct` = "DS <kỳ>"); NCC chưa có đối soát → ước tính theo giá hệ thống ("UT <kỳ>"). Đến hạn = cuối kỳ + payment term. Đã trả nhập ở `fin_ap_edit`.
 - **Kỳ** `T{MM}.{YYYY}` theo ngày giao dịch trên bảng kê; dòng huỷ/hoàn/đổi ở kỳ sau quy về kỳ của giao dịch đầu tiên của booking.

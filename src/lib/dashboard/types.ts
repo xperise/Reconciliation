@@ -52,8 +52,11 @@ export interface ManualRow { nhom: "target" | "gmv" | "gmvkh" | "opex" | "cash" 
 export interface BangKe { gui: string | null; chot: string | null; status: string | null; nhom: string }
 
 /** Giao dịch Mobility đã gộp theo ngày × doanh nghiệp × đơn vị cung cấp: [ngày, mã DN, đơn vị, GMV, số giao dịch] */
-export type MobDay = [string, string, string, number, number];
+/** [ngày, mã DN, đơn vị, GMV, số chuyến, GMV các chuyến ≥ 700k (cho rule SGS)] */
+export type MobDay = [string, string, string, number, number, number?];
 export interface MobAgg { rows: MobDay[]; names: Record<string, string>; units: string[]; updated_at: string | null;
+  /** loại chiết khấu khách theo Master data MLX: mã HĐ → {r: loai_ck, p: % chiết khấu cũ} */
+  ck?: Record<string, { r: string; p: number }>;
   /** Kế hoạch theo ngày của tab Mobility (đã thay theo lộ trình): [ngày, GMV, DN active 30 ngày] */
   plan?: [string, number, number][] }
 

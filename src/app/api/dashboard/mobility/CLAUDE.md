@@ -26,6 +26,7 @@ Commit prefix: `Mobility · …`
 
 ## Điểm chạm scope khác
 - **Travel/Tổng quan:** `src/app/api/dashboard/data/route.ts` đọc `mob_state.tx/merge/plan`; `src/lib/dashboard/ops.ts` (`mobCfg`: giá vốn = GMV × (1 − %CK NCC)). `mobPlan.ts` **chép nguyên khối RM** từ `mobility.html` → đổi lộ trình phải sửa cả hai.
+- **Tổng quan · Điều hành:** dòng "Chiết khấu khách hàng" của cột Mobility = rule CK ở `mlx_customers` (đọc trong `api/dashboard/data`) áp trên GMV XPAY theo tháng; Net revenue Mobility trừ khoản này.
 - **MLX:** `mlx_customers.ma_hop_dong` = mã khách Mobility. `mlx-sync` (cập nhật tên/MST/địa chỉ, tạo mới), `mlx-rename` (đổi mã, 409 nếu trùng), `mlx-reconcile` (khớp MST rồi tên, mặc định dry-run). Lỗi đồng bộ không được chặn việc ghi Mobility.
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
