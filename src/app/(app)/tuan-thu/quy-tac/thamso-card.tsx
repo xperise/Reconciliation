@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { chapNhanDeXuatThamSo, suaThamSoDong } from '../actions';
 import type { CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
+import type { CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
 const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất' };
@@ -111,12 +112,84 @@ function chiCoTrenAdmin(a: CauHinhAdmin): { nhan: string; gt: string | string[] 
     { nhan: 'File hợp đồng trên admin', gt: a.tep.length ? a.tep.map((t) => t.ten) : 'Admin không có' },
   ];
 }
-function OAdmin({ s }: { s: SoAdmin }) {
+
+// ---------------------------------------------------------------------
+// Cột "Sheet cấu hình": phí dịch vụ, chiết khấu theo mức chi tiêu, VAT, lịch bảng kê team đang cấu hình ở Google Sheet.
+// ---------------------------------------------------------------------
+type SheetProp = { ok: true; du_lieu: CauHinhSheet } | { ok: false; loi: string } | null;
+const SHEET_KHONG_CO: SoAdmin = { gt: 'Sheet không có', kq: 'khong_co' };
+const tienHayPct = (x: number | null) => (x == null ? '—' : x <= 1 ? pctText(x) : `${dong(x)}đ`);
+/** Phí: 0 ghi "0" (không phải 0%); ≤ 1 là % giá trị; lớn hơn là đồng. */
+const phiChu = (x: number | null) => (x == null ? '—' : x === 0 ? '0' : tienHayPct(x));
+const thangChu = (t: string | null | undefined) => (t ? ` (tháng ${t.split('-').reverse().join('/')})` : '');
+function gopKq(ds: SoAdmin['kq'][]): SoAdmin['kq'] {
+  if (ds.includes('lech')) return 'lech';
+  if (ds.length && ds.every((x) => x === 'khop')) return 'khop';
+  return ds.includes('khop') || ds.includes('tham_khao') ? 'tham_khao' : 'khong_co';
+}
+function soVoiSheet(k: string, dang: any, sh: CauHinhSheet): SoAdmin {
+  const p = sh.phi, r = sh.rebate;
+  switch (k) {
+    case 'phi_dich_vu': {
+      if (!p) return SHEET_KHONG_CO;
+      const gt = [`Khách sạn: nội địa ${phiChu(p.ks_trong_nuoc)}, quốc tế ${phiChu(p.ks_quoc_te)}`,
+        `Vé nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ/vé' : '—'}${thangChu(p.thang)}`];
+      const kqVe: SoAdmin['kq'] = p.ve_noi_dia == null ? 'khong_co' : Number(dang?.ve_may_bay ?? 0) === p.ve_noi_dia ? 'khop' : 'lech';
+      // Khách sạn: hợp đồng tính đ/dòng, sheet thường tính % giá trị → chỉ so được khi một bên bằng 0
+      const ksHd = Number(dang?.khach_san ?? 0), ksSh = p.ks_trong_nuoc;
+      const kqKs: SoAdmin['kq'] = ksSh == null ? 'khong_co' : (ksHd === 0 && ksSh === 0) ? 'khop' : (ksHd === 0) !== (ksSh === 0) ? 'lech'
+        : ksSh > 1 ? (ksHd === ksSh ? 'khop' : 'lech') : 'tham_khao';
+      if (kqKs === 'tham_khao') gt.push('Khách sạn: hợp đồng tính đ/dòng, sheet tính % giá trị — đối chiếu tay');
+      return { gt, kq: gopKq([kqVe, kqKs]) };
+    }
+    case 'phi_ve_theo_nhom': {
+      if (!p) return SHEET_KHONG_CO;
+      const gt = [`Nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ' : '—'}`, `ĐNÁ / Đông Bắc Á: ${p.ve_dna_dba != null ? dong(p.ve_dna_dba) + 'đ' : '—'}`,
+        `Âu / Úc / Mỹ / Canada: ${p.ve_au_uc_my != null ? dong(p.ve_au_uc_my) + 'đ' : '—'}${thangChu(p.thang)}`];
+      const nhom: any[] = Array.isArray(dang) ? dang : [];
+      const nd = nhom.find((x) => x.noi_dia), qt = nhom.filter((x) => !x.noi_dia).map((x) => Number(x.phi));
+      const qtSheet = [p.ve_dna_dba, p.ve_au_uc_my].filter((x): x is number => x != null && x > 0);
+      const khop = (!nd || p.ve_noi_dia == null || Number(nd.phi) === p.ve_noi_dia)
+        && qt.every((x) => qtSheet.includes(x)) && qtSheet.every((x) => qt.includes(x));
+      return { gt, kq: khop ? 'khop' : 'lech' };
+    }
+    case 'bac_chiet_khau': {
+      if (!r) return SHEET_KHONG_CO;
+      const gt = [`Khách sạn: ${r.khach_san.length ? mocText(r.khach_san) : 'không có'}`, `Vé: ${r.ve_may_bay.length ? mocText(r.ve_may_bay) : 'không có'}${thangChu(r.thang)}`];
+      const hd = (l: string) => (Array.isArray(dang?.[l]) ? dang[l].filter((b: any) => Number(b.ty) > 0) : []);
+      return { gt, kq: mocGiong(hd('khach_san'), r.khach_san) && mocGiong(hd('ve_may_bay'), r.ve_may_bay) ? 'khop' : 'lech' };
+    }
+    case 'ty_le_chiet_khau': {
+      if (!r) return SHEET_KHONG_CO;
+      if (r.khach_san.length || r.ve_may_bay.length) return { gt: 'Sheet cấu hình chiết khấu theo mốc (xem dòng Chiết khấu theo mốc)', kq: 'tham_khao' };
+      const phang = Number(dang?.khach_san ?? 0) === 0 && Number(dang?.ve_may_bay ?? 0) === 0;
+      return { gt: 'Sheet: không có chiết khấu khách sạn / vé', kq: phang ? 'khop' : 'lech' };
+    }
+    case 'ky':
+      return sh.lich ? { gt: `Xuất bảng kê ngày ${sh.lich.ngay_bang_ke ?? '?'} hằng tháng${thangChu(sh.lich.thang)}`, kq: 'tham_khao' } : SHEET_KHONG_CO;
+    default:
+      return SHEET_KHONG_CO;
+  }
+}
+function chiCoTrenSheet(sh: CauHinhSheet): { nhan: string; gt: string | string[] }[] {
+  const p = sh.phi, r = sh.rebate, x = sh.rebate_xe, l = sh.lich;
+  return [
+    { nhan: 'VAT dịch vụ', gt: p ? `Trong nước ${tienHayPct(p.vat_trong_nuoc)} · Quốc tế ${tienHayPct(p.vat_quoc_te)}` : 'Sheet không có' },
+    { nhan: 'VAT phí dịch vụ', gt: p ? [`Khách sạn: trong nước ${tienHayPct(p.vat_phi_ks_trong_nuoc)} · quốc tế ${tienHayPct(p.vat_phi_ks_quoc_te)}`, `Vé: trong nước ${tienHayPct(p.vat_phi_ve_trong_nuoc)} · quốc tế ${tienHayPct(p.vat_phi_ve_quoc_te)}`] : 'Sheet không có' },
+    { nhan: 'VAT chiết khấu', gt: r ? `Trong nước ${tienHayPct(r.vat_trong_nuoc)} · Quốc tế ${tienHayPct(r.vat_quoc_te)}` : 'Sheet không có' },
+    { nhan: 'Dịch vụ xe', gt: [
+      p ? `Phí dịch vụ ${phiChu(p.xe)} (VAT phí ${tienHayPct(p.vat_phi_xe)}, VAT dịch vụ ${tienHayPct(p.vat_xe)})` : 'Phí: sheet không có',
+      x ? `Chiết khấu: ${x.bac.length ? mocText(x.bac) : 'không có'} (VAT ${tienHayPct(x.vat)})${thangChu(x.thang)}` : 'Chiết khấu: sheet không có'] },
+    { nhan: 'Lịch bảng kê & thanh toán', gt: l ? `Xuất bảng kê ngày ${l.ngay_bang_ke ?? '?'} · thời hạn hoá đơn ${l.han_hoa_don ?? '?'} ngày · thời hạn thanh toán ${l.han_thanh_toan ?? '?'} ngày` : 'Sheet không có' },
+  ];
+}
+
+function OAdmin({ s, ten = 'admin' }: { s: SoAdmin; ten?: string }) {
   return (
     <div className="flex flex-col gap-1">
       <div className={s.kq === 'khong_co' ? 'text-[var(--ink-3)]' : ''}><HienGt k="" v={s.gt} /></div>
-      {s.kq === 'khop' && <span className="pill pill-stable self-start">Khớp admin</span>}
-      {s.kq === 'lech' && <span className="pill pill-critical self-start">Lệch admin</span>}
+      {s.kq === 'khop' && <span className="pill pill-stable self-start">Khớp {ten}</span>}
+      {s.kq === 'lech' && <span className="pill pill-critical self-start">Lệch {ten}</span>}
     </div>
   );
 }
@@ -240,7 +313,9 @@ function SuaMuc({ k, dau, onDoi }: { k: string; dau: Gia; onDoi: (v: Gia) => voi
   return <div className="text-[12px] text-[var(--ink-3)]">Mục này chưa có bộ nhập; liên hệ kỹ thuật để thêm.</div>;
 }
 
-export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[]; admin?: AdminProp }) {
+export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, sheet = null }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[]; admin?: AdminProp; sheet?: SheetProp }) {
+  const sh = sheet && sheet.ok ? sheet.du_lieu : null;
+  const lechSheet = sh ? Object.keys(dang ?? {}).filter((k) => soVoiSheet(k, dang?.[k], sh).kq === 'lech').length : 0;
   const ad = admin && admin.ok ? admin.du_lieu : null;
   const lech = ad ? Object.keys(dang ?? {}).filter((k) => soVoiAdmin(k, dang?.[k], ad).kq === 'lech').length : 0;
   const khoa = [...new Set([...Object.keys(deXuat ?? {}), ...Object.keys(dang ?? {})])];
@@ -263,8 +338,10 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }:
       {admin === null && <div className="text-[12px] text-[var(--ink-3)]">Cột "Thông tin từ Admin": hợp đồng chưa liên kết corporate_id nên chưa lấy được cấu hình trên admin. Điền corporate_id ở phần thông tin hợp đồng phía trên.</div>}
       {admin && !admin.ok && <div className="callout callout-high text-[12px]">Không lấy được cấu hình trên admin: {admin.loi}</div>}
       {ad && <div className="text-[12px]">{lech ? <span className="pill pill-critical">{lech} mục lệch admin</span> : <span className="pill pill-stable">Các mục so được đều khớp admin</span>} <span className="text-[var(--ink-3)] ml-1">So với cấu hình hiện tại của {ad.ten_hien_thi || ad.ten} trên admin. Mục admin không có thì không so.</span></div>}
+      {sheet && !sheet.ok && <div className="callout callout-high text-[12px]">Không đọc được sheet cấu hình: {sheet.loi}</div>}
+      {sh && <div className="text-[12px]">{lechSheet ? <span className="pill pill-critical">{lechSheet} mục lệch sheet cấu hình</span> : <span className="pill pill-stable">Các mục so được đều khớp sheet cấu hình</span>} <span className="text-[var(--ink-3)] ml-1">So với Google Sheet cấu hình (phí, chiết khấu, VAT, lịch bảng kê). Sửa sheet xong, tối đa 5 phút web mới cập nhật.</span></div>}
       <table className="tbl text-[12.5px]">
-        <thead><tr><th>Tham số</th><th>Đang áp dụng (bản nháp)</th><th>Agent đề xuất</th><th>Thông tin từ Admin</th><th>Trạng thái</th><th></th></tr></thead>
+        <thead><tr><th>Tham số</th><th>Đang áp dụng (bản nháp)</th><th>Agent đề xuất</th><th>Thông tin từ Admin</th><th>Sheet cấu hình</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>{khoa.map((k) => {
           const diff = khac(k);
           const tt = diff ? 'Khác đề xuất' : suaTay.has(k) ? 'Đã sửa tay' : 'Khớp';
@@ -274,6 +351,7 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }:
               <td><HienGt k={k} v={dang?.[k]} /></td>
               <td>{deXuat && k in deXuat ? <HienGt k={k} v={deXuat[k]} /> : <span className="text-[var(--ink-3)]">—</span>}</td>
               <td>{ad ? <OAdmin s={soVoiAdmin(k, dang?.[k], ad)} /> : <span className="text-[var(--ink-3)]">{admin && !admin.ok ? 'Không lấy được' : 'Chưa liên kết admin'}</span>}</td>
+              <td>{sh ? <OAdmin s={soVoiSheet(k, dang?.[k], sh)} ten="sheet" /> : <span className="text-[var(--ink-3)]">{sheet && !sheet.ok ? 'Không đọc được' : 'Chưa liên kết corporate_id'}</span>}</td>
               <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
               <td className="whitespace-nowrap">
                 {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
@@ -287,7 +365,18 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }:
             <td className="text-[var(--ink-3)]">Hợp đồng không có tham số này</td>
             <td className="text-[var(--ink-3)]">—</td>
             <td><HienGt k="" v={x.gt} /></td>
+            <td className="text-[var(--ink-3)]">—</td>
             <td><span className="pill pill-neutral">Chỉ có trên admin</span></td>
+            <td></td>
+          </tr>))}
+        {sh && chiCoTrenSheet(sh).map((x) => (
+          <tr key={`sheet-${x.nhan}`}>
+            <td>{x.nhan}</td>
+            <td className="text-[var(--ink-3)]">Hợp đồng không có tham số này</td>
+            <td className="text-[var(--ink-3)]">—</td>
+            <td className="text-[var(--ink-3)]">—</td>
+            <td><HienGt k="" v={x.gt} /></td>
+            <td><span className="pill pill-neutral">Chỉ có trên sheet</span></td>
             <td></td>
           </tr>))}
         </tbody>

@@ -9,6 +9,7 @@ import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { cauHinhAdmin, type CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
+import { cauHinhSheet, type CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 
 export const dynamic = 'force-dynamic';
 const CACH: Record<string, string> = { tu_dong: 'Tự động', head_xem: 'Head xem', gd2: 'Giai đoạn 2' };
@@ -60,10 +61,15 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
         const hienHanh = (bo ?? [])[0];
         const { data: nhatThamSo } = await sb.from('tt_tham_so_nhat_ky').select('luc, duong_dan, gia_tri_cu, gia_tri_moi, nguon, ly_do, nguoi_email').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('luc', { ascending: false }).limit(60);
         // Cấu hình hiện tại trên admin để so với tham số hợp đồng. Lỗi admin không làm hỏng trang: chỉ hiện lý do ở cột Admin.
+        // Cùng lúc: cấu hình admin và Google Sheet cấu hình (phí, chiết khấu, VAT, lịch bảng kê). Lỗi nguồn nào chỉ hiện ở cột đó.
         let admin: { ok: true; du_lieu: CauHinhAdmin } | { ok: false; loi: string } | null = null;
+        let sheet: { ok: true; du_lieu: CauHinhSheet } | { ok: false; loi: string } | null = null;
         if (hd.corporate_id) {
-          try { admin = { ok: true, du_lieu: await cauHinhAdmin(hd.corporate_id) }; }
-          catch (e) { admin = { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+          const loi = (e: unknown) => ({ ok: false as const, loi: e instanceof Error ? e.message : String(e) });
+          [admin, sheet] = await Promise.all([
+            cauHinhAdmin(hd.corporate_id).then((du_lieu) => ({ ok: true as const, du_lieu }), loi),
+            cauHinhSheet(hd.corporate_id).then((du_lieu) => ({ ok: true as const, du_lieu }), loi),
+          ]);
         }
         const theoPb = (['ke_toan', 'demand', 'supply', 'ceo'] as PhongBan[]).map((pb) => ({ pb, ds: (qt ?? []).filter((q: any) => q.phong_ban === pb) }));
         return (
@@ -92,7 +98,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               <div className="grid gap-4 md:grid-cols-2 mt-4">
                 <div>
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
-                  {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} />}
+                  {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} sheet={sheet} />}
                 </div>
                 <div>
                   <p className="label mb-1">Các phiên bản</p>
