@@ -17,7 +17,7 @@ import { thongBaoPhong } from './thong-bao';
  */
 
 export type HopDongDongBo = { id: string; ma_khach: string; corporate_id: string };
-export type KetQuaKy = { ky: string; khach: { ma: string; trang_thai: Record<string, 'du' | 'thieu' | 'khong_co_gd'>; lan_chay_id: string | null }[]; loi: string[] };
+export type KetQuaKy = { ky: string; khach: { ma: string; trang_thai: Record<string, 'du' | 'thieu' | 'khong_co_gd'>; lan_chay_id: string | null; ghi_chu: string }[]; loi: string[] };
 
 const DICH_VU: DichVuStatement[] = ['hotel', 'flight'];
 
