@@ -18,10 +18,10 @@ const Q_CHI_TIET = `query CorporateDetail($corporate_id: String!) {
   }
 }`;
 
-const Q_DANH_SACH = `query Corporates($last_id: String, $limit: Int, $search_value: String) {
+// Schema thực tế (xác nhận từ lỗi máy chủ): corporates trả về danh sách Corporate trực tiếp, không có items/last_id.
+const Q_DANH_SACH = `query Corporates($last_id: String, $limit: Int!, $search_value: String) {
   corporates(last_id: $last_id, limit: $limit, search_value: $search_value) {
-    last_id
-    items { corporate_id name display_name tax_code address email phone_number status }
+    corporate_id name display_name tax_code address email phone_number status
   }
 }`;
 
@@ -103,13 +103,15 @@ export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
   let last: string | null = null;
   for (let trang = 0; trang < 1000; trang++) {
     const d: any = await gql<any>(Q_DANH_SACH, { last_id: last, limit: 100, search_value: tim });
-    const items: any[] = d?.corporates?.items ?? [];
+    const items: any[] = Array.isArray(d?.corporates) ? d.corporates : [];
     for (const c of items) ds.push({
       corporate_id: String(c.corporate_id), ten: chuoi(c.name) ?? '', ten_hien_thi: chuoi(c.display_name), mst: chuoi(c.tax_code),
       dia_chi: chuoi(c.address), email: chuoi(c.email), so_dien_thoai: chuoi(c.phone_number), so_hop_dong: null, ngay_ky: null, hieu_luc_tu: null, file_url: null, trang_thai: chuoi(c.status),
     });
-    const next = d?.corporates?.last_id ?? null;
-    if (!next || !items.length || next === last) break;
+    // Phân trang: lấy corporate_id của dòng cuối làm con trỏ cho trang kế; hết dòng thì dừng
+    if (items.length < 100) break;
+    const next = String(items[items.length - 1].corporate_id ?? '');
+    if (!next || next === last) break;
     last = next;
   }
   return ds;
