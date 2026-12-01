@@ -132,6 +132,15 @@ export async function hocMau(buf: Buffer): Promise<CauTrucMau> {
   for (const loai of ['ve_may_bay', 'khach_san', 'tong_hop'] as const) {
     const ds = out.sheets.filter((x) => x.loai === loai);
     if (ds.length <= 1) { giu.push(...ds); continue; }
+    // Nguyên tắc: mỗi sheet theo chi nhánh/khu vực là một bảng kê riêng (giữ tất cả).
+    // Sheet đặt tên theo kỳ (ví dụ "31.07-28.08") là bản tổng hợp gộp mọi chi nhánh: không đưa vào bảng kê để tránh tính trùng.
+    if ((loai as string) === 'khach_san' || (loai as string) === 've_may_bay') {
+      const tongHop = ds.filter((x) => /^\d{1,2}[.\/-]\d{1,2}\s*[-–]\s*\d{1,2}[.\/-]\d{1,2}$/.test(x.ten.trim()));
+      const chiNhanh = ds.filter((x) => !tongHop.includes(x));
+      giu.push(...chiNhanh);
+      for (const t of tongHop) out.ghiChu.push(`Sheet "${t.ten}" là bản tổng hợp theo kỳ gộp mọi chi nhánh — không đưa vào bảng kê để tránh tính trùng. Mỗi sheet chi nhánh (${chiNhanh.map((x) => `"${x.ten}"`).join(', ')}) được giữ thành bảng kê riêng.`);
+      continue;
+    }
     const hien = ds.filter((x) => !(x as any).an && !/^copy of/i.test(x.ten));
     const nhom = hien.length ? hien : ds;
     // Sheet đầy đủ nhất (nhiều dòng nhất) là nguồn chuẩn; sheet tách theo chi nhánh thường là tập con của nó
