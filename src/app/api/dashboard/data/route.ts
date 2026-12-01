@@ -112,22 +112,49 @@ async function mobAgg(): Promise<MobAgg | null> {
   }
 }
 
-/** GMV theo chuyến đi (Trip ID) × khách × kỳ tính × mảng — cần migration 36 (kh_ma, ky_tinh) và 37 (trip_id) */
-async function tripSum(): Promise<[string, string, string, string, number, string][] | null> {
+const HOAN_RE = /hủy|huỷ|cancel|hoàn|refund|void/i;
+type HoanT = [string, string, string, string, number, number, number, number, number, number];
+/** Một lần đọc fin_src_kh cho: (1) GMV theo chuyến đi (Trip ID); (2) dòng hoàn / hủy theo kỳ × khách × mảng × NCC.
+ *  Dòng hoàn / hủy = GMV âm, hoặc trạng thái / ghi chú có "hủy", "hoàn". Cần migration 36 (kh_ma, ky_tinh, gia_von), 37 (trip_id), 72 (ghi_chu). */
+async function khSum(): Promise<{ trips: [string, string, string, string, number, string][] | null; hoan: HoanT[] | null }> {
   try {
-    const rows = await fetchAll<{ ky_tinh: string | null; kh_ma: string | null; trip_id: string | null; loai: string; ngay: string; ma_gd: string | null; so_ve: string | null; gmv: number; tong_tt: number | null; phi_dv: number | null; chiet_khau: number | null }>("fin_src_kh", "id");
-    if (!rows.length || !("trip_id" in rows[0]) || !("ky_tinh" in rows[0])) return null;
-    const m = new Map<string, [string, string, string, string, number, string]>();
-    rows.forEach((r) => {
-      if (!r.ky_tinh || !r.kh_ma || r.loai === "transport") return;
-      // không có Trip ID: mỗi booking coi như một chuyến
-      const trip = r.trip_id || `BK:${r.ma_gd || r.so_ve || ""}`;
-      const g = r.tong_tt && !(Number(r.tong_tt) === 0 && Number(r.gmv) !== 0) ? Number(r.tong_tt) : Number(r.gmv) + Number(r.phi_dv || 0) - Number(r.chiet_khau || 0);
-      const k = [r.ky_tinh, r.kh_ma, trip, r.loai].join("|"), o = m.get(k);
-      if (o) { o[4] += g; if (r.ngay < o[5]) o[5] = r.ngay; } else m.set(k, [r.ky_tinh, r.kh_ma, trip, r.loai, g, r.ngay]);
-    });
-    return Array.from(m.values());
-  } catch { return null; }
+    const rows = await fetchAll<{ ky_tinh: string | null; kh_ma: string | null; trip_id: string | null; loai: string; ngay: string; ma_gd: string | null; so_ve: string | null; gmv: number; tong_tt: number | null; phi_dv: number | null; chiet_khau: number | null; trang_thai: string | null; ghi_chu?: string | null; gia_von?: number | null; ncc_ma?: string | null }>("fin_src_kh", "id");
+    if (!rows.length) return { trips: null, hoan: null };
+    const co = (k: string) => k in rows[0];
+    const giaGmv = (r: { gmv: number; tong_tt: number | null; phi_dv: number | null; chiet_khau: number | null }) =>
+      r.tong_tt && !(Number(r.tong_tt) === 0 && Number(r.gmv) !== 0) ? Number(r.tong_tt) : Number(r.gmv) + Number(r.phi_dv || 0) - Number(r.chiet_khau || 0);
+    let trips: [string, string, string, string, number, string][] | null = null;
+    if (co("trip_id") && co("ky_tinh")) {
+      const m = new Map<string, [string, string, string, string, number, string]>();
+      rows.forEach((r) => {
+        if (!r.ky_tinh || !r.kh_ma || r.loai === "transport") return;
+        // không có Trip ID: mỗi booking coi như một chuyến
+        const trip = r.trip_id || `BK:${r.ma_gd || r.so_ve || ""}`;
+        const g = giaGmv(r);
+        const k = [r.ky_tinh, r.kh_ma, trip, r.loai].join("|"), o = m.get(k);
+        if (o) { o[4] += g; if (r.ngay < o[5]) o[5] = r.ngay; } else m.set(k, [r.ky_tinh, r.kh_ma, trip, r.loai, g, r.ngay]);
+      });
+      trips = Array.from(m.values());
+    }
+    let hoan: HoanT[] | null = null;
+    if (co("ky_tinh") && co("gia_von")) {
+      const hasGC = co("ghi_chu");
+      const m = new Map<string, { ky: string; kh: string; loai: string; ncc: string; nAm: number; gAm: number; nDg: number; gDg: number; gv: number; nNull: number }>();
+      rows.forEach((r) => {
+        if (!r.ky_tinh || !r.kh_ma || r.loai === "transport") return;
+        const g = giaGmv(r);
+        const flag = Number(r.gmv) < 0 || HOAN_RE.test(`${r.trang_thai ?? ""} ${hasGC ? r.ghi_chu ?? "" : ""}`);
+        if (!flag) return;
+        const k = [r.ky_tinh, r.kh_ma, r.loai, r.ncc_ma || ""].join("|");
+        const o = m.get(k) || { ky: r.ky_tinh, kh: r.kh_ma, loai: r.loai, ncc: r.ncc_ma || "", nAm: 0, gAm: 0, nDg: 0, gDg: 0, gv: 0, nNull: 0 };
+        if (g < 0) { o.nAm++; o.gAm += g; } else { o.nDg++; o.gDg += g; }
+        if (r.gia_von == null) o.nNull++; else o.gv += Number(r.gia_von);
+        m.set(k, o);
+      });
+      hoan = Array.from(m.values()).map((o) => [o.ky, o.kh, o.loai, o.ncc, o.nAm, Math.round(o.gAm), o.nDg, Math.round(o.gDg), Math.round(o.gv), o.nNull]);
+    }
+    return { trips, hoan };
+  } catch { return { trips: null, hoan: null }; }
 }
 
 /** Tổng hợp file nguồn đã nạp — để xem độ phủ và phải trả NCC phát sinh theo đối soát */
@@ -160,7 +187,7 @@ export async function GET() {
       fetchAll("fin_uploads", "id"), fetchAll("fin_snapshots"), fetchAll("fin_alert_actions"),
       fetchAll("fin_ar_edit"), fetchAll("fin_ap_edit"), fetchAll("fin_manual").catch(() => []),
     ]);
-    const [bangKe, mob, src, md, trips] = await Promise.all([bangKeMap(customers), mobAgg(), srcSum(), masterInfo(customers), tripSum()]);
+    const [bangKe, mob, src, md, kh] = await Promise.all([bangKeMap(customers), mobAgg(), srcSum(), masterInfo(customers), khSum()]);
     // PM phụ trách lấy theo Master Data (tab Xperise): pháp nhân → nhóm
     customers.forEach((c) => { const p = md.pm.get(c.ma_kh); if (p) c.pm = p; });
     const grp = md.grp, alias = md.alias;
@@ -168,7 +195,7 @@ export async function GET() {
       params: Object.fromEntries(params.map((p) => [p.key, p.value ?? ""])),
       customers, suppliers, staff, alloc, targets, gmv, ar, ap, cash, opex, contracts,
       uploads: (uploads as { id: number }[]).slice(-30).reverse(), snapshots, alertActions,
-      arEdits, apEdits, manual, bangKe, mob, src, grp, alias, trips,
+      arEdits, apEdits, manual, bangKe, mob, src, grp, alias, trips: kh.trips, hoanhuy: kh.hoan,
       me: { email: g.user.email, role: g.user.role, canEdit: EDIT_ROLES.includes(g.user.role) },
     });
   } catch (e) {

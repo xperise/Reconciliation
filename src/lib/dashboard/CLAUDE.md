@@ -7,7 +7,7 @@ Commit prefix: `Dashboard · …`
 - Lib (thư mục này): `calc, ops, overview, views, insight, charts, alias, masterSync, sources, parse, spec, exportTs, routes, util, types, server`
 - API `src/app/api/dashboard/`: `nguon` (nạp nguồn + dựng lại GMV/phải trả — lõi), `data`, `nhap` (nhập tay), `congno`, `upload`, `xuat`, `snapshot`, `alert`, `me`
 - `src/components/dashboard/{DataTab,SourceUpload}.tsx`, `public/dashboard/templates/*.xlsx`
-- Migration 14–18, 22, 30–32, 35–37 (bảng `fin_*`, `fin_src_kh`, `fin_src_ncc`)
+- Migration 14–18, 22, 30–32, 35–37, 72 (bảng `fin_*`, `fin_src_kh`, `fin_src_ncc`)
 - **Không thuộc scope này:** `mobility.ts`, `mobPlan.ts`, `cards.ts`, `api/dashboard/mobility/**` (scope Mobility).
 - **Dùng chung với Mobility:** `server.ts` (`guard`, `adminClient`), `calc.ts`, `ops.ts` (`mobCfg`), `routes.ts`, `util.ts`, `types.ts` — giữ tương thích khi sửa.
 
@@ -33,8 +33,8 @@ Commit prefix: `Dashboard · …`
 
 ## Trạng thái
 _Cập nhật: 30/11/2026_
-- Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID.
-- Migration 36 (kết quả nối) và 37 (Trip ID) phải chạy tay trên môi trường.
+- Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn).
+- Migration 36 (kết quả nối), 37 (Trip ID) và 72 (Ghi chú) phải chạy tay trên môi trường.
 - Còn dở / nợ:
   - Tab Dòng tiền đang ẩn.
   - Phải trả "UT" chỉ là ước tính.

@@ -82,6 +82,8 @@ export interface DataSet {
   alias?: Record<string, string>;
   /** GMV theo chuyến đi: [kỳ tính, mã KH, Trip ID, mảng, GMV, ngày giao dịch đầu] — từ bảng kê (Trip ID), sau khi dựng lại */
   trips?: [string, string, string, string, number, string][] | null;
+  /** Dòng hoàn / hủy: [kỳ tính, mã KH, mảng, NCC, số dòng GMV âm, tổng GMV âm, số dòng hủy (GMV ≥ 0), tổng GMV hủy, giá vốn các dòng này, số dòng chưa có giá vốn] */
+  hoanhuy?: [string, string, string, string, number, number, number, number, number, number][] | null;
   /** Chỉ một mảng (tab Accommodation / Flight của Travel & SaaS) — dùng cho kế hoạch của mảng đó */
   dvOnly?: "Hotel" | "Flight";
   /** File nguồn đã nạp: bảng kê khách hàng & đối soát NCC (tổng hợp) */

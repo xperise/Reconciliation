@@ -12,7 +12,7 @@ import type { VM } from "./views";
 import { drillPanel } from "./views";
 import type { SrcNccSum } from "./types";
 import { canonNcc, nccOfSrc, nccTen } from "./alias";
-import { dvCtx, tripBridge, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode } from "./ops";
+import { dvCtx, tripBridge, hoanOf, HoanRow, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode } from "./ops";
 
 /** Lựa chọn của người xem dành cho các màn hình này (nằm chung trong VM.st) */
 export interface OpsState { mode?: Mode; ngay?: string; dim?: string; dimAll?: string }
@@ -490,7 +490,7 @@ function tsMain(v: VM): string {
     card("Kỳ hạn thực hưởng", "DPO thực tế so với payment term hợp đồng", "vạch = term HĐ", term + legend([["Trả sớm hơn HĐ > 4 ngày", "watch"], ["Đúng lịch", "stable"], ["Trễ hạn", "high"], ["Term hợp đồng", "ink", 1, true]]));
 
   const sec = (t: string) => `<div class="sec-h">${esc(t)}</div>`;
-  return sumTs(v) + sales + tripCard(v) + sec("Công nợ khách hàng") + arPart + sec("Công nợ phải trả") + apDsCard(v, W) + apPart;
+  return sumTs(v) + hoanCard(v) + sales + tripCard(v) + sec("Công nợ khách hàng") + arPart + sec("Công nợ phải trả") + apDsCard(v, W) + apPart;
 }
 
 /* ---------- Travel & SaaS › Công nợ (nhập trực tiếp) ---------- */
@@ -882,6 +882,8 @@ function sumTs(v: VM): string {
   if (!mg) pts.push(...arRisk(C, v.A, "Phải thu", true));
   const IC = invCol(v.C, W.ky, 6, W);
   if (IC.totInv && !mg) pts.push([`Dồn tích đã thu ${pc(IC.totCol / IC.totInv, 0)} số đã xuất hóa đơn; còn ${tt(IC.totInv - IC.totCol)}.`, IC.totCol / IC.totInv < 0.8 ? "high" : "neutral"]);
+  const H0 = W.mode === "ky" ? hoanOf(C, W) : null;
+  if (H0 && H0.n) pts.push([`Hoàn hủy: ${n0(H0.n)} dòng, tiền hoàn khách ${tt(H0.tienHoan)}, phí hủy giữ lại ${tt(H0.phiHuy)}; tác động margin ${H0.tacDong >= 0 ? "+" : "−"}${tt(Math.abs(H0.tacDong))} (giá vốn các dòng này ${tt(H0.gv)}).`, H0.tacDong < 0 ? "high" : "neutral"]);
   pts.push(...apRisk(v));
   return band("Tóm tắt điều hành", leadOf(W.mode === "ngay" ? `${ten} ngày ${fmtDate(W.ngay)}` : `${ten} kỳ ${W.curL}`, B, W), pts);
 }
@@ -903,6 +905,40 @@ function sumCongNo(v: VM): string {
 const kyOf = (d: string) => `T${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 /* ---------- Travel & SaaS › GMV thay đổi theo chuyến đi (Trip ID) ---------- */
+/** Chi phí hoàn hủy trong kỳ: tiền hoàn khách, phí hủy giữ lại, giá vốn các dòng này và tác động margin */
+function hoanCard(v: VM): string {
+  const C = v.Cc, W = winOf(v);
+  const title = "Hoàn hủy trong kỳ";
+  if (W.mode === "ngay") return card("Hoàn hủy", title, "", empty("Xem theo kỳ để thấy chi phí hoàn hủy của kỳ"));
+  const H = hoanOf(C, W);
+  if (!H) return card("Hoàn hủy", title, "", empty("Chưa có dữ liệu hoàn hủy — chạy migration 36 và 72 (ghi chú), nạp lại bảng kê khách hàng, rồi dựng lại GMV & giá vốn"));
+  if (!H.n) return card("Hoàn hủy", title, `${unitLabel()} · ${W.ky}`, empty("Không có dòng hoàn / hủy trong kỳ"));
+  const sg = (x: number) => `${x >= 0 ? "+" : "−"}${tyN(Math.abs(x))}`;
+  const stats = `<div class="stat-row">` + stat("Số dòng hoàn / hủy", n0(H.n)) + stat("Tiền hoàn khách", tyN(H.tienHoan)) +
+    stat("Phí hủy giữ lại", tyN(H.phiHuy)) + stat("Giá vốn các dòng này", tyN(H.gv)) +
+    stat("Tác động margin", sg(H.tacDong), H.tacDong < 0 ? "critical" : "") + `</div>`;
+  const hd = (first: string) => `<thead><tr><th>${first}</th><th class="r">Số dòng</th><th class="r">Tiền hoàn</th><th class="r">Phí hủy</th><th class="r">Giá vốn</th><th class="r">Tác động</th></tr></thead>`;
+  const line = (r: HoanRow, name: string, drill?: string) =>
+    `<tr${drill ? ` data-drill="${esc(drill)}" title="Bấm để xem chi tiết"` : ""}><td>${name}</td><td class="r num">${n0(r.n)}</td>` +
+    `<td class="r num">${r.tienHoan ? tyN(r.tienHoan) : "—"}</td><td class="r num">${r.phiHuy ? tyN(r.phiHuy) : "—"}</td><td class="r num">${r.gv ? tyN(r.gv) : "—"}</td>` +
+    `<td class="r num c-${r.tacDong < 0 ? "critical" : "stable"}">${sg(r.tacDong)}</td></tr>`;
+  const kh = H.byKh.slice(0, 8).map((r) => {
+    const c = custInfo(C, r.k);
+    return line(r, `${esc(c.ten)}<div class="t2">${esc([c.nhom, c.pm ? "PM " + c.pm : ""].filter(Boolean).join(" · "))}</div>`, drillKey("ts", "kh", r.k));
+  }).join("");
+  const ncc = H.byNcc.slice(0, 6).map((r) => {
+    const name = r.k === "—" ? "Chưa gán NCC" : nccTen(r.k, C.D.suppliers) || C.D.suppliers.find((s) => s.ma_ncc === r.k)?.ten_ncc || r.k;
+    return line(r, esc(name));
+  }).join("");
+  const tblKh = `<div class="tw dp-tbl"><table class="cmp">${hd("Khách hàng")}<tbody>${kh}</tbody></table></div>`;
+  const tblNcc = `<div class="tw dp-tbl"><table class="cmp">${hd("Nhà cung cấp")}<tbody>${ncc}</tbody></table></div>`;
+  const note = `<div class="small" style="margin-top:6px">Dòng hoàn / hủy = GMV âm, hoặc trạng thái / ghi chú có “hủy”, “hoàn”. ` +
+    `Tác động margin = phí hủy − tiền hoàn − giá vốn các dòng đó; số âm là chi phí hoàn hủy. ` +
+    (H.nNull ? `${n0(H.nNull)} dòng chưa có giá vốn (chưa gán NCC), chưa tính vào tác động. ` : "") +
+    `Bấm một khách để xem chi tiết.</div>`;
+  return card("Hoàn hủy", title, `${unitLabel()} · ${W.ky}`, stats + `<div class="g2"><div>${tblKh}</div><div>${tblNcc}</div></div>` + note);
+}
+
 function tripCard(v: VM): string {
   const C = v.Cc, W = winOf(v);
   const title = "GMV thay đổi do số chuyến hay giá trị mỗi chuyến";

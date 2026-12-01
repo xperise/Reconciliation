@@ -496,8 +496,42 @@ export function dvCtx(C: Ctx, dv: "Hotel" | "Flight"): Ctx {
   const hit = m.get(dv);
   if (hit) return hit;
   const loai = dv === "Hotel" ? "hotel" : "flight";
-  const D = { ...C.D, dvOnly: dv, mob: null, gmv: C.D.gmv.filter((r) => r.dich_vu === dv), trips: C.D.trips ? C.D.trips.filter((t) => t[3] === loai) : C.D.trips };
+  const D = { ...C.D, dvOnly: dv, mob: null, gmv: C.D.gmv.filter((r) => r.dich_vu === dv), trips: C.D.trips ? C.D.trips.filter((t) => t[3] === loai) : C.D.trips, hoanhuy: C.D.hoanhuy ? C.D.hoanhuy.filter((h) => h[2] === loai) : C.D.hoanhuy };
   const out: Ctx = { ...C, D };
   m.set(dv, out); dvCache.set(C, m);
   return out;
+}
+
+/* ---------------- Hoàn hủy trong kỳ ----------------
+   Dòng hoàn / hủy trên bảng kê: GMV âm (tiền hoàn cho khách) hoặc trạng thái / ghi chú có "hủy" / "hoàn", kể cả dòng
+   hủy có phí (GMV dương) và dòng hủy hoàn hết (GMV 0). Chi phí hoàn hủy = tác động lên margin của các dòng này:
+     tác động = GMV dòng hoàn/hủy − giá vốn gắn với các dòng đó   (âm = chi phí)
+   Dòng chưa có giá vốn (chưa gán NCC) đếm riêng, không tính vào tác động. Chỉ khách Travel (không N2–N5). */
+export interface HoanRow { k: string; n: number; tienHoan: number; phiHuy: number; gv: number; tacDong: number }
+export interface HoanBlock {
+  n: number; nAm: number; tienHoan: number; nDg: number; phiHuy: number; gv: number; tacDong: number; nNull: number;
+  byKh: HoanRow[]; byNcc: HoanRow[];
+}
+export function hoanOf(C: Ctx, W: Win): HoanBlock | null {
+  const H = C.D.hoanhuy;
+  if (!H || !H.length) return null;
+  const isTs = (ma: string) => !["N2", "N3", "N4", "N5"].includes(C.cust.get(ma)?.nhom || "");
+  const b: HoanBlock = { n: 0, nAm: 0, tienHoan: 0, nDg: 0, phiHuy: 0, gv: 0, tacDong: 0, nNull: 0, byKh: [], byNcc: [] };
+  const kh = new Map<string, HoanRow>(), ncc = new Map<string, HoanRow>();
+  const add = (m: Map<string, HoanRow>, k: string, x: { nAm: number; gAm: number; nDg: number; gDg: number; gv: number; nNull: number }) => {
+    const o = m.get(k) || { k, n: 0, tienHoan: 0, phiHuy: 0, gv: 0, tacDong: 0 };
+    o.n += x.nAm + x.nDg; o.tienHoan += -x.gAm; o.phiHuy += x.gDg; o.gv += x.gv; o.tacDong += x.gAm + x.gDg - x.gv;
+    m.set(k, o);
+  };
+  H.forEach(([ky, ma, , nccKey, nAm, gAm, nDg, gDg, gv, nNull]) => {
+    if (ky !== W.ky || !isTs(ma)) return;
+    b.nAm += nAm; b.tienHoan += -gAm; b.nDg += nDg; b.phiHuy += gDg; b.gv += gv; b.nNull += nNull;
+    const x = { nAm, gAm, nDg, gDg, gv, nNull };
+    add(kh, grpKey(C.D, ma), x);
+    add(ncc, nccKey || "—", x);
+  });
+  b.n = b.nAm + b.nDg; b.tacDong = b.phiHuy - b.tienHoan - b.gv;
+  b.byKh = Array.from(kh.values()).sort((x, y) => x.tacDong - y.tacDong);
+  b.byNcc = Array.from(ncc.values()).sort((x, y) => x.tacDong - y.tacDong);
+  return b;
 }
