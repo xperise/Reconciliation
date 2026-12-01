@@ -28,10 +28,15 @@ export type DongTho = Record<string, string | number>;
 
 /** Hàng khách sạn: mỗi khách một dòng, đúng cột COT_BAT_BUOC.khach_san. */
 export function khachSanSangRaw(rows: any[], dauSTT = 1): DongTho[] {
+  // Nhiều khách cùng một booking (cùng mã) được trả thành nhiều dòng, mỗi dòng mang giá của cả booking.
+  // Chia đều giá cho số dòng cùng mã để tổng các dòng đúng bằng tiền thực tế của booking.
+  const soDongCungMa: Record<string, number> = {};
+  for (const r of rows) { const m = chu(r.booking_code); soDongCungMa[m] = (soDongCungMa[m] ?? 0) + 1; }
   return rows.map((r, i) => {
     const soLuong = so(r.quantity) || 1;
     const donGia = so(r.unit_price_vat_excluded);
-    const thanhTien = Math.round(donGia * soLuong);
+    const chia = soDongCungMa[chu(r.booking_code)] || 1;
+    const thanhTien = Math.round((donGia * soLuong) / chia);
     return {
       'STT': dauSTT + i,
       'Tên công ty': chu(r.corporate_display_name),
@@ -42,7 +47,7 @@ export function khachSanSangRaw(rows: any[], dauSTT = 1): DongTho[] {
       'Phòng ban': chu(r.department_name),
       'Họ và tên Khách': chu(r.traveler_full_name),
       'Mã cán bộ': chu(r.employee_id),
-      'Đơn giá': donGia,
+      'Đơn giá': Math.round(donGia / chia),
       'Số lượng phòng': so(r.booking_rooms) || 1,
       'Số lượng đêm': so(r.booking_total_room_nights),
       'Thành tiền chưa VAT': thanhTien,
