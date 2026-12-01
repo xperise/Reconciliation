@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Nut } from '../ui';
-import { suaQuyTac, xoaQuyTac, capNhatHopDong, capNhatNguongTien, capNhatTuGui, chotQuyTac, chotTatCaQuyTac, kichHoatHopDong, suaThamSoNhap } from '../actions';
+import { suaQuyTac, xoaQuyTac, capNhatCorporateId, capNhatHopDong, capNhatNguongTien, capNhatTuGui, chotQuyTac, chotTatCaQuyTac, kichHoatHopDong, suaThamSoNhap } from '../actions';
 import type { PhongBan } from '@/lib/tuan-thu/types';
 
 /** Sửa và xoá quy tắc sau kích hoạt: phòng sở hữu hoặc admin. Không qua đề xuất hay quorum. */
@@ -53,6 +53,19 @@ export function TuGuiKhach({ id, tuGui, daKiemDinh }: { id: string; tuGui: boole
       <label className="flex items-center gap-2"><input type="checkbox" checked={kd} onChange={(e) => setKd(e.target.checked)} /> Tôi đã kiểm định: bảng kê tự động khớp với các bảng kê đã duyệt trước đó</label>
       <div><Nut chay={() => capNhatTuGui(id, bat, kd)} nhan="Lưu tự gửi" kieu="btn-primary" /></div>
       <p className="text-[var(--ink-3)]">Điều kiện tự gửi: không có cảnh báo chặn gửi, không có ngoại lệ, tổng tiền không vượt ngưỡng của khách. Lần nào không đủ điều kiện thì đi qua bước CEO như bình thường.</p>
+    </div>
+  );
+}
+
+export function CorporateId({ id, dau }: { id: string; dau: string | null }) {
+  const [v, setV] = useState(dau ?? '');
+  const [msg, setMsg] = useState('');
+  return (
+    <div className="grid gap-2 md:grid-cols-[1fr_auto] items-end">
+      <label className="flex flex-col gap-1 text-[12px]">corporate_id trên admin (lấy từ đường dẫn trang Corporate Detail, tham số id)
+        <input className="field mono" placeholder="ví dụ 2SpgEZZsFk05JxfDCu4LssPi3bl" value={v} onChange={(e) => setV(e.target.value)} /></label>
+      <button className="btn btn-sm btn-primary" onClick={async () => { const r = await capNhatCorporateId(id, v); setMsg(r.ok ? (r.thongBao ?? 'Đã lưu.') : r.loi); }}>Lưu liên kết</button>
+      {msg && <div className="text-[12px] md:col-span-2">{msg}</div>}
     </div>
   );
 }

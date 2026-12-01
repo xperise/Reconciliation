@@ -1047,3 +1047,20 @@ export async function xoaHopDong(hopDongId: string): Promise<KQ> {
     return { ok: true, thongBao: `Đã xoá hợp đồng ${hd.so_hop_dong}.` };
   });
 }
+
+/** Liên kết hợp đồng với corporate_id trên admin (dùng để lọc statement của đúng khách). Admin hoặc quản trị. */
+export async function capNhatCorporateId(hopDongId: string, corporateId: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc();
+    if (!n.laAdmin && !coQuyen(n, 'quan_tri')) throw new Error('Chỉ admin liên kết corporate_id.');
+    const v = corporateId.trim();
+    if (v && !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw new Error('corporate_id không đúng định dạng (chữ, số, gạch ngang hoặc gạch dưới).');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { error } = await sb.from('tt_hop_dong').update({ corporate_id: v || null }).eq('org_id', org).eq('id', hopDongId);
+    if (error) throw new Error(error.message.includes('unique') ? 'corporate_id này đã liên kết với hợp đồng khác.' : error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.lien_ket_corporate_id', entity: 'tt_hop_dong', entityId: hopDongId, after: { corporate_id: v || null } });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: v ? 'Đã liên kết corporate_id.' : 'Đã bỏ liên kết.' };
+  });
+}
