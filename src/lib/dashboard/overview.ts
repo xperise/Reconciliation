@@ -490,7 +490,7 @@ function tsMain(v: VM): string {
     card("Kỳ hạn thực hưởng", "DPO thực tế so với payment term hợp đồng", "vạch = term HĐ", term + legend([["Trả sớm hơn HĐ > 4 ngày", "watch"], ["Đúng lịch", "stable"], ["Trễ hạn", "high"], ["Term hợp đồng", "ink", 1, true]]));
 
   const sec = (t: string) => `<div class="sec-h">${esc(t)}</div>`;
-  return sumTs(v) + hoanCard(v) + sales + tripCard(v) + sec("Công nợ khách hàng") + arPart + sec("Công nợ phải trả") + apDsCard(v, W) + apPart;
+  return sumTs(v) + sales + hoanCard(v) + tripCard(v) + sec("Công nợ khách hàng") + arPart + sec("Công nợ phải trả") + apDsCard(v, W) + apPart;
 }
 
 /* ---------- Travel & SaaS › Công nợ (nhập trực tiếp) ---------- */
@@ -917,7 +917,7 @@ function hoanCard(v: VM): string {
   const stats = `<div class="stat-row">` + stat("Số dòng hoàn / hủy", n0(H.n)) + stat("Tiền hoàn khách", tyN(H.tienHoan)) +
     stat("Phí hủy giữ lại", tyN(H.phiHuy)) + stat("Giá vốn các dòng này", tyN(H.gv)) +
     stat("Tác động margin", sg(H.tacDong), H.tacDong < 0 ? "critical" : "") + `</div>`;
-  const hd = (first: string) => `<thead><tr><th>${first}</th><th class="r">Số dòng</th><th class="r">Tiền hoàn</th><th class="r">Phí hủy</th><th class="r">Giá vốn</th><th class="r">Tác động</th></tr></thead>`;
+  const hd = (first: string) => `<thead><tr><th>${first}</th><th class="r">Số dòng</th><th class="r" title="GMV các dòng hoàn / hủy mang số âm — tiền trả lại khách">Tiền hoàn</th><th class="r" title="GMV các dòng hoàn / hủy mang số dương — phí khách vẫn trả khi hủy">Phí hủy</th><th class="r" title="Giá vốn nối với các dòng hoàn / hủy (âm = NCC hoàn lại)">Giá vốn</th><th class="r" title="Phí hủy − tiền hoàn − giá vốn">Tác động</th></tr></thead>`;
   const line = (r: HoanRow, name: string, drill?: string) =>
     `<tr${drill ? ` data-drill="${esc(drill)}" title="Bấm để xem chi tiết"` : ""}><td>${name}</td><td class="r num">${n0(r.n)}</td>` +
     `<td class="r num">${r.tienHoan ? tyN(r.tienHoan) : "—"}</td><td class="r num">${r.phiHuy ? tyN(r.phiHuy) : "—"}</td><td class="r num">${r.gv ? tyN(r.gv) : "—"}</td>` +
@@ -932,8 +932,11 @@ function hoanCard(v: VM): string {
   }).join("");
   const tblKh = `<div class="tw dp-tbl"><table class="cmp">${hd("Khách hàng")}<tbody>${kh}</tbody></table></div>`;
   const tblNcc = `<div class="tw dp-tbl"><table class="cmp">${hd("Nhà cung cấp")}<tbody>${ncc}</tbody></table></div>`;
-  const note = `<div class="small" style="margin-top:6px">Dòng hoàn / hủy = GMV âm, hoặc trạng thái / ghi chú có “hủy”, “hoàn”. ` +
-    `Tác động margin = phí hủy − tiền hoàn − giá vốn các dòng đó; số âm là chi phí hoàn hủy. ` +
+  const note = `<div class="small" style="margin-top:6px">Dòng hoàn / hủy = dòng bảng kê có GMV âm, hoặc trạng thái / ghi chú có “hủy”, “hoàn”. ` +
+    `<b>Tiền hoàn</b> = tổng GMV (Tổng thành tiền) của các dòng hoàn / hủy mang số âm — tiền trả lại hoặc ghi giảm cho khách. ` +
+    `<b>Phí hủy</b> = tổng GMV của các dòng hoàn / hủy mang số dương — phần khách vẫn phải trả khi hủy (phí phạt, phí hủy giữ lại). ` +
+    `<b>Giá vốn</b> = giá vốn nối được với chính các dòng đó (đối soát NCC, không có thì giá hệ thống): dòng hoàn có giá vốn âm (NCC hoàn lại), dòng hủy có phí có giá vốn dương (phí NCC thu). ` +
+    `<b>Tác động margin</b> = phí hủy − tiền hoàn − giá vốn; số âm là chi phí hoàn hủy công ty chịu. ` +
     (H.nNull ? `${n0(H.nNull)} dòng chưa có giá vốn (chưa gán NCC), chưa tính vào tác động. ` : "") +
     `Bấm một khách để xem chi tiết.</div>`;
   return card("Hoàn hủy", title, `${unitLabel()} · ${W.ky}`, stats + `<div class="g2"><div>${tblKh}</div><div>${tblNcc}</div></div>` + note);

@@ -33,8 +33,8 @@ Commit prefix: `Dashboard · …`
 - **Mobility:** `data/route.ts` đọc `mob_state` và gọi `mobEffectivePlan` (`mobPlan.ts`); trang `page.tsx` nhúng `MobilityFrame`. Quyền `dbAll / dbTs / dbM` ở `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 30/11/2026_
-- Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn).
+_Cập nhật: 01/12/2026_
+- Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn; ở tab Travel & SaaS card nằm ngay dưới Kết quả bán hàng, chú thích định nghĩa Tiền hoàn / Phí hủy / Giá vốn).
 - Migration 36 (kết quả nối), 37 (Trip ID) và 72 (Ghi chú) phải chạy tay trên môi trường.
 - Còn dở / nợ:
   - Tab Dòng tiền đang ẩn.
