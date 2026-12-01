@@ -33,3 +33,16 @@ export async function pinAgentChung(orgId: string): Promise<Record<string, numbe
   for (const ma of AGENT_CHUNG) out[ma] = (await skillChungVersion(ma, orgId)).phien_ban;
   return out;
 }
+
+/**
+ * Chỉ dẫn đúng phiên bản đã ghim cho lần chạy. Nếu phiên bản đã ghim không còn trong database
+ * (hoặc ghim là 0 = mặc định trong mã), dùng đúng bản đó nếu có, không thì dùng mặc định.
+ */
+export async function skillChungTai(ma: MaAgentChung, orgId: string, phienBan: number | undefined): Promise<string> {
+  if (!phienBan) return MAC_DINH_CHUNG[ma].noi_dung;
+  try {
+    const { data } = await supabaseAdmin().from('tt_agent_chung').select('noi_dung').eq('org_id', orgId).eq('ma', ma).eq('phien_ban', phienBan).maybeSingle();
+    if (data?.noi_dung?.trim()) return data.noi_dung;
+  } catch { /* bảng chưa có */ }
+  return MAC_DINH_CHUNG[ma].noi_dung;
+}

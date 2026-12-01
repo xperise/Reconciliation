@@ -76,6 +76,11 @@ export default async function Page({ params }: { params: { id: string } }) {
   const { data: thieuRows } = await sb.from('tt_statement_trang_thai').select('dich_vu, khoang_loi, loi_cuoi').eq('org_id', await toChucHienTai()).eq('hop_dong_id', lc.hop_dong_id).eq('ky', lc.thang).eq('trang_thai', 'thieu');
   return (
     <>
+      {lc.agent_chung_phien_ban && Object.keys(lc.agent_chung_phien_ban).length > 0 && (
+        <div className="text-[11.5px] text-[var(--ink-3)] mb-2">
+          Agent dùng chung đã ghim cho lần chạy này: {Object.entries(lc.agent_chung_phien_ban as Record<string, number>).map(([k, v]) => `${k} v${v}`).join(' · ')}
+        </div>
+      )}
       <KhoiThieuDuLieu lanId={lc.id} muc={(thieuRows ?? []) as any[]} choLamLai={lc.buoc === 'cho_ke_toan'} />
       <PageHeader eyebrow={`Lần chạy · ${hd.ma_khach} · quy tắc v${lc.phien_ban_quy_tac}${lc.vong > 1 ? ` · vòng ${lc.vong}` : ''}`}
         title={`Bảng kê ${hd.ten_khach} ${nhanThang(lc.thang, lc.dot)}`}
