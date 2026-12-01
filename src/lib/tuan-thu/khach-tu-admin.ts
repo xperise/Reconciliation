@@ -14,9 +14,9 @@ export function maKhachTuTen(ten: string, daCo: Set<string>): string {
 }
 
 /** Tạo hợp đồng nháp từ một công ty trên admin: lưu PDF rồi cho agent đọc (chờ chốt quy tắc). */
-export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, ma: string, nguoiId: string | null): Promise<string> {
+export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, ma: string, nguoiId: string | null, cTruoc?: Awaited<ReturnType<typeof layHopDongAdmin>>): Promise<string> {
   const sb = supabaseAdmin();
-  const c = await layHopDongAdmin(corporateId);
+  const c = cTruoc ?? await layHopDongAdmin(corporateId);
   if (!c.so_hop_dong) throw new Error('Công ty chưa có hợp đồng trên admin.');
   if (!c.file_url) throw new Error('Hợp đồng trên admin chưa có file PDF.');
   const hieuLuc = c.hieu_luc_tu ?? new Date().toISOString().slice(0, 7);
@@ -38,7 +38,7 @@ export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, 
  * Quét các công ty đã duyệt trên admin; công ty nào chưa có trong tổ chức thì tạo hợp đồng nháp.
  * Giới hạn số công ty mới mỗi lần chạy để không quá thời gian; phần còn lại làm ở lần chạy sau.
  */
-export async function quetKhachMoi(orgId: string, toiDa = 5): Promise<{ tim_thay: number; tao_moi: number; loi: string[] }> {
+export async function quetKhachMoi(orgId: string, toiDa = 5): Promise<{ tim_thay: number; tao_moi: number; bo_qua_khong_co_file: number; loi: string[] }> {
   const sb = supabaseAdmin();
   const { data: da } = await sb.from('tt_hop_dong').select('corporate_id, ma_khach').eq('org_id', orgId);
   const corpDaCo = new Set((da ?? []).map((x: any) => x.corporate_id).filter(Boolean));
@@ -46,13 +46,17 @@ export async function quetKhachMoi(orgId: string, toiDa = 5): Promise<{ tim_thay
   const ds = await danhSachCongTyDaDuyet();
   const moi = ds.filter((c) => !corpDaCo.has(c.corporate_id));
   const loi: string[] = [];
-  let taoMoi = 0;
-  for (const c of moi.slice(0, toiDa)) {
+  let taoMoi = 0, boQua = 0;
+  for (const c of moi) {
+    if (taoMoi >= toiDa) break;
     try {
+      // Chỉ lấy công ty có hợp đồng và file PDF trên admin; không có thì bỏ qua (không báo lỗi)
+      const chiTiet = await layHopDongAdmin(c.corporate_id);
+      if (!chiTiet.so_hop_dong || !chiTiet.file_url) { boQua++; continue; }
       const ma = maKhachTuTen(c.ten_hien_thi || c.ten, maDaCo);
-      await taoHopDongTuAdminCore(orgId, c.corporate_id, ma, null);
+      await taoHopDongTuAdminCore(orgId, c.corporate_id, ma, null, chiTiet);
       maDaCo.add(ma); taoMoi++;
     } catch (e) { loi.push(`${c.ten}: ${e instanceof Error ? e.message : String(e)}`); }
   }
-  return { tim_thay: moi.length, tao_moi: taoMoi, loi };
+  return { tim_thay: moi.length, tao_moi: taoMoi, bo_qua_khong_co_file: boQua, loi };
 }

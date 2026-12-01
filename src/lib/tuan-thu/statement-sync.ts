@@ -77,7 +77,10 @@ export async function dongBoKy(orgId: string, ky: string, hopDongs: HopDongDongB
     }
     let lanChayId: string | null = null;
     const coGd = DICH_VU.some((dv) => dongKhach[dv].length > 0);
-    if (coGd) lanChayId = await taoLanChayTuDong(orgId, hd, ky, dongKhach, trang);
+    // Đã có lần chạy cho khách và kỳ này thì không tạo thêm; dữ liệu trạng thái vẫn được cập nhật
+    const { data: cu } = await sb.from('tt_lan_chay').select('id').eq('org_id', orgId).eq('hop_dong_id', hd.id).eq('thang', ky).is('dot', null).order('created_at', { ascending: false }).limit(1);
+    if (cu?.length) lanChayId = cu[0].id;
+    else if (coGd) lanChayId = await taoLanChayTuDong(orgId, hd, ky, dongKhach, trang);
     ketQua.khach.push({ ma: hd.ma_khach, trang_thai: trang, lan_chay_id: lanChayId });
     const thieu = DICH_VU.filter((dv) => trang[dv] === 'thieu');
     if (thieu.length) {

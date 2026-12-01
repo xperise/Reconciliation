@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
+import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
+import { quetKhachMoi } from '@/lib/tuan-thu/khach-tu-admin';
+import { dongBoKy } from '@/lib/tuan-thu/statement-sync';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+/**
+ * Đồng bộ thủ công theo yêu cầu:
+ *  - loai = "hop_dong": tìm công ty đã duyệt trên admin có hợp đồng và file PDF, tạo hợp đồng nháp còn thiếu.
+ *  - loai = "bang_ke": lấy statement Hotel và Flight của kỳ (ky = YYYY-MM, mặc định tháng hiện tại) cho các khách đã liên kết.
+ * Hợp đồng: admin hoặc quản trị. Bảng kê: admin, quản trị, hoặc người thuộc phòng Kế toán.
+ */
+export async function POST(req: NextRequest) {
+  const n = await nguoiTT();
+  if (!n) return NextResponse.json({ ok: false, loi: 'Chưa có quyền Tuân thủ.' }, { status: 403 });
+  const body = (await req.json().catch(() => ({}))) as { loai?: string; ky?: string };
+  const org = await toChucHienTai();
+  const sb = supabaseAdmin();
+  if (body.loai === 'hop_dong') {
+    if (!n.laAdmin && !coQuyen(n, 'quan_tri')) return NextResponse.json({ ok: false, loi: 'Chỉ admin đồng bộ hợp đồng.' }, { status: 403 });
+    const kq = await quetKhachMoi(org, 30);
+    return NextResponse.json({ ok: true, loai: 'hop_dong', ...kq });
+  }
+  if (body.loai === 'bang_ke') {
+    if (!n.laAdmin && !coQuyen(n, 'quan_tri') && n.phong_ban !== 'ke_toan') return NextResponse.json({ ok: false, loi: 'Chỉ admin hoặc phòng Kế toán đồng bộ bảng kê.' }, { status: 403 });
+    const vn = new Date(Date.now() + 7 * 3600_000);
+    const ky = body.ky && /^\d{4}-\d{2}$/.test(body.ky) ? body.ky : `${vn.getUTCFullYear()}-${String(vn.getUTCMonth() + 1).padStart(2, '0')}`;
+    const { data: hds } = await sb.from('tt_hop_dong').select('id, ma_khach, corporate_id').eq('org_id', org).eq('trang_thai', 'hieu_luc').not('corporate_id', 'is', null);
+    const kq = await dongBoKy(org, ky, (hds ?? []) as any[]);
+    return NextResponse.json({ ok: true, loai: 'bang_ke', ...kq });
+  }
+  return NextResponse.json({ ok: false, loi: 'loai phải là hop_dong hoặc bang_ke.' }, { status: 400 });
+}
