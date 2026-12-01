@@ -93,6 +93,19 @@ export function facts(C: Ctx): Facts {
     const gmvC = r.gmv_co_gv == null ? r.gmv : Number(r.gmv_co_gv);
     all.push({ seg, ky: ngay ? kyOfDate(ngay) : r.ky, ngay, kh: seg === "ts" ? grpKey(D, r.ma_kh) : r.ma_kh, ncc: r.ma_ncc || "", dv: SVC_NAME[r.dich_vu] || r.dich_vu, gmv: r.gmv, gv: r.gia_von, gmvC, ckT: seg === "ts" && !D.dvOnly ? Number((r as { chiet_khau?: number | null }).chiet_khau || 0) : 0 });
   });
+  // Chiết khấu Travel: kỳ nào fin_gmv chưa có chiet_khau (chưa dựng lại) thì lấy thẳng từ bảng kê đã nạp (fin_src_kh)
+  if (!D.dvOnly && D.ckKh && D.ckKh.length) {
+    const coSan = new Set(all.filter((f) => f.seg === "ts" && f.ckT).map((f) => f.ky));
+    const idx = new Map<string, Fact>();
+    all.forEach((f) => { if (f.seg !== "ts") return; const k = `${f.ky}|${f.ngay || ""}|${f.kh}`; if (!idx.has(k)) idx.set(k, f); const k2 = `${f.ky}||${f.kh}`; if (!idx.has(k2)) idx.set(k2, f); });
+    D.ckKh.forEach(([ky, ngay, ma, c]) => {
+      if (coSan.has(ky) || !c) return;
+      const kh = grpKey(D, ma), nd = ngay && /^\d{4}-\d{2}-\d{2}$/.test(ngay) && kyOfDate(ngay) === ky ? ngay : null;
+      const f = idx.get(`${ky}|${nd || ""}|${kh}`) || idx.get(`${ky}||${kh}`);
+      if (f) f.ckT = (f.ckT || 0) + c;
+      else all.push({ seg: "ts", ky, ngay: nd, kh, ncc: "", dv: "Hotel", gmv: 0, gv: 0, gmvC: 0, ckT: c });
+    });
+  }
   if (mob) {
     Object.entries(mob.names).forEach(([k, n]) => { if (!names.has(k)) names.set(k, n); });
     // Chiết khấu khách hàng (Mobility): công thức theo loại CK ở Master data MLX (CK 4 / CK 5 lũy tiến, CK đặc biệt x%, SGS),

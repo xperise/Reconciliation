@@ -116,10 +116,10 @@ const HOAN_RE = /hủy|huỷ|cancel|hoàn|refund|void/i;
 type HoanT = [string, string, string, string, number, number, number, number, number, number];
 /** Một lần đọc fin_src_kh cho: (1) GMV theo chuyến đi (Trip ID); (2) dòng hoàn / hủy theo kỳ × khách × mảng × NCC.
  *  Dòng hoàn / hủy = GMV âm, hoặc trạng thái / ghi chú có "hủy", "hoàn". Cần migration 36 (kh_ma, ky_tinh, gia_von), 37 (trip_id), 72 (ghi_chu). */
-async function khSum(): Promise<{ trips: [string, string, string, string, number, string][] | null; hoan: HoanT[] | null }> {
+async function khSum(): Promise<{ trips: [string, string, string, string, number, string][] | null; hoan: HoanT[] | null; ck: [string, string, string, number][] | null }> {
   try {
     const rows = await fetchAll<{ ky_tinh: string | null; kh_ma: string | null; trip_id: string | null; loai: string; ngay: string; ma_gd: string | null; so_ve: string | null; gmv: number; tong_tt: number | null; phi_dv: number | null; chiet_khau: number | null; trang_thai: string | null; ghi_chu?: string | null; gia_von?: number | null; ncc_ma?: string | null }>("fin_src_kh", "id");
-    if (!rows.length) return { trips: null, hoan: null };
+    if (!rows.length) return { trips: null, hoan: null, ck: null };
     const co = (k: string) => k in rows[0];
     const giaGmv = (r: { gmv: number; tong_tt: number | null; phi_dv: number | null; chiet_khau: number | null }) =>
       r.tong_tt && !(Number(r.tong_tt) === 0 && Number(r.gmv) !== 0) ? Number(r.tong_tt) : Number(r.gmv) + Number(r.phi_dv || 0) - Number(r.chiet_khau || 0);
@@ -153,8 +153,20 @@ async function khSum(): Promise<{ trips: [string, string, string, string, number
       });
       hoan = Array.from(m.values()).map((o) => [o.ky, o.kh, o.loai, o.ncc, o.nAm, Math.round(o.gAm), o.nDg, Math.round(o.gDg), Math.round(o.gv), o.nNull]);
     }
-    return { trips, hoan };
-  } catch { return { trips: null, hoan: null }; }
+    // chiết khấu khách hàng theo kỳ × ngày × khách (Travel, không Transportation)
+    let ck: [string, string, string, number][] | null = null;
+    if (co("ky_tinh") && co("kh_ma")) {
+      const m = new Map<string, [string, string, string, number]>();
+      rows.forEach((r) => {
+        const c = Number(r.chiet_khau || 0);
+        if (!c || !r.ky_tinh || !r.kh_ma || r.loai === "transport") return;
+        const k = [r.ky_tinh, r.ngay, r.kh_ma].join("|"), o = m.get(k);
+        if (o) o[3] += c; else m.set(k, [r.ky_tinh, r.ngay, r.kh_ma, c]);
+      });
+      ck = Array.from(m.values()).map((o) => [o[0], o[1], o[2], Math.round(o[3])]);
+    }
+    return { trips, hoan, ck };
+  } catch { return { trips: null, hoan: null, ck: null }; }
 }
 
 /** Tổng hợp file nguồn đã nạp — để xem độ phủ và phải trả NCC phát sinh theo đối soát */
@@ -195,7 +207,7 @@ export async function GET() {
       params: Object.fromEntries(params.map((p) => [p.key, p.value ?? ""])),
       customers, suppliers, staff, alloc, targets, gmv, ar, ap, cash, opex, contracts,
       uploads: (uploads as { id: number }[]).slice(-30).reverse(), snapshots, alertActions,
-      arEdits, apEdits, manual, bangKe, mob, src, grp, alias, trips: kh.trips, hoanhuy: kh.hoan,
+      arEdits, apEdits, manual, bangKe, mob, src, grp, alias, trips: kh.trips, hoanhuy: kh.hoan, ckKh: kh.ck,
       me: { email: g.user.email, role: g.user.role, canEdit: EDIT_ROLES.includes(g.user.role) },
     });
   } catch (e) {

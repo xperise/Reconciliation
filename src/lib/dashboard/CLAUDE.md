@@ -14,7 +14,7 @@ Commit prefix: `Dashboard · …`
 ## Logic nghiệp vụ
 - **Nguồn** (`sources.ts` nhận diện theo dòng tiêu đề, không theo tên file): bảng kê KH hotel/flight; đối soát NCC (cột "Bảng kê" = số NCC tính, "Ledger" = số trên bảng kê KH); sổ phải thu (CNO PTHU + danh mục KHACH HANG); Performance Dashboard `.csv` (giá NCC hệ thống). B1 và Be đã bỏ (dựng lại sẽ xoá dòng cũ).
 - **GMV** = Tổng thành tiền; thiếu hoặc = 0 mà Thành tiền ≠ 0 → Thành tiền + phí DV − chiết khấu (`gmvOf`).
-  - Hiển thị: tổng hợp Travel & SaaS (Điều hành, Tổng hợp) hiện **GMV có chiết khấu** = GMV + dòng "Chiết khấu khách hàng" (`gmvShow`, trường `ckT` của fin_gmv.chiet_khau). Tab Hotel / Flight giữ GMV trừ chiết khấu (`ckT` = 0). Net revenue và margin không đổi.
+  - Hiển thị: tổng hợp Travel & SaaS (Điều hành, Tổng hợp) hiện **GMV có chiết khấu** = GMV + dòng "Chiết khấu khách hàng" (`gmvShow`, trường `ckT` của fin_gmv.chiet_khau). Tab Hotel / Flight giữ GMV trừ chiết khấu (`ckT` = 0). Kỳ nào fin_gmv chưa có chiet_khau (chưa dựng lại) thì `facts()` lấy thẳng từ `fin_src_kh` (`ckKh` của `data/route.ts`). Net revenue và margin không đổi.
 - **Giá vốn**, ưu tiên: đối soát NCC → giá hệ thống.
   - Đối soát chỉ nối khi tên khách khớp bảng kê.
   - Giá hệ thống quy theo Thành tiền bảng kê ÷ giá bán khi tỷ lệ < 98%; dòng hoàn → giá vốn âm.
