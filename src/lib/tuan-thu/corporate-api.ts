@@ -21,7 +21,7 @@ const Q_CHI_TIET = `query CorporateDetail($corporate_id: String!) {
 const Q_DANH_SACH = `query Corporates($last_id: String, $limit: Int, $search_value: String) {
   corporates(last_id: $last_id, limit: $limit, search_value: $search_value) {
     last_id
-    items { corporate_id name display_name tax_code address email phone_number }
+    items { corporate_id name display_name tax_code address email phone_number status }
   }
 }`;
 
@@ -57,6 +57,7 @@ export type HopDongAdmin = {
   ngay_ky: string | null;  // YYYY-MM-DD
   hieu_luc_tu: string | null; // YYYY-MM
   file_url: string | null;
+  trang_thai?: string | null;
 };
 
 const chuoi = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
@@ -84,6 +85,12 @@ export async function layHopDongAdmin(corporateId: string): Promise<HopDongAdmin
 }
 
 /** Toàn bộ công ty trên admin (phân trang theo last_id), dùng để đồng bộ master data. */
+/** Công ty đã duyệt trên admin (status APPROVED — theo tài liệu, bước Verify). */
+export async function danhSachCongTyDaDuyet(): Promise<HopDongAdmin[]> {
+  const tat = await danhSachCongTyAdmin('');
+  return tat.filter((c) => c.trang_thai === 'APPROVED');
+}
+
 export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
   const ds: HopDongAdmin[] = [];
   let last: string | null = null;
@@ -92,7 +99,7 @@ export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
     const items: any[] = d?.corporates?.items ?? [];
     for (const c of items) ds.push({
       corporate_id: String(c.corporate_id), ten: chuoi(c.name) ?? '', ten_hien_thi: chuoi(c.display_name), mst: chuoi(c.tax_code),
-      dia_chi: chuoi(c.address), email: chuoi(c.email), so_dien_thoai: chuoi(c.phone_number), so_hop_dong: null, ngay_ky: null, hieu_luc_tu: null, file_url: null,
+      dia_chi: chuoi(c.address), email: chuoi(c.email), so_dien_thoai: chuoi(c.phone_number), so_hop_dong: null, ngay_ky: null, hieu_luc_tu: null, file_url: null, trang_thai: chuoi(c.status),
     });
     const next = d?.corporates?.last_id ?? null;
     if (!next || !items.length || next === last) break;

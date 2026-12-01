@@ -1,0 +1,11 @@
+const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/khach-tu-admin.ts"),"utf8");
+const m=src.match(/export function maKhachTuTen[\s\S]*?\n}\n/)[0];
+const maKhachTuTen=new Function("exports",ts.transpileModule(m,{compilerOptions:{module:1,target:99}}).outputText.replace("export function","function")+"; return maKhachTuTen;")({});
+let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
+ok(maKhachTuTen("NAM A BANK",new Set())==="NAMABANK","NAM A BANK → NAMABANK");
+ok(maKhachTuTen("Công ty TNHH LAVICOM",new Set())==="CONGTYTNHHLA","bỏ dấu, cắt 12 ký tự");
+ok(maKhachTuTen("NAM A BANK",new Set(["NAMABANK"]))==="NAMABANK2","trùng thì thêm số 2");
+ok(maKhachTuTen("NAM A BANK",new Set(["NAMABANK","NAMABANK2"]))==="NAMABANK3","trùng tiếp thì số 3");
+ok(maKhachTuTen("!!!",new Set())==="KHACH","tên không có chữ → KHACH");
+console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;
