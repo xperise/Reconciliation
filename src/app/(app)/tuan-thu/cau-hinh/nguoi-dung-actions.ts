@@ -92,3 +92,37 @@ export async function goNguoiDungKhoiTuanThu(userId: string): Promise<KQ> {
     return { ok: true, thongBao: 'Đã gỡ khỏi Tuân thủ.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+/** Đổi tên hiển thị của phòng ban (mã phòng không đổi, vì mã đang được dùng trong bước duyệt và quy tắc). */
+export async function doiTenPhongBan(key: string, tenMoi: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const t = tenMoi.trim();
+    if (!t) throw new Error('Tên phòng ban không được để trống.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { error } = await sb.from('tt_role').update({ ten: t }).eq('org_id', org).eq('key', key);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.doi_ten_phong_ban', entity: 'tt_role', entityId: key, after: { ten: t } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã đổi tên phòng ban.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** Xoá phòng ban. Chỉ khi không còn người nào thuộc phòng và không được dùng trong quy trình duyệt. */
+export async function xoaPhongBan(key: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { count: nguoi } = await sb.from('tt_thanh_vien').select('user_id', { count: 'exact', head: true }).eq('org_id', org).eq('phong_ban', key);
+    if (nguoi) throw new Error(`Còn ${nguoi} người trong phòng này. Chuyển họ sang phòng khác trước.`);
+    const { count: buoc } = await sb.from('tt_buoc_quy_trinh').select('key', { count: 'exact', head: true }).eq('org_id', org).eq('role_key', key);
+    if (buoc) throw new Error(`Phòng này đang được dùng trong ${buoc} bước duyệt. Gỡ khỏi chuỗi bước trước.`);
+    const { error } = await sb.from('tt_role').delete().eq('org_id', org).eq('key', key);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_phong_ban', entity: 'tt_role', entityId: key });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã xoá phòng ban.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
