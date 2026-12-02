@@ -5,6 +5,7 @@ import { PhongBan, TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import Link from 'next/link';
 import { ChotQuyTac, ChotTatCa, CorporateId, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, SuaXoaQuyTac, TuGuiKhach } from '../client';
 import { TheThamSo } from '../thamso-card';
+import { PhapNhanPanel } from '../phap-nhan';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -59,6 +60,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
           sb.from('tt_bo_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('phien_ban', { ascending: false }),
         ]);
         const hienHanh = (bo ?? [])[0];
+        const { data: dsPhapNhan } = await sb.from('tt_phap_nhan').select('id, ten, mst, dia_chi, ghi_chu').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('id');
         const { data: nhatThamSo } = await sb.from('tt_tham_so_nhat_ky').select('luc, duong_dan, gia_tri_cu, gia_tri_moi, nguon, ly_do, nguoi_email').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('luc', { ascending: false }).limit(60);
         // Cấu hình hiện tại trên admin để so với tham số hợp đồng. Lỗi admin không làm hỏng trang: chỉ hiện lý do ở cột Admin.
         // Cùng lúc: cấu hình admin và Google Sheet cấu hình (phí, chiết khấu, VAT, lịch bảng kê). Lỗi nguồn nào chỉ hiện ở cột đó.
@@ -93,6 +95,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               <p className="text-[12px] mb-3">Nhóm Master Data: <b>{hd.billing_groups?.ten_nhom ?? 'chưa gắn'}</b> · Email đầu mối: {hd.billing_groups?.email_l1 ?? '—'}</p>
               {n.laAdmin && <SuaHopDong id={hd.id} groupId={hd.group_id} ccThem={hd.cc_them ?? ''} nhom={nhomDs} />}
               {(n.laAdmin || coQuyen(n, 'quan_tri')) && <div className="mt-3"><CorporateId id={hd.id} dau={hd.corporate_id ?? null} /></div>}
+              <div className="mt-4"><div className="label mb-1">Pháp nhân của khách</div>
+                <PhapNhanPanel hopDongId={hd.id} dsPhapNhan={(dsPhapNhan ?? []) as any[]} duocSua={!!(n.laAdmin || n.phong_ban === 'ke_toan' || coQuyen(n, 'quan_tri'))} /></div>
               {(n.laAdmin || n.phong_ban === 'ceo') && <div className="mt-3"><NguongTien id={hd.id} nguong={hd.nguong_tien != null ? Number(hd.nguong_tien) : null} /></div>}
               {(n.phong_ban === 'ceo' || n.laAdmin) && <div className="mt-3"><TuGuiKhach id={hd.id} tuGui={!!hd.tu_gui} daKiemDinh={!!hd.tu_gui_kiem_dinh_luc} /></div>}
               <div className="grid gap-4 md:grid-cols-2 mt-4">

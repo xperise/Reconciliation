@@ -1123,3 +1123,32 @@ export async function ngungKyHopDong(hopDongId: string, lyDo: string): Promise<K
     return { ok: true, thongBao: `Đã ngưng ký hợp đồng ${hd.ma_khach}. Đồng bộ sẽ không lấy dữ liệu mới cho khách này.` };
   });
 }
+
+/** Thêm / xoá pháp nhân của khách (thông tin quản lý). Không ảnh hưởng quy tắc hay bảng kê. */
+export async function themPhapNhan(hopDongId: string, ten: string, mst: string, diaChi: string, ghiChu: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc();
+    if (!ten.trim()) throw new Error('Nhập tên pháp nhân.');
+    if (mst.trim() && !/^\d{10}(-\d{3})?$/.test(mst.trim())) throw new Error('MST không đúng định dạng (10 số, có thể kèm -xxx).');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { error } = await sb.from('tt_phap_nhan').insert({ org_id: org, hop_dong_id: hopDongId, ten: ten.trim(), mst: mst.trim() || null, dia_chi: diaChi.trim() || null, ghi_chu: ghiChu.trim() || null });
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.them_phap_nhan', entity: 'tt_hop_dong', entityId: hopDongId, after: { ten: ten.trim(), mst: mst.trim() || null } });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: 'Đã thêm pháp nhân.' };
+  });
+}
+
+export async function xoaPhapNhan(id: number): Promise<KQ> {
+  return lam(async () => {
+    const n = await batBuoc();
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { error } = await sb.from('tt_phap_nhan').delete().eq('org_id', org).eq('id', id);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_phap_nhan', entity: 'tt_phap_nhan', entityId: String(id) });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: 'Đã xoá pháp nhân.' };
+  });
+}

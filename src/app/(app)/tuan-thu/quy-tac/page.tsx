@@ -39,8 +39,8 @@ export default async function Page({ searchParams }: { searchParams: { q?: strin
   return (
     <>
       <DongBoHopDong />
-      <PageHeader eyebrow="Tuân thủ bảng kê" title="Hợp đồng & bộ quy tắc"
-        description="Danh sách khách hàng và hợp đồng. Bấm vào một hợp đồng để xem tóm tắt điều khoản, tham số máy và quy tắc của 4 phòng."
+      <PageHeader eyebrow="Tuân thủ bảng kê" title="Khách hàng & Hợp đồng"
+        description="Danh sách khách hàng và hợp đồng. Mỗi khách một corporate_id và một bộ quy tắc; pháp nhân được quản lý trong chi tiết khách."
         action={<Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link>} />
       <form method="get" className="card card-pad mb-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-[12px] flex-1 min-w-[220px]">Tìm khách, hợp đồng, nhóm

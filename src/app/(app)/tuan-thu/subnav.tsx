@@ -8,7 +8,7 @@ const MUC = [
   { href: '/tuan-thu', label: 'Lần chạy bảng kê', exact: true },
   { href: '/tuan-thu/ceo', label: 'Tổng quan CEO' },
   { href: '/tuan-thu/cau-hinh', label: 'Cấu hình' },
-  { href: '/tuan-thu/quy-tac', label: 'Hợp đồng, quy tắc & mẫu' },
+  { href: '/tuan-thu/quy-tac', label: 'Khách hàng & Hợp đồng' },
   { href: '/tuan-thu/agent', label: 'Quản lý Agent' },
 ];
 
