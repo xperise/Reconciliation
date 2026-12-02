@@ -1152,3 +1152,26 @@ export async function xoaPhapNhan(id: number): Promise<KQ> {
     return { ok: true, thongBao: 'Đã xoá pháp nhân.' };
   });
 }
+
+/** Đổi mã khách (chỉ admin). Mã cũ được giữ trong lịch sử. Mã mới không được trùng mã khách khác trong tổ chức. */
+export async function doiMaKhach(hopDongId: string, maMoi: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await nguoiTT();
+    if (!n || (!n.laAdmin && !coQuyen(n, 'quan_tri'))) throw new Error('Chỉ admin đổi mã khách.');
+    const ma = maMoi.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{2,20}$/.test(ma)) throw new Error('Mã khách: 2–20 ký tự chữ, số, gạch ngang hoặc gạch dưới.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: hd } = await sb.from('tt_hop_dong').select('ma_khach, ma_khach_cu').eq('org_id', org).eq('id', hopDongId).single();
+    if (!hd) throw new Error('Không tìm thấy hợp đồng.');
+    if (hd.ma_khach === ma) return { ok: true, thongBao: 'Mã khách không đổi.' };
+    const { data: trung } = await sb.from('tt_hop_dong').select('id').eq('org_id', org).eq('ma_khach', ma).limit(1);
+    if (trung?.length) throw new Error(`Mã ${ma} đã được khách khác dùng.`);
+    const lichSu = Array.from(new Set([...(hd.ma_khach_cu ?? []), hd.ma_khach]));
+    const { error } = await sb.from('tt_hop_dong').update({ ma_khach: ma, ma_khach_cu: lichSu }).eq('org_id', org).eq('id', hopDongId);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.doi_ma_khach', entity: 'tt_hop_dong', entityId: hopDongId, before: { ma_khach: hd.ma_khach }, after: { ma_khach: ma } });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: `Đã đổi mã khách từ ${hd.ma_khach} sang ${ma}.` };
+  });
+}

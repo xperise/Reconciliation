@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ChotQuyTac, ChotTatCa, CorporateId, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, SuaXoaQuyTac, TuGuiKhach } from '../client';
 import { TheThamSo } from '../thamso-card';
 import { PhapNhanPanel } from '../phap-nhan';
+import { DoiMaKhach } from '../doi-ma-khach';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -97,6 +98,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               <p className="text-[12px] mb-3">Nhóm Master Data: <b>{hd.billing_groups?.ten_nhom ?? 'chưa gắn'}</b> · Email đầu mối: {hd.billing_groups?.email_l1 ?? '—'}</p>
               {n.laAdmin && <SuaHopDong id={hd.id} groupId={hd.group_id} ccThem={hd.cc_them ?? ''} nhom={nhomDs} />}
               {(n.laAdmin || coQuyen(n, 'quan_tri')) && <div className="mt-3"><CorporateId id={hd.id} dau={hd.corporate_id ?? null} /></div>}
+              {(n.laAdmin || coQuyen(n, 'quan_tri')) && <div className="mt-3"><DoiMaKhach hopDongId={hd.id} maHienTai={hd.ma_khach} maCu={(hd.ma_khach_cu ?? []) as string[]} /></div>}
               <div className="mt-4"><div className="label mb-1">Pháp nhân của khách</div>
                 <PhapNhanPanel hopDongId={hd.id} dsPhapNhan={(dsPhapNhan ?? []) as any[]} duocSua={!!(n.laAdmin || n.phong_ban === 'ke_toan' || coQuyen(n, 'quan_tri'))} /></div>
               {(n.laAdmin || n.phong_ban === 'ceo') && <div className="mt-3"><NguongTien id={hd.id} nguong={hd.nguong_tien != null ? Number(hd.nguong_tien) : null} /></div>}
