@@ -1,0 +1,15 @@
+const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/duyet-cap.ts"),"utf8");
+const M=new Function("exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText+"; return {capDaQua};")({});
+let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
+const K=(cach,che='can_duyet')=>({cach,che_do:che});
+ok(M.capDaQua(K('any'),['a','b','c'],'x',['a']).qua,'một người bất kỳ: một người đồng ý là đủ');
+ok(!M.capDaQua(K('any'),['a','b'],'x',[]).qua,'chưa ai đồng ý thì chưa qua');
+ok(!M.capDaQua(K('majority'),['a','b','c','d'],'x',['a']).qua,'đa số: 1/4 chưa đủ');
+ok(M.capDaQua(K('majority'),['a','b','c','d'],'x',['a','b','c']).qua,'đa số: 3/4 đủ');
+ok(!M.capDaQua(K('all'),['a','b'],'x',['a']).qua,'tất cả: thiếu một người chưa qua');
+ok(M.capDaQua(K('all'),['a','b'],'x',['a','b']).qua,'tất cả: đủ thì qua');
+ok(M.capDaQua(K('all'),['x','a'],'x',['a']).qua,'người đề xuất không được tính, còn lại đồng ý là qua');
+ok(!M.capDaQua(K('any'),['x'],'x',['x']).qua,'chỉ có người đề xuất: không ai duyệt, không qua');
+ok(M.capDaQua(K('any',"nhan_thong_tin"),[],'x',[]).qua,'chỉ nhận thông tin: không chặn');
+console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;

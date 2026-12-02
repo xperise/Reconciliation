@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { writeAudit } from '@/lib/audit';
+import { thongBaoCapHienTai } from './de-xuat-quy-tac-actions';
 import { sendMail } from '@/lib/google/gmail';
 import { refSubject, tplBangKe } from '@/lib/email-templates';
 import { periodFull } from '@/lib/period';
@@ -430,11 +431,9 @@ async function kiemQuyenQuyTac(sb: ReturnType<typeof supabaseAdmin>, org: string
 /** Chính sách sửa/xoá quy tắc (tab Quy tắc trong Chính sách phê duyệt). Có chính sách khớp thì theo chính sách; không thì theo quy định cũ. */
 async function kiemChinhSach(sb: ReturnType<typeof supabaseAdmin>, org: string, n: NguoiTT, qt: any, hanhDong: 'sua' | 'xoa') {
   const { chonChinhSach } = await import('@/lib/tuan-thu/chinh-sach-quy-tac');
-  const { data } = await sb.from('tt_chinh_sach_quy_tac').select('id, nguoi_loai, nguoi_gia_tri, phong_quy_tac, hanh_dong, hop_dong_id, so_cap, created_at').eq('org_id', org);
+  const { data } = await sb.from('tt_chinh_sach_quy_tac').select('id, nguoi_loai, nguoi_gia_tri, phong_quy_tac, hanh_dong, hop_dong_id, so_cap, cap, created_at').eq('org_id', org);
   const pol = chonChinhSach(((data ?? []) as any[]), { id: n.id, phong: n.phong_ban ?? null }, { phongQuyTac: qt.phong_ban, hopDongId: qt.hop_dong_id, hanhDong: hanhDong });
-  if (!pol) return null;
-  if (pol.so_cap > 0) throw new Error('Theo chính sách, thay đổi này cần duyệt. Chức năng đề xuất có duyệt cho quy tắc sẽ được mở ở bước tiếp theo; hiện nhờ admin sửa.');
-  return pol;
+  return pol ?? null;
 }
 
 export async function suaQuyTac(id: string, noiDung: string, giaTri: string, canCu: string): Promise<KQ> {
@@ -447,9 +446,19 @@ export async function suaQuyTac(id: string, noiDung: string, giaTri: string, can
     const n = await batBuoc(qt.phong_ban as PhongBan).catch(async (e) => { if (hd?.trang_thai === 'hieu_luc') return nguoiTT() as Promise<NguoiTT>; throw e; });
     if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
     let q = quyenMacDinh(qt.phong_ban);
+    let chinhSach: any = null;
     if (hd?.trang_thai === 'hieu_luc' && !n.laAdmin) {
-      const cs = await kiemChinhSach(sb, org, n, qt, 'sua');
-      if (!cs) q = await kiemQuyenQuyTac(sb, org, qt, 'sua', n);
+      chinhSach = await kiemChinhSach(sb, org, n, qt, 'sua');
+      if (!chinhSach) q = await kiemQuyenQuyTac(sb, org, qt, 'sua', n);
+    }
+    if (chinhSach && chinhSach.so_cap > 0) {
+      // Có cấp duyệt: ghi thành đề xuất, chưa đổi quy tắc
+      const { data: dx, error: ex } = await sb.from('tt_de_xuat_quy_tac').insert({ org_id: org, quy_tac_id: qt.id, hop_dong_id: qt.hop_dong_id, nguoi_de_xuat: n.email, nguoi_de_xuat_id: n.id, noi_dung_moi: noiDung.trim(), gia_tri_moi: giaTri.trim() || null, can_cu_moi: canCu.trim() || null, chinh_sach_id: chinhSach.id, cap_cho: 1, tong_cap: chinhSach.so_cap }).select('id').single();
+      if (ex) throw new Error(ex.message);
+      await thongBaoCapHienTai(org, dx.id);
+      await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_sua_quy_tac', entity: 'tt_quy_tac', entityId: qt.id, after: { de_xuat: dx.id } });
+      revalidatePath('/tuan-thu/quy-tac', 'layout');
+      return { ok: true, thongBao: 'Đã gửi đề xuất sửa quy tắc. Quy tắc sẽ đổi sau khi đủ người duyệt.' };
     }
     if (!noiDung.trim()) throw new Error('Nội dung quy tắc không được để trống.');
     const day = { noi_dung: noiDung.trim(), gia_tri: giaTri.trim() || null, can_cu: canCu.trim() || null };
