@@ -157,7 +157,7 @@ export async function danhSachCongTyAdmin(tim = ''): Promise<HopDongAdmin[]> {
 // ---------------------------------------------------------------------
 
 export type CauHinhAdmin = HopDongAdmin & {
-  goi: { ten: string | null; ma: string | null } | null;       // gói đối soát, vd GOLD PACKAGE / D30
+  goi: { ten: string | null; ma: string | null; dung_chung: boolean } | null; // gói đối soát; dung_chung = gói mặc định nhiều khách dùng chung
   ky: { kieu: 'thang' } | { kieu: 'hai_dot'; ngay_cat: number } | null;
   rebate: { tu: number; den: number | null; ty: number }[];    // bậc rebate theo tổng chi tiêu tháng (mọi dịch vụ)
   cong_no: { han_muc_thang: number | null; no_toi_da: number | null } | null;
@@ -171,7 +171,7 @@ const Q_CAU_HINH = `query CauHinh($corporate_id: String!) {
   corporate(corporate_id: $corporate_id) {
     ${TRUONG_CONG_TY}
     corporate_credit { max_debt monthly_limit penalty { rate days } reward { rate days } }
-    corporate_reconcilliation { corporate_policy { name type rebates { from_amount to_amount rate } } }
+    corporate_reconcilliation { corporate_policy { name type belongs_to rebates { from_amount to_amount rate } } }
   }
   corporate_configuration(input: { corporate_id: $corporate_id }) { usable_services }
   corporate_export_configs(input: { corporate_id: $corporate_id }) { service type }
@@ -196,7 +196,7 @@ export async function cauHinhAdmin(corporateId: string): Promise<CauHinhAdmin> {
   const tl = (x: any) => (x && so(x.rate) !== null ? { ty: so(x.rate)!, ngay: so(x.days) } : null);
   return {
     ...chuanHoaCongTy(c),
-    goi: pol ? { ten: chuoi(pol.name), ma: chuoi(pol.type) } : null,
+    goi: pol ? { ten: chuoi(pol.name), ma: chuoi(pol.type), dung_chung: chuoi(pol.belongs_to) !== corporateId } : null,
     ky: kyTuMaGoi(pol?.type),
     rebate: ((pol?.rebates ?? []) as any[]).map((r) => {
       const den = so(r.to_amount);

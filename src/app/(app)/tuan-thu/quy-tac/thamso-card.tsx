@@ -137,8 +137,11 @@ function soVoiSheet(k: string, dang: any, sh: CauHinhSheet): SoAdmin {
     case 'phi_dich_vu': {
       if (!p) return SHEET_KHONG_CO;
       const gt = [`Khách sạn: nội địa ${phiChu(p.ks_trong_nuoc)}, quốc tế ${phiChu(p.ks_quoc_te)}`,
-        `Vé nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ/vé' : '—'}${thangChu(p.thang)}`];
-      const kqVe: SoAdmin['kq'] = p.ve_noi_dia == null ? 'khong_co' : Number(dang?.ve_may_bay ?? 0) === p.ve_noi_dia ? 'khop' : 'lech';
+        `Vé nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ/vé (đã gồm VAT)' : '—'}${thangChu(p.thang)}`];
+      // Phí trên sheet là giá đã gồm VAT; tham số hợp đồng là giá chưa VAT → khớp nếu bằng một trong hai cách tính
+      const vatVe = p.vat_phi_ve_trong_nuoc ?? 0.08;
+      const khopPhi = (hd: number, sh: number, vat: number) => Math.abs(hd - sh) <= 1 || Math.abs(hd * (1 + vat) - sh) <= 1;
+      const kqVe: SoAdmin['kq'] = p.ve_noi_dia == null ? 'khong_co' : khopPhi(Number(dang?.ve_may_bay ?? 0), p.ve_noi_dia, vatVe) ? 'khop' : 'lech';
       // Khách sạn: hợp đồng tính đ/dòng, sheet thường tính % giá trị → chỉ so được khi một bên bằng 0
       const ksHd = Number(dang?.khach_san ?? 0), ksSh = p.ks_trong_nuoc;
       const kqKs: SoAdmin['kq'] = ksSh == null ? 'khong_co' : (ksHd === 0 && ksSh === 0) ? 'khop' : (ksHd === 0) !== (ksSh === 0) ? 'lech'
@@ -153,7 +156,8 @@ function soVoiSheet(k: string, dang: any, sh: CauHinhSheet): SoAdmin {
       const nhom: any[] = Array.isArray(dang) ? dang : [];
       const nd = nhom.find((x) => x.noi_dia), qt = nhom.filter((x) => !x.noi_dia).map((x) => Number(x.phi));
       const qtSheet = [p.ve_dna_dba, p.ve_au_uc_my].filter((x): x is number => x != null && x > 0);
-      const khop = (!nd || p.ve_noi_dia == null || Number(nd.phi) === p.ve_noi_dia)
+      const vatNd = p.vat_phi_ve_trong_nuoc ?? 0.08;
+      const khop = (!nd || p.ve_noi_dia == null || Math.abs(Number(nd.phi) - p.ve_noi_dia) <= 1 || Math.abs(Number(nd.phi) * (1 + vatNd) - p.ve_noi_dia) <= 1)
         && qt.every((x) => qtSheet.includes(x)) && qtSheet.every((x) => qt.includes(x));
       return { gt, kq: khop ? 'khop' : 'lech' };
     }

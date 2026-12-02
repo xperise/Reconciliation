@@ -11,6 +11,8 @@ import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { cauHinhAdmin, type CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
 import { cauHinhSheet, type CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
+import { lapKeHoach } from '@/lib/tuan-thu/ke-hoach-cau-hinh';
+import { KeHoachCauHinh } from '../ke-hoach-card';
 
 export const dynamic = 'force-dynamic';
 const CACH: Record<string, string> = { tu_dong: 'Tự động', head_xem: 'Head xem', gd2: 'Giai đoạn 2' };
@@ -103,6 +105,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
                 <div>
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
                   {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} sheet={sheet} />}
+                  {hienHanh && <KeHoachCauHinh hdId={hd.id} kh={lapKeHoach(hienHanh.tham_so ?? {}, hd, admin?.ok ? admin.du_lieu : null, sheet?.ok ? sheet.du_lieu : null)}
+                    lienKet={!!hd.corporate_id} loiAdmin={admin && !admin.ok ? admin.loi : null} loiSheet={sheet && !sheet.ok ? sheet.loi : null} />}
                 </div>
                 <div>
                   <p className="label mb-1">Các phiên bản</p>
