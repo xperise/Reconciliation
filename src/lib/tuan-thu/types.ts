@@ -69,6 +69,11 @@ export interface ThamSoHopDong {
   han_muc_thang: number;
   /** Chiết khấu theo bậc (tổng tháng). Không có bậc thì dùng ty_le_chiet_khau phẳng. */
   bac_chiet_khau?: Partial<Record<LoaiDichVu, BacChietKhau[]>>;
+  /**
+   * Mức chi tiêu để xét bậc: 'tung_dich_vu' (mặc định) = tổng của từng dịch vụ, khi hợp đồng tách mốc theo dịch vụ;
+   * 'tong' = tổng chi tiêu mọi dịch vụ, khi hợp đồng ghi chung. Dòng âm (huỷ, đổi, hoàn vé) được cộng vào tổng.
+   */
+  co_so_bac_chiet_khau?: 'tung_dich_vu' | 'tong';
   /** Phí vé máy bay theo nhóm hành trình. Không có thì dùng phi_dich_vu.ve_may_bay phẳng. */
   phi_ve_theo_nhom?: NhomPhiVe[];
   /** Định mức tiền phòng/đêm (đã gồm thuế) theo nhóm đối tượng: [nhóm I-II, nhóm III]; null = phòng Suite */

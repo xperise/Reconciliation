@@ -7,7 +7,7 @@ import type { CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
 const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất' };
 const NHAN: Record<string, string> = {
-  ma_khach: 'Mã khách', so_hop_dong: 'Số hợp đồng', ngay_ky: 'Ngày ký', ten_khach: 'Tên khách', ky: 'Kỳ bảng kê', ty_le_chiet_khau: 'Tỷ lệ chiết khấu (phẳng)', bac_chiet_khau: 'Chiết khấu theo mốc', phi_dich_vu: 'Phí dịch vụ',
+  ma_khach: 'Mã khách', so_hop_dong: 'Số hợp đồng', ngay_ky: 'Ngày ký', ten_khach: 'Tên khách', ky: 'Kỳ bảng kê', ty_le_chiet_khau: 'Tỷ lệ chiết khấu (phẳng)', bac_chiet_khau: 'Chiết khấu theo mốc', co_so_bac_chiet_khau: 'Xét bậc chiết khấu trên', phi_dich_vu: 'Phí dịch vụ',
   phi_ve_theo_nhom: 'Phí vé theo hành trình', tai_khoan: 'Tài khoản nhận tiền', ben_ban: 'Bên bán', ben_mua: 'Bên mua',
   han_muc_thang: 'Hạn mức tháng', dinh_muc_phong: 'Định mức tiền phòng', dia_ban_nhom_1_2: 'Địa bàn nhóm I–II', tom_tat_dieu_khoan: 'Tóm tắt điều khoản',
 };
@@ -20,6 +20,7 @@ const mocText = (bs: any[]) => bs.map((b: any) => `${dong(b.tu)}–${b.den == nu
 function hienThi(k: string, v: any): string | string[] {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'number') return dong(v) + (k === 'han_muc_thang' ? ' đ' : '');
+  if (k === 'co_so_bac_chiet_khau') return v === 'tong' ? 'Tổng chi tiêu mọi dịch vụ (hợp đồng ghi chung)' : 'Tổng của từng dịch vụ';
   if (typeof v === 'string') return v;
   if (k === 'ky') return v.kieu === 'hai_dot' ? `2 đợt, cắt ngày ${v.ngay_cat ?? '?'}` : '1 kỳ/tháng';
   if (k === 'ty_le_chiet_khau') return `Khách sạn ${pctText(v.khach_san)} · Vé ${pctText(v.ve_may_bay)}`;

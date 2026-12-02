@@ -59,5 +59,29 @@ ok(T.phiVeTheoNhom(flight(1, "Đà Nẵng - Thái Lan", "Quốc tế"), { ...ts0
   ok(dong[0].v["Phí dịch vụ chưa VAT"] === 10000, "phí khách sạn 1% của 1.000.000 = 10.000"); }
 { const dong = [hotel(1000000, 1)]; T.tuSua(dong, { ...ts0, bac_chiet_khau: undefined, phi_dich_vu: { khach_san: 30000, ve_may_bay: 0 } });
   ok(dong[0].v["Phí dịch vụ chưa VAT"] === 30000, "phí khách sạn 30.000 đ/dòng giữ nguyên"); }
+
+// Huỷ toàn bộ: hệ thống ghi thêm dòng âm → hai dòng triệt tiêu, không tính vào chi tiêu xét bậc
+{ const dong = [hotel(150e6, 1), hotel(60e6, 2), hotel(-60e6, 3)];
+  T.tuSua(dong, { ...ts0, bac_chiet_khau: { khach_san: [{ tu: 0, den: null, ty: 0 }, { tu: 200e6, den: null, ty: 0.01 }] } });
+  ok(dong[0].v["Chiết khấu trước VAT"] === 0, "huỷ 60tr (dòng âm) → tổng 150tr, chưa tới bậc 200tr");
+  ok(dong[2].v["Chiết khấu trước VAT"] === 0, "dòng âm không tạo chiết khấu khi chưa tới bậc"); }
+{ const dong = [hotel(250e6, 1), hotel(-20e6, 2)];
+  T.tuSua(dong, { ...ts0, bac_chiet_khau: { khach_san: [{ tu: 200e6, den: null, ty: 0.01 }] } });
+  ok(dong[0].v["Chiết khấu trước VAT"] === 2500000 && dong[1].v["Chiết khấu trước VAT"] === -200000, "huỷ một phần: dòng âm có chiết khấu âm, tổng chiết khấu = 1% của 230tr thực chi"); }
+
+// Hợp đồng ghi chung: xét bậc trên tổng mọi dịch vụ; một bộ bậc áp cho cả khách sạn và vé
+{ const tsChung = { ...ts0, co_so_bac_chiet_khau: "tong", bac_chiet_khau: { khach_san: [{ tu: 100e6, den: null, ty: 0.01 }] }, phi_ve_theo_nhom: undefined };
+  const dong = [hotel(60e6, 1), flight(50e6, "Hà Nội - TP HCM", "Nội địa", 2)];
+  T.tuSua(dong, tsChung);
+  ok(dong[0].v["Chiết khấu trước VAT"] === 600000, "tổng chung 110tr ≥ 100tr → khách sạn được 1%");
+  ok(dong[1].v["Chiết khấu trước VAT"] === 500000, "vé dùng chung bộ bậc → 1%"); }
+{ const dong = [hotel(60e6, 1), flight(50e6, "Hà Nội - TP HCM", "Nội địa", 2)];
+  T.tuSua(dong, { ...ts0, bac_chiet_khau: { khach_san: [{ tu: 100e6, den: null, ty: 0.01 }] }, phi_ve_theo_nhom: undefined });
+  ok(dong[0].v["Chiết khấu trước VAT"] === 0, "mặc định tính riêng: khách sạn 60tr chưa tới bậc 100tr"); }
+
+// Phí khách sạn đồng/dòng trên dòng âm: đảo dấu (hoàn phí) như hệ thống booking ghi
+{ const dong = [hotel(1000000, 1), hotel(-1000000, 2)];
+  T.tuSua(dong, { ...ts0, bac_chiet_khau: undefined, phi_dich_vu: { khach_san: 30000, ve_may_bay: 0 } });
+  ok(dong[0].v["Phí dịch vụ chưa VAT"] === 30000 && dong[1].v["Phí dịch vụ chưa VAT"] === -30000, "huỷ booking: phí 30.000 và −30.000, thu 0"); }
 console.log(fail ? `\n${fail} FAIL` : "\nALL PASS");
 process.exitCode = fail ? 1 : 0;

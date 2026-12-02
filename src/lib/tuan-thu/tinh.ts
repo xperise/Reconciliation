@@ -20,7 +20,10 @@ const lech = (a: number, b: number) => Math.abs(a - b) > 1; // dung sai 1đ do l
  */
 /** Tỷ lệ chiết khấu áp cho dịch vụ `loai` theo tổng giá trị tháng: theo bậc nếu có, không thì tỷ lệ phẳng. */
 export function tyLeChietKhau(ts: ThamSoHopDong, loai: LoaiDichVu, tongThang: number): number {
-  const bacs = ts.bac_chiet_khau?.[loai];
+  // Hợp đồng ghi chung (co_so_bac_chiet_khau = 'tong'): một bộ bậc áp cho mọi dịch vụ; dịch vụ chưa có bậc riêng thì dùng bộ đã có
+  const rieng = ts.bac_chiet_khau?.[loai];
+  const bacs = rieng?.length || ts.co_so_bac_chiet_khau !== 'tong' ? rieng
+    : (ts.bac_chiet_khau?.khach_san?.length ? ts.bac_chiet_khau.khach_san : ts.bac_chiet_khau?.ve_may_bay);
   if (bacs?.length) {
     // Bậc cao nhất có mốc "từ" ≤ tổng. Cách này đúng cho cả hai kiểu ghi mốc:
     //  - mốc nối nhau (0–100tr, 100tr–200tr): đúng 100tr vào bậc trên;
@@ -51,9 +54,12 @@ export function phiVeTheoNhom(d: DongRaw, ts: ThamSoHopDong): number {
 
 export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
   const log: ThayDoi[] = [];
-  // Tổng giá trị tháng theo loại dịch vụ (chưa VAT) để chọn bậc chiết khấu
+  // Tổng giá trị tháng (chưa VAT) để chọn bậc chiết khấu. Cộng cả dòng âm: huỷ booking, đổi đêm / loại phòng, hoàn vé
+  // được hệ thống ghi thành dòng âm, nên tổng là số thực thu (huỷ toàn bộ thì hai dòng triệt tiêu, không tính vào chi tiêu).
+  // Hợp đồng ghi chung (co_so_bac_chiet_khau = 'tong'): xét bậc trên tổng mọi dịch vụ; còn lại trên tổng từng dịch vụ.
   const tongLoai: Record<LoaiDichVu, number> = { khach_san: 0, ve_may_bay: 0 };
   for (const d of dong) if (coTien(d)) tongLoai[d.loai] += n(d.v['Thành tiền chưa VAT']);
+  const tongXet = (loai: LoaiDichVu) => (ts.co_so_bac_chiet_khau === 'tong' ? tongLoai.khach_san + tongLoai.ve_may_bay : tongLoai[loai]);
   for (const d of dong) {
     if (!coTien(d)) continue;
     const v = d.v, base = n(v['Thành tiền chưa VAT']), vat = n(v['VAT']);
@@ -66,7 +72,7 @@ export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
       }
     };
     // KT-01 chiết khấu
-    const ck = Math.round(base * tyLeChietKhau(ts, d.loai, tongLoai[d.loai]));
+    const ck = Math.round(base * tyLeChietKhau(ts, d.loai, tongXet(d.loai)));
     const vatCk = Math.round(ck * thueSuat);
     dat('Chiết khấu trước VAT', ck, 'KT-01');
     dat('VAT chiết khấu', vatCk, 'KT-01');
@@ -75,7 +81,10 @@ export function tuSua(dong: DongRaw[], ts: ThamSoHopDong): ThayDoi[] {
     if ('Phí dịch vụ chưa VAT' in v) {
       // Phí khách sạn: số lớn hơn 0 và nhỏ hơn 1 là tỷ lệ trên thành tiền chưa VAT (VD 0,01 = 1%), còn lại là đồng/dòng
       const phiKs = ts.phi_dich_vu?.khach_san ?? 0;
-      const phi = Math.round(d.loai === 've_may_bay' ? phiVeTheoNhom(d, ts) : phiKs > 0 && phiKs < 1 ? base * phiKs : phiKs);
+      // Dòng âm khách sạn (huỷ, đổi đêm / loại phòng): phí theo % tự âm theo giá trị; phí đồng/dòng đảo dấu để hoàn phí như hệ thống
+      // booking đang ghi. Dòng âm vé (vé hoàn) vẫn thu phí dương: dữ liệu thật ghi phí hoàn vé dương trên dòng âm.
+      const phiDongKs = base < 0 ? -phiKs : phiKs;
+      const phi = Math.round(d.loai === 've_may_bay' ? phiVeTheoNhom(d, ts) : phiKs > 0 && phiKs < 1 ? base * phiKs : phiDongKs);
       const vatPhi = Math.round(phi * thueSuat);
       dat('Phí dịch vụ chưa VAT', phi, 'KT-02');
       dat('VAT phí dịch vụ', vatPhi, 'KT-02');
