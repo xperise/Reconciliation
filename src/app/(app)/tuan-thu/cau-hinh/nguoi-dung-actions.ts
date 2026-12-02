@@ -1,0 +1,94 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
+import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
+import { writeAudit } from '@/lib/audit';
+
+type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
+const VAI_TRO = ['user', 'admin', 'ke_toan'] as const;
+type VaiTro = (typeof VAI_TRO)[number];
+
+async function admin() {
+  const n = await nguoiTT();
+  if (!n || !(n.laAdmin || coQuyen(n, 'quan_tri'))) throw new Error('Chỉ admin quản lý người dùng.');
+  return n;
+}
+
+const khoaTu = (ten: string) => ten.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+/** Tạo phòng ban mới trong tổ chức (khi chọn tên chưa có). */
+export async function taoPhongBan(ten: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const t = ten.trim();
+    if (!t) throw new Error('Nhập tên phòng ban.');
+    const key = khoaTu(t);
+    if (!key) throw new Error('Tên phòng ban không hợp lệ.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: cu } = await sb.from('tt_role').select('key, thu_tu').eq('org_id', org);
+    if ((cu ?? []).some((r: any) => r.key === key)) return { ok: true, thongBao: 'Phòng ban đã có.' };
+    const thuTu = Math.max(0, ...((cu ?? []) as any[]).map((r) => r.thu_tu ?? 0)) + 1;
+    const { error } = await sb.from('tt_role').insert({ org_id: org, key, ten: t, thu_tu: thuTu, kich_hoat: false });
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_phong_ban', entity: 'tt_role', entityId: key, after: { ten: t } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: `Đã tạo phòng ban ${t}.` };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** Ghi chức vụ mới vào danh sách của tổ chức (nếu chưa có). */
+async function bamChucVu(org: string, chucVu: string) {
+  const t = chucVu.trim();
+  if (!t) return null;
+  await supabaseAdmin().from('tt_chuc_vu').upsert({ org_id: org, ten: t }, { onConflict: 'org_id,ten' });
+  return t;
+}
+
+/** Lưu thông tin người dùng trong Tuân thủ: họ tên, phòng chính, chức vụ, vai trò. Email không đổi. */
+export async function luuNguoiDung(userId: string, ho: { ten: string; phong: string; chucVu: string; vaiTro: string }): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (!(VAI_TRO as readonly string[]).includes(ho.vaiTro)) throw new Error('Vai trò hệ thống không hợp lệ.');
+    const vaiTro = ho.vaiTro as VaiTro;
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    if (!ho.phong) throw new Error('Chọn phòng ban chính.');
+    const { data: pb } = await sb.from('tt_role').select('key').eq('org_id', org).eq('key', ho.phong).maybeSingle();
+    if (!pb) throw new Error('Phòng ban không có trong tổ chức.');
+    if (ho.ten.trim()) await sb.from('profiles').update({ full_name: ho.ten.trim() }).eq('id', userId);
+    const chucVu = await bamChucVu(org, ho.chucVu);
+    const { data: co } = await sb.from('tt_thanh_vien').select('user_id').eq('user_id', userId).eq('org_id', org).maybeSingle();
+    if (co) {
+      const { error } = await sb.from('tt_thanh_vien').update({ phong_ban: ho.phong, chuc_vu: chucVu, vai_tro: vaiTro }).eq('user_id', userId).eq('org_id', org);
+      if (error) throw new Error(error.message);
+    } else {
+      const { error } = await sb.from('tt_thanh_vien').insert({ user_id: userId, org_id: org, phong_ban: ho.phong, chuc_vu: chucVu, vai_tro: vaiTro });
+      if (error) throw new Error(error.message);
+    }
+    // Quyền quản trị Tuân thủ theo vai trò Admin
+    await sb.from('tt_quyen').delete().eq('user_id', userId).eq('org_id', org).eq('quyen', 'quan_tri');
+    if (vaiTro === 'admin') await sb.from('tt_quyen').insert({ user_id: userId, org_id: org, quyen: 'quan_tri' });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_nguoi_dung', entity: 'tt_thanh_vien', entityId: userId, after: { phong: ho.phong, chuc_vu: chucVu, vai_tro: vaiTro } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã lưu.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** Gỡ người dùng khỏi Tuân thủ (không xoá tài khoản trong Xperise). */
+export async function goNguoiDungKhoiTuanThu(userId: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    if (userId === n.id) throw new Error('Không thể gỡ chính mình.');
+    await sb.from('tt_quyen').delete().eq('user_id', userId).eq('org_id', org);
+    const { error } = await sb.from('tt_thanh_vien').delete().eq('user_id', userId).eq('org_id', org);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.go_nguoi_dung', entity: 'tt_thanh_vien', entityId: userId });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã gỡ khỏi Tuân thủ.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}

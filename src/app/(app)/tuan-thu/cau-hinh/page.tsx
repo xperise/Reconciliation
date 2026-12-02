@@ -9,7 +9,7 @@ import { QuyenQuyTacEditor } from './quyen-quy-tac';
 import { QuyenAgentChungEditor } from './quyen-agent-chung';
 import { AGENT_CHUNG, MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
 import { quyenCua } from '@/lib/tuan-thu/quyen-quy-tac';
-import ThanhVienPage from '../thanh-vien/page';
+import NguoiDungPage from './nguoi-dung-page';
 import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
   const { data: loaiRows } = await supabaseAdmin().from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', org).order('loai');
   const loai = ((loaiRows ?? []) as any[]).map((r) => ({ loai: r.loai as string, ten: r.ten as string, buocKeys: (r.buoc_keys ?? []) as string[], canDuyet: r.can_duyet !== false }));
   const thanhVien = ((tvRows ?? []) as any[]).map((t) => ({ id: t.user_id as string, role: t.phong_ban as string, ten: (t.profiles?.full_name || t.profiles?.email || t.user_id) as string }));
-  const tabs = [['quy-trinh', 'Vai trò và bước duyệt'], ['thu-vien', 'Thư viện mẫu'], ['thanh-vien', 'Thành viên và quyền']] as const;
+  const tabs = [['quy-trinh', 'Vai trò và bước duyệt'], ['thu-vien', 'Thư viện mẫu'], ['thanh-vien', 'Người dùng']] as const;
   return (
     <>
       <PageHeader eyebrow="Tuân thủ bảng kê" title="Cấu hình quy trình"
@@ -43,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
         <QuorumLoai loai={loai} buoc={cau.buoc.map((b) => ({ key: b.key, roleKey: b.roleKey }))} />
         <QuyenAgentChungEditor agents={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten }))} roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={Object.fromEntries(AGENT_CHUNG.map((ma) => [ma, ((quyenAgentRows ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban as string)]))} />
         <QuyenQuyTacEditor roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={cau.roles.map((r) => quyenCua(r.key, (quyenRows ?? []).find((x: any) => x.phong_ban === r.key) ?? null))} />
-      </>) : <ThanhVienPage />}
+      </>) : <NguoiDungPage />}
     </>
   );
 }
