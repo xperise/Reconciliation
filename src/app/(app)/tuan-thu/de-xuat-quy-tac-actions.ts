@@ -28,7 +28,10 @@ export async function thongBaoCapHienTai(org: string, deXuatId: string) {
   if (!cap) return;
   const { data: qt } = await sb.from('tt_quy_tac').select('ma').eq('id', dx.quy_tac_id).single();
   const viec = { tieuDe: `Đề xuất sửa quy tắc ${qt?.ma ?? ''} chờ bạn duyệt`, noiDung: `Người đề xuất: ${dx.nguoi_de_xuat}. Mở Việc của tôi để xem và quyết định.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId };
-  if (cap.loai === 'nguoi') await thongBaoNguoi([{ id: cap.gia_tri, email: null }], viec);
+  if (cap.loai === 'nguoi') {
+    const { data: pf } = await sb.from('profiles').select('id, email').eq('id', cap.gia_tri).maybeSingle();
+    await thongBaoNguoi([{ id: cap.gia_tri, email: (pf as any)?.email ?? null }], viec);
+  }
   else await thongBaoPhong(org, [cap.gia_tri], viec);
 }
 
@@ -49,7 +52,7 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
     const duoc = await nguoiDuocDuyetCap(org, cap);
     const laAdmin = n.laAdmin || coQuyen(n, 'quan_tri');
     if (!duoc.includes(n.id) && !laAdmin) throw new Error('Bạn không thuộc người được duyệt ở cấp này.');
-    await sb.from('tt_de_xuat_quy_tac_duyet').insert({ org_id: org, de_xuat_id: deXuatId, cap: dx.cap_cho, nguoi_duyet: n.email, quyet_dinh: quyetDinh, ly_do: lyDo.trim() || null });
+    await sb.from('tt_de_xuat_quy_tac_duyet').insert({ org_id: org, de_xuat_id: deXuatId, cap: dx.cap_cho, vong: dx.vong, nguoi_duyet: n.email, quyet_dinh: quyetDinh, ly_do: lyDo.trim() || null });
     if (quyetDinh === 'tu_choi' || quyetDinh === 'tra_ve') {
       await sb.from('tt_de_xuat_quy_tac').update({ trang_thai: quyetDinh === 'tu_choi' ? 'tu_choi' : 'tra_ve', ly_do: lyDo.trim(), quyet_luc: new Date().toISOString() }).eq('id', deXuatId);
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: `tuan_thu.de_xuat_quy_tac.${quyetDinh}`, entity: 'tt_de_xuat_quy_tac', entityId: deXuatId, after: { ly_do: lyDo.trim() } });
@@ -57,7 +60,7 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
       return { ok: true, thongBao: quyetDinh === 'tu_choi' ? 'Đã từ chối đề xuất.' : 'Đã trả về người đề xuất.' };
     }
     // Đồng ý: đếm đồng ý ở cấp này
-    const { data: dyRows } = await sb.from('tt_de_xuat_quy_tac_duyet').select('nguoi_duyet').eq('de_xuat_id', deXuatId).eq('cap', dx.cap_cho).eq('quyet_dinh', 'dong_y');
+    const { data: dyRows } = await sb.from('tt_de_xuat_quy_tac_duyet').select('nguoi_duyet').eq('de_xuat_id', deXuatId).eq('cap', dx.cap_cho).eq('vong', dx.vong).eq('quyet_dinh', 'dong_y');
     const emailDuocDuyet = new Set<string>(); // đồng ý được theo email người duyệt; quy đổi về id khi tính
     const { data: pf } = await sb.from('profiles').select('id, email').in('id', duoc.length ? duoc : ['00000000-0000-0000-0000-000000000000']);
     for (const p of (pf ?? []) as any[]) if ((dyRows ?? []).some((r: any) => r.nguoi_duyet === p.email)) emailDuocDuyet.add(p.id);
@@ -78,5 +81,26 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_quy_tac.da_duyet', entity: 'tt_quy_tac', entityId: dx.quy_tac_id, after: { de_xuat: deXuatId } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: 'Đã duyệt đủ. Quy tắc đã được cập nhật.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+
+/** Người đề xuất chỉnh và gửi lại đề xuất đã bị trả về. Bắt đầu lại từ cấp 1 với vòng mới. */
+export async function guiLaiDeXuatQuyTac(deXuatId: string, noiDung: string, giaTri: string, canCu: string): Promise<KQ> {
+  try {
+    const n = await nguoiTT();
+    if (!n) throw new Error('Chưa có quyền Tuân thủ.');
+    if (!noiDung.trim()) throw new Error('Nội dung không được để trống.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: dx } = await sb.from('tt_de_xuat_quy_tac').select('*').eq('org_id', org).eq('id', deXuatId).single();
+    if (!dx || dx.trang_thai !== 'tra_ve') throw new Error('Chỉ gửi lại đề xuất đang bị trả về.');
+    if (dx.nguoi_de_xuat_id !== n.id) throw new Error('Chỉ người đề xuất gửi lại.');
+    const { error } = await sb.from('tt_de_xuat_quy_tac').update({ noi_dung_moi: noiDung.trim(), gia_tri_moi: giaTri.trim() || null, can_cu_moi: canCu.trim() || null, trang_thai: 'cho_duyet', cap_cho: 1, vong: (dx.vong ?? 1) + 1, ly_do: null, quyet_luc: null }).eq('id', deXuatId);
+    if (error) throw new Error(error.message);
+    await thongBaoCapHienTai(org, deXuatId);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_quy_tac.gui_lai', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
+    revalidatePath('/tuan-thu/de-xuat-quy-tac');
+    return { ok: true, thongBao: 'Đã gửi lại đề xuất. Bắt đầu duyệt từ cấp 1.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }

@@ -13,7 +13,7 @@ export default async function Page() {
   if (!n) return <p className="p-6 text-[var(--ink-2)]">Hãy đăng nhập để xem.</p>;
   const sb = supabaseAdmin();
   const org = await toChucHienTai();
-  const { data: dxs } = await sb.from('tt_de_xuat_quy_tac').select('id, quy_tac_id, nguoi_de_xuat, nguoi_de_xuat_id, noi_dung_moi, chinh_sach_id, cap_cho, tong_cap, trang_thai, ly_do, created_at').eq('org_id', org).order('created_at', { ascending: false }).limit(200);
+  const { data: dxs } = await sb.from('tt_de_xuat_quy_tac').select('id, quy_tac_id, nguoi_de_xuat, nguoi_de_xuat_id, noi_dung_moi, gia_tri_moi, can_cu_moi, chinh_sach_id, cap_cho, tong_cap, trang_thai, ly_do, created_at').eq('org_id', org).order('created_at', { ascending: false }).limit(200);
   const list = (dxs ?? []) as any[];
   const qtIds = [...new Set(list.map((d) => d.quy_tac_id))];
   const { data: qts } = qtIds.length ? await sb.from('tt_quy_tac').select('id, ma, noi_dung, hop_dong_id, tt_hop_dong(ma_khach)').in('id', qtIds) : { data: [] as any[] };
@@ -32,7 +32,7 @@ export default async function Page() {
   async function dong_(d: any, choToi: boolean): Promise<DeXuatDong> {
     const qt: any = qtMap.get(d.quy_tac_id);
     const nguoiId = n!.id;
-    return { id: d.id, ma: qt?.ma ?? '', khach: qt?.tt_hop_dong?.ma_khach ?? '', noiDungCu: qt?.noi_dung ?? '', noiDungMoi: d.noi_dung_moi, nguoiDeXuat: d.nguoi_de_xuat, trangThai: d.trang_thai, capCho: d.cap_cho, tongCap: d.tong_cap, lyDo: d.ly_do ?? '', choToi, laCuaToi: d.nguoi_de_xuat_id === nguoiId };
+    return { id: d.id, ma: qt?.ma ?? '', khach: qt?.tt_hop_dong?.ma_khach ?? '', noiDungCu: qt?.noi_dung ?? '', noiDungMoi: d.noi_dung_moi, noiDungMoiGoc: d.noi_dung_moi, giaTri: d.gia_tri_moi ?? '', canCu: d.can_cu_moi ?? '', nguoiDeXuat: d.nguoi_de_xuat, trangThai: d.trang_thai, capCho: d.cap_cho, tongCap: d.tong_cap, lyDo: d.ly_do ?? '', choToi, laCuaToi: d.nguoi_de_xuat_id === nguoiId };
   }
   return (
     <>

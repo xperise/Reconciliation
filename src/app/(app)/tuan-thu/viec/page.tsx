@@ -77,6 +77,23 @@ export default async function Page() {
     }
   }
 
+  // 5) Đề xuất sửa quy tắc đang chờ tôi duyệt ở cấp hiện tại
+  {
+    const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
+    const { data: dxQt } = await sb.from('tt_de_xuat_quy_tac').select('id, quy_tac_id, nguoi_de_xuat_id, chinh_sach_id, cap_cho').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    const csIds = [...new Set(((dxQt ?? []) as any[]).map((d) => d.chinh_sach_id).filter(Boolean))];
+    const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap').in('id', csIds) : { data: [] as any[] };
+    const csMap = new Map(((css ?? []) as any[]).map((c) => [c.id, c]));
+    const admin = n.laAdmin || n.quyen.includes('quan_tri');
+    for (const d of (dxQt ?? []) as any[]) {
+      if (d.nguoi_de_xuat_id === n.id) continue;
+      const cap = ((csMap.get(d.chinh_sach_id)?.cap ?? []) as any[]).find((c) => c.so === d.cap_cho);
+      if (!cap) continue;
+      const duoc = await nguoiDuocDuyetCap(org, cap);
+      if (duoc.includes(n.id) || admin) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: 'Đề xuất sửa quy tắc chờ bạn duyệt', chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
+    }
+  }
+
   // 4) Đề xuất sửa agent dùng chung: admin duyệt; phòng đề xuất theo dõi việc đang chờ
   const laQuanTri = n.laAdmin || n.quyen.includes('quan_tri');
   if (laQuanTri) {

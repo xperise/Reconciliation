@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { quyetDinhDeXuatQuyTac } from '../de-xuat-quy-tac-actions';
+import { guiLaiDeXuatQuyTac, quyetDinhDeXuatQuyTac } from '../de-xuat-quy-tac-actions';
 
-export type DeXuatDong = { id: string; ma: string; khach: string; noiDungCu: string; noiDungMoi: string; nguoiDeXuat: string; trangThai: string; capCho: number; tongCap: number; lyDo: string; choToi: boolean; laCuaToi: boolean };
+export type DeXuatDong = { id: string; noiDungMoiGoc: string; giaTri: string; canCu: string; ma: string; khach: string; noiDungCu: string; noiDungMoi: string; nguoiDeXuat: string; trangThai: string; capCho: number; tongCap: number; lyDo: string; choToi: boolean; laCuaToi: boolean };
 
 const TRANG: Record<string, string> = { cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', tra_ve: 'Trả về' };
 
@@ -27,6 +27,7 @@ export function DeXuatBang({ ds }: { ds: DeXuatDong[] }) {
             <div><div className="font-semibold mb-1">Đề xuất</div><div className="rounded-[var(--r-sm)] bg-[var(--accent-soft)] p-2 whitespace-pre-wrap">{d.noiDungMoi}</div></div>
           </div>
           {d.lyDo && <div className="text-[12px] text-[var(--ink-2)]">Lý do: {d.lyDo}</div>}
+          {d.trangThai === 'tra_ve' && d.laCuaToi && <ChinhGui d={d} setMsg={setMsg} />}
           {d.choToi && (
             <div className="flex flex-wrap items-center gap-2">
               <input className="field" style={{ minWidth: 240 }} placeholder="Lý do (bắt buộc khi từ chối hoặc trả về)" value={ly[d.id] ?? ''} onChange={(e) => setLy({ ...ly, [d.id]: e.target.value })} />
@@ -37,6 +38,18 @@ export function DeXuatBang({ ds }: { ds: DeXuatDong[] }) {
           )}
         </section>
       ))}
+    </div>
+  );
+}
+
+/** Người đề xuất chỉnh lại nội dung khi bị trả về, rồi gửi lại. */
+function ChinhGui({ d, setMsg }: { d: DeXuatDong; setMsg: (m: { ok: boolean; text: string } | null) => void }) {
+  const [noi, setNoi] = useState(d.noiDungMoiGoc);
+  return (
+    <div className="flex flex-col gap-2 rounded-[var(--r-sm)] border border-[var(--line)] p-3">
+      <div className="text-[12.5px] font-semibold">Chỉnh và gửi lại</div>
+      <textarea className="field text-[12.5px]" rows={3} value={noi} onChange={(e) => setNoi(e.target.value)} />
+      <div><button className="btn btn-sm btn-primary" onClick={async () => { const r = await guiLaiDeXuatQuyTac(d.id, noi, d.giaTri, d.canCu); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã gửi lại.') : r.loi }); if (r.ok) location.reload(); }}>Gửi lại</button></div>
     </div>
   );
 }
