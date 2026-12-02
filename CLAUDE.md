@@ -18,7 +18,7 @@
 | **Tuân thủ** (Tuân thủ bảng kê) | `src/lib/tuan-thu/**` · `src/app/(app)/tuan-thu/**` · `src/app/api/tuan-thu/**` · `src/app/api/cron/tuan-thu-tom-tat` · `scripts/test-*.cjs` · migration 38–71 | `src/lib/tuan-thu/CLAUDE.md` |
 | **xperise** (tab Xperise `/` + khung chung) | `src/app/(app)/` (page, layout, shell, bell, master-data, workflows, tracking, approvals, files, users, settings, audit, hstt) · `src/app/actions.ts` · `src/workflows/**` · `src/app/api/{cron/tick,workflows,google,admin}` · `src/lib/*.ts`, `src/lib/{google,supabase}/` · `src/middleware.ts` · `src/components/*.tsx` · `supabase/01–07`, migration 13, 20, 33, 34 | `src/workflows/CLAUDE.md` |
 
-Ngoài 5 scope (chỉ sửa khi được giao rõ): **Workstream** (`public/workstream/`, `/workstream`, SQL 29) và **Hướng dẫn** (`/huong-dan`, `src/components/guide`, `src/lib/guide`, `src/app/api/guides`, SQL 23–25).
+Ngoài 5 scope (chỉ sửa khi được giao rõ): **Workstream** (`public/workstream/`, `/workstream`, SQL 29 — đã gỡ khỏi website: ẩn tab, `tabAccess().workstream` luôn `false` nên middleware chặn mọi đường `/workstream`; mã vẫn giữ để bật lại) và **Hướng dẫn** (`/huong-dan`, `src/components/guide`, `src/lib/guide`, `src/app/api/guides`, SQL 23–25).
 
 **Trước khi làm một scope, đọc CLAUDE.md của scope đó.**
 

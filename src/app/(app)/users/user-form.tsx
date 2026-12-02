@@ -23,7 +23,7 @@ function TabCheckboxes({ q, onChange, disabled, locked }: {
   );
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-5">{box('Xperise', 'xperise')}{box('MLX', 'mlx')}{box('Workstream', 'ws')}</div>
+      <div className="flex items-center gap-5">{box('Xperise', 'xperise')}{box('MLX', 'mlx')}</div>
       <div className="flex items-center gap-4 flex-wrap">
         <span className="text-xs font-semibold text-[var(--ink-3)]">Dashboard:</span>
         {box('Tổng quan', 'all')}{box('Travel & SaaS', 'ts')}{box('Mobility', 'm')}

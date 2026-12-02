@@ -16,7 +16,8 @@ type ProfileAccess = {
 };
 export function tabAccess(p: ProfileAccess | null | undefined): TabAccess {
   if (!p) return { xperise: false, mlx: false, dashboard: false, dbAll: false, dbTs: false, dbM: false, guide: false, guideEdit: false, workstream: false };
-  if (p.role === 'admin') return { xperise: true, mlx: true, dashboard: true, dbAll: true, dbTs: true, dbM: true, guide: true, guideEdit: true, workstream: true };
+  // Tab Workstream đã gỡ khỏi website: không ai vào được (middleware chặn cả /workstream lẫn tệp tĩnh)
+  if (p.role === 'admin') return { xperise: true, mlx: true, dashboard: true, dbAll: true, dbTs: true, dbM: true, guide: true, guideEdit: true, workstream: false };
   // Chưa chạy SQL 22 (cột chưa có): quyền Dashboard cũ áp cho cả 3 phần
   const d = p.xem_dashboard ?? false;
   const dbAll = p.xem_db_all ?? d, dbTs = p.xem_db_ts ?? d, dbM = p.xem_db_m ?? d;
@@ -29,8 +30,8 @@ export function tabAccess(p: ProfileAccess | null | undefined): TabAccess {
     // Tab Hướng dẫn (SQL 23): chưa có cột thì ai cũng xem được, chỉ admin sửa
     guide: p.xem_huongdan ?? true,
     guideEdit: (p.xem_huongdan ?? true) && (p.sua_huongdan ?? false),
-    // Tab Workstream (SQL 29): chưa có cột thì chỉ admin xem được
-    workstream: p.xem_workstream ?? false,
+    // Tab Workstream đã gỡ khỏi website (giữ cột xem_workstream của SQL 29, không dùng nữa)
+    workstream: false,
   };
 }
 
