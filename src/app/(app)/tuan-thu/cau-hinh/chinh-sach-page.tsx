@@ -23,7 +23,7 @@ export default async function ChinhSachPage() {
   const cau = await docCauHinhQuyTrinh(org);
   const { data: quyenAg } = await sb.from('tt_agent_chung_quyen').select('ma, phong_ban').eq('org_id', org);
   const { data: chuoiAg } = await sb.from('tt_agent_chung_chuoi').select('ma, cap').eq('org_id', org);
-  const { data: loaiQ } = await sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', org).order('loai');
+  const { data: loaiQ } = await sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet, cap').eq('org_id', org).order('loai');
   const nguoi = ((tv ?? []) as any[]).map((t) => ({ id: t.user_id as string, ten: (t.profiles?.full_name || t.profiles?.email || t.user_id) as string, phong: t.phong_ban as string }));
   return (
     <div className="flex flex-col gap-6">
@@ -39,7 +39,7 @@ export default async function ChinhSachPage() {
         phongs={(roles ?? []) as any[]}
         nguoi={nguoi}
       />
-      <ThamSoChinhSach loai={((loaiQ ?? []) as any[]).map((x) => ({ loai: x.loai, ten: x.ten, buocKeys: x.buoc_keys ?? [], canDuyet: x.can_duyet !== false }))} buoc={cau.buoc.map((b: any) => ({ key: b.key, nhom: b.nhom ?? b.thuTu, roleKey: b.roleKey }))} />
+      <ThamSoChinhSach loai={((loaiQ ?? []) as any[]).map((x) => ({ loai: x.loai, ten: x.ten, buocKeys: x.buoc_keys ?? [], canDuyet: x.can_duyet !== false, cap: (x.cap ?? []) as any[] }))} buoc={cau.buoc.map((b: any) => ({ key: b.key, nhom: b.nhom ?? b.thuTu, roleKey: b.roleKey }))} phongs={(roles ?? []) as any[]} nguoi={nguoi} />
       <KichHoatChinhSach ds={(kh ?? []) as any[]} phongs={(roles ?? []) as any[]} nguoi={nguoi} khach={(hds ?? []) as any[]} />
     </div>
   );

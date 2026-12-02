@@ -94,3 +94,18 @@ export async function xoaChinhSachKichHoat(id: string): Promise<KQ> {
     return { ok: true, thongBao: 'Đã xoá.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+/** Lưu chuỗi cấp duyệt của một loại thay đổi tham số. Mảng rỗng = đường cũ theo phòng. */
+export async function luuChuoiLoaiThamSo(loai: string, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[]): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (cap.length > 3) throw new Error('Tối đa 3 cấp.');
+    if (cap.some((c) => !c.gia_tri)) throw new Error('Mỗi cấp cần chọn phòng hoặc người.');
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_quorum_loai').update({ cap }).eq('org_id', org).eq('loai', loai);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chuoi_doi_tham_so', entity: 'tt_quorum_loai', entityId: loai, after: { so_cap: cap.length } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã lưu.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
