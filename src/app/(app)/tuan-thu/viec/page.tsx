@@ -94,6 +94,12 @@ export default async function Page() {
     }
   }
 
+  // 6) Đề xuất sửa agent dùng chung đang chờ tôi duyệt ở cấp hiện tại
+  {
+    const { deXuatAgentChoToi } = await import('../agent/chung-actions');
+    for (const d of await deXuatAgentChoToi(org, n)) viec.push({ ma: 'agent_chung', tieuDe: `Đề xuất sửa agent "${d.ma}" chờ bạn duyệt`, chiTiet: `Cấp ${d.cap} · mở Quản lý Agent để quyết định`, href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
+  }
+
   // 4) Đề xuất sửa agent dùng chung: admin duyệt; phòng đề xuất theo dõi việc đang chờ
   const laQuanTri = n.laAdmin || n.quyen.includes('quan_tri');
   if (laQuanTri) {

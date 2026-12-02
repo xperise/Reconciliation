@@ -104,3 +104,18 @@ export async function guiLaiDeXuatQuyTac(deXuatId: string, noiDung: string, giaT
     return { ok: true, thongBao: 'Đã gửi lại đề xuất. Bắt đầu duyệt từ cấp 1.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+
+/** Đề xuất sửa quy tắc đang chờ người này duyệt ở cấp hiện tại. */
+export async function deXuatQuyTacChoNguoi(org: string, userId: string): Promise<string[]> {
+  const sb = supabaseAdmin();
+  const { data: dxs } = await sb.from('tt_de_xuat_quy_tac').select('id, chinh_sach_id, cap_cho').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+  const out: string[] = [];
+  for (const d of (dxs ?? []) as any[]) {
+    const { data: cs } = await sb.from('tt_chinh_sach_quy_tac').select('cap').eq('id', d.chinh_sach_id).maybeSingle();
+    const cap = ((cs?.cap ?? []) as any[]).find((c) => c.so === d.cap_cho);
+    if (!cap) continue;
+    if ((await nguoiDuocDuyetCap(org, cap)).includes(userId)) out.push(d.id);
+  }
+  return out;
+}
