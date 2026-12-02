@@ -2,7 +2,6 @@ import { PageHeader } from '@/components/PageHeader';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
-import { CauHinhEditor } from './editor';
 import { QuorumLoai } from './quorum-loai';
 import { ThuVien } from './thu-vien';
 import { QuyenQuyTacEditor } from './quyen-quy-tac';
@@ -41,7 +40,6 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
         {tabs.map(([k, t]) => <Link key={k} href={`/tuan-thu/cau-hinh?tab=${k}`} className="tab" data-active={tab === k}>{t}</Link>)}
       </nav>
       {tab === 'thu-vien' ? <ThuVien mau={mau} /> : tab === 'phong-ban' ? <PhongBanPage /> : tab === 'chinh-sach' ? <ChinhSachPage /> : tab === 'quy-trinh' ? (<>
-        <CauHinhEditor roles={cau.roles} buoc={cau.buoc} thanhVien={thanhVien} />
         <QuorumLoai loai={loai} buoc={cau.buoc.map((b) => ({ key: b.key, roleKey: b.roleKey }))} />
         <QuyenAgentChungEditor agents={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten }))} roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={Object.fromEntries(AGENT_CHUNG.map((ma) => [ma, ((quyenAgentRows ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban as string)]))} />
         <QuyenQuyTacEditor roles={cau.roles.map((r) => ({ key: r.key, ten: r.ten }))} dau={cau.roles.map((r) => quyenCua(r.key, (quyenRows ?? []).find((x: any) => x.phong_ban === r.key) ?? null))} />
