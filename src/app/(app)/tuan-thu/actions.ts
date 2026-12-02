@@ -1103,3 +1103,23 @@ export async function taoHopDongTuAdmin(corporateId: string, maKhach: string): P
     return { ok: true, id: hd.id, thongBao: 'Đã lấy hợp đồng từ admin và agent đã đọc xong.' };
   });
 }
+
+
+/** Ngưng ký hợp đồng (khách không còn ký): chuyển sang "het_hieu_luc", không xoá dữ liệu. Chỉ admin. Ghi lý do vào audit. */
+export async function ngungKyHopDong(hopDongId: string, lyDo: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await nguoiTT();
+    if (!n?.laAdmin) throw new Error('Chỉ admin được ngưng ký hợp đồng.');
+    if (!lyDo.trim()) throw new Error('Ghi lý do ngưng ký.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai, ma_khach').eq('org_id', org).eq('id', hopDongId).single();
+    if (!hd) throw new Error('Không tìm thấy hợp đồng.');
+    if (hd.trang_thai === 'het_hieu_luc') throw new Error('Hợp đồng đã ngưng ký.');
+    const { error } = await sb.from('tt_hop_dong').update({ trang_thai: 'het_hieu_luc' }).eq('org_id', org).eq('id', hopDongId);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.ngung_ky_hop_dong', entity: 'tt_hop_dong', entityId: hopDongId, before: { trang_thai: hd.trang_thai }, after: { trang_thai: 'het_hieu_luc', ly_do: lyDo.trim() } });
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: `Đã ngưng ký hợp đồng ${hd.ma_khach}. Đồng bộ sẽ không lấy dữ liệu mới cho khách này.` };
+  });
+}
