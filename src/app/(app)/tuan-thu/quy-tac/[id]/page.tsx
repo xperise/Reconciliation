@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ChotQuyTac, ChotTatCa, CorporateId, DocLai, KichHoat, NguongTien, SuaHopDong, SuaThamSo, SuaXoaQuyTac, TuGuiKhach } from '../client';
 import { TheThamSo } from '../thamso-card';
 import { PhapNhanPanel } from '../phap-nhan';
+import { TabKhach } from './tab-khach';
 import { DoiMaKhach } from '../doi-ma-khach';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
@@ -79,7 +80,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
         const theoPb = (['ke_toan', 'demand', 'supply', 'ceo'] as PhongBan[]).map((pb) => ({ pb, ds: (qt ?? []).filter((q: any) => q.phong_ban === pb) }));
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
-            <div className="card card-pad mb-4">
+          <TabKhach tabs={[
+            { id: 'tong', nhan: 'Tổng quan', noi: (<div className="flex flex-col gap-4">
               <h2 className="card-title mb-1">{hd.ten_khach} — HĐ {hd.so_hop_dong}{hd.ngay_ky ? ` ký ${new Date(hd.ngay_ky).toLocaleDateString('vi-VN')}` : ''}{' '}
                 <span className={`pill ${TT_HD[hd.trang_thai ?? 'hieu_luc']?.[1]}`}>{TT_HD[hd.trang_thai ?? 'hieu_luc']?.[0]}</span></h2>
               {hd.trang_thai === 'loi' && <div className="callout callout-critical text-[12px] mb-2">Agent đọc hợp đồng lỗi: {hd.loi_doc}</div>}
@@ -96,13 +98,19 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               )}
               {hd.tom_tat_dieu_khoan && <details className="mb-3"><summary className="text-[12px] cursor-pointer">Tóm tắt điều khoản hợp đồng (agent dùng để trả lời)</summary><div className="text-[12.5px] mt-2"><VanBan text={hd.tom_tat_dieu_khoan} /></div></details>}
               <p className="text-[12px] mb-3">Nhóm Master Data: <b>{hd.billing_groups?.ten_nhom ?? 'chưa gắn'}</b> · Email đầu mối: {hd.billing_groups?.email_l1 ?? '—'}</p>
+            </div>) },
+            { id: 'khach', nhan: 'Khách & pháp nhân', noi: (<div className="flex flex-col gap-4">
               {n.laAdmin && <SuaHopDong id={hd.id} groupId={hd.group_id} ccThem={hd.cc_them ?? ''} nhom={nhomDs} />}
               {(n.laAdmin || coQuyen(n, 'quan_tri')) && <div className="mt-3"><CorporateId id={hd.id} dau={hd.corporate_id ?? null} /></div>}
               {(n.laAdmin || coQuyen(n, 'quan_tri')) && <div className="mt-3"><DoiMaKhach hopDongId={hd.id} maHienTai={hd.ma_khach} maCu={(hd.ma_khach_cu ?? []) as string[]} /></div>}
               <div className="mt-4"><div className="label mb-1">Pháp nhân của khách</div>
                 <PhapNhanPanel hopDongId={hd.id} dsPhapNhan={(dsPhapNhan ?? []) as any[]} duocSua={!!(n.laAdmin || n.phong_ban === 'ke_toan' || coQuyen(n, 'quan_tri'))} /></div>
+            </div>) },
+            { id: 'gui', nhan: 'Gửi & ngưỡng', noi: (<div className="flex flex-col gap-4">
               {(n.laAdmin || n.phong_ban === 'ceo') && <div className="mt-3"><NguongTien id={hd.id} nguong={hd.nguong_tien != null ? Number(hd.nguong_tien) : null} /></div>}
               {(n.phong_ban === 'ceo' || n.laAdmin) && <div className="mt-3"><TuGuiKhach id={hd.id} tuGui={!!hd.tu_gui} daKiemDinh={!!hd.tu_gui_kiem_dinh_luc} /></div>}
+            </div>) },
+            { id: 'tham_so', nhan: 'Tham số & phiên bản', noi: (<div className="flex flex-col gap-4">
               <div className="grid gap-4 md:grid-cols-2 mt-4">
                 <div>
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
@@ -116,7 +124,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
                     <tr key={b.id}><td>v{b.phien_ban}</td><td>từ {b.hieu_luc_tu}</td><td className="text-[12px]">{b.ghi_chu}</td></tr>))}</tbody></table>
                 </div>
               </div>
-            </div>
+            </div>) },
+            { id: 'quy_tac', nhan: 'Quy tắc 4 phòng', noi: (<div className="flex flex-col gap-4">
             {theoPb.map(({ pb, ds }) => (
               <div key={pb} className="card overflow-hidden mb-4">
                 <div className="card-hd px-4 py-2 font-semibold flex items-center gap-3 flex-wrap">{TEN_PHONG_BAN[pb]} · {ds.filter((q: any) => q.chot === 'dong_y').length}/{ds.length} đã chốt
@@ -132,6 +141,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
                     </tr>))}</tbody></table>
               </div>
             ))}
+            </div>) },
+          ]} />
           </section>
         );
 }
