@@ -36,7 +36,7 @@ export default async function Page() {
       <DongBoHopDong />
       <PageHeader eyebrow="Tuân thủ bảng kê" title="Khách hàng & Hợp đồng"
         description="Danh sách khách hàng và hợp đồng. Mỗi khách một corporate_id và một bộ quy tắc; pháp nhân được quản lý trong chi tiết khách."
-        action={<div className="flex gap-2"><Link href="/tuan-thu/doi-chieu" className="btn btn-sm">Đối chiếu Master Data</Link><Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link></div>} />
+        action={<div className="flex gap-2"><Link href="/tuan-thu/thong-tin-hang-loat" className="btn btn-sm">Thông tin & SLA hàng loạt</Link><Link href="/tuan-thu/doi-chieu" className="btn btn-sm">Đối chiếu Master Data</Link><Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link></div>} />
       <LocNhanh tongSo={tatCa.length} />
       <div className="card overflow-hidden">
         <table className="tbl">

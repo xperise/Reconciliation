@@ -66,7 +66,7 @@ export async function xuLyLanChay(lanChayId: string) {
     ten_khac: [hd.ten_khach, hd.ten_cong_ty_raw].filter(Boolean), corporate_id: hd.corporate_id ?? null }), ...kiemLogicRaw(dong)];
 
   const nhanKy = khoangKy(ts, lc.thang, lc.dot ?? undefined).nhan;
-  const goc = `tuan-thu/${hd.ma_khach}/${lc.thang}${lc.dot ? `-dot${lc.dot}` : ''}/${lc.id}/v${lc.vong}`;
+  const goc = `tuan-thu/${hd.ma_khach.replace(/[^A-Za-z0-9_-]/g, '_')}/${lc.thang}${lc.dot ? `-dot${lc.dot}` : ''}/${lc.id}/v${lc.vong}`;
   const tenBk = `${hd.ma_khach}_bang_ke_${lc.thang}${lc.dot ? `_dot${lc.dot}` : ''}.xlsx`;
   // Mẫu riêng của khách (đã duyệt) → dựng đúng mẫu; chưa có → mẫu chuẩn
   const { data: mau } = await sb.from('tt_mau_bang_ke').select('id, path, cau_truc, phien_ban').eq('ma_khach', hd.ma_khach).eq('trang_thai', 'hieu_luc').order('phien_ban', { ascending: false }).limit(1);
@@ -143,7 +143,7 @@ async function xuLyDaFormat(lc: any, hd: any, ts: ThamSoHopDong, phien_ban: numb
 
   const coSua = thayDoi.length > 0 || canhBaoFile.some((c) => c.ma_quy_tac === 'KT-06' || (c.ma_quy_tac === 'KT-10' && c.loai));
   const nhanKy = khoangKy(ts, lc.thang, lc.dot ?? undefined).nhan;
-  const thuMuc = `tuan-thu/${hd.ma_khach}/${lc.thang}${lc.dot ? `-dot${lc.dot}` : ''}/${lc.id}/v${lc.vong}`;
+  const thuMuc = `tuan-thu/${hd.ma_khach.replace(/[^A-Za-z0-9_-]/g, '_')}/${lc.thang}${lc.dot ? `-dot${lc.dot}` : ''}/${lc.id}/v${lc.vong}`;
   const tenGoc = lc.bk_goc_ten || lc.bk_goc_path.split('/').pop();
   let bkSua: string | null = null;
   if (coSua) { bkSua = `${thuMuc}/da-sua/${tenAnToan(tenGoc)}`; await luuTep(bkSua, await taoBanDaSua(goc, kq, thayDoi, ts));

@@ -336,61 +336,44 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, s
   const suaTay = new Set(nhat.filter((x) => x.nguon === 'nguoi_sua').map((x) => x.duong_dan));
   const khac = (k: string) => JSON.stringify(dang?.[k]) !== JSON.stringify(deXuat?.[k]) && deXuat && k in deXuat;
 
+  const soKhac = khoa.filter((k) => khac(k)).length;
+  const soSuaTay = khoa.filter((k) => suaTay.has(k)).length;
   return (
     <div className="flex flex-col gap-3">
-      {daKichHoat && <div className="text-[12px] text-[var(--ink-3)]">Hợp đồng đã kích hoạt: tham số không sửa trực tiếp. Muốn đổi, tạo đề xuất sửa đổi.</div>}
-      {!daKichHoat && deXuat && <div className="flex items-center gap-2">
-        <button className="btn btn-sm btn-primary" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, 'tat_ca'); setThongBao(r.ok ? (r.thongBao ?? 'Xong.') : r.loi); location.reload(); }}>Chấp nhận tất cả đề xuất khác</button>
-        {thongBao && <span className="text-[12px]">{thongBao}</span>}
-      </div>}
-      {admin === null && <div className="text-[12px] text-[var(--ink-3)]">Cột "Thông tin từ Admin": hợp đồng chưa liên kết corporate_id nên chưa lấy được cấu hình trên admin. Điền corporate_id ở phần thông tin hợp đồng phía trên.</div>}
-      {admin && !admin.ok && <div className="callout callout-high text-[12px]">Không lấy được cấu hình trên admin: {admin.loi}</div>}
-      {ad && <div className="text-[12px]">{lech ? <span className="pill pill-critical">{lech} mục lệch admin</span> : <span className="pill pill-stable">Các mục so được đều khớp admin</span>} <span className="text-[var(--ink-3)] ml-1">So với cấu hình hiện tại của {ad.ten_hien_thi || ad.ten} trên admin. Mục admin không có thì không so.</span></div>}
-      {sheet && !sheet.ok && <div className="callout callout-high text-[12px]">Không đọc được sheet cấu hình: {sheet.loi}</div>}
-      {sh && <div className="text-[12px]">{lechSheet ? <span className="pill pill-critical">{lechSheet} mục lệch sheet cấu hình</span> : <span className="pill pill-stable">Các mục so được đều khớp sheet cấu hình</span>} <span className="text-[var(--ink-3)] ml-1">So với Google Sheet cấu hình (phí, chiết khấu, VAT, lịch bảng kê). Sửa sheet xong, tối đa 5 phút web mới cập nhật.</span></div>}
-      <table className="tbl text-[12.5px]">
-        <thead><tr><th>Tham số</th><th>Đang áp dụng (bản nháp)</th><th>Agent đề xuất</th><th>Thông tin từ Admin</th><th>Sheet cấu hình</th><th>Trạng thái</th><th></th></tr></thead>
-        <tbody>{khoa.map((k) => {
-          const diff = khac(k);
-          const tt = diff ? 'Khác đề xuất' : suaTay.has(k) ? 'Đã sửa tay' : 'Khớp';
-          return (
-            <tr key={k}>
-              <td>{NHAN[k] ?? k}</td>
-              <td><HienGt k={k} v={dang?.[k]} /></td>
-              <td>{deXuat && k in deXuat ? <HienGt k={k} v={deXuat[k]} /> : <span className="text-[var(--ink-3)]">—</span>}</td>
-              <td>{ad ? <OAdmin s={soVoiAdmin(k, dang?.[k], ad)} /> : <span className="text-[var(--ink-3)]">{admin && !admin.ok ? 'Không lấy được' : 'Chưa liên kết admin'}</span>}</td>
-              <td>{sh ? <OAdmin s={soVoiSheet(k, dang?.[k], sh)} ten="sheet" /> : <span className="text-[var(--ink-3)]">{sheet && !sheet.ok ? 'Không đọc được' : 'Chưa liên kết corporate_id'}</span>}</td>
-              <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
-              <td className="whitespace-nowrap">
-                {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
-                {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
-              </td>
-            </tr>);
-        })}
-        {ad && chiCoTrenAdmin(ad).map((x) => (
-          <tr key={`admin-${x.nhan}`}>
-            <td>{x.nhan}</td>
-            <td className="text-[var(--ink-3)]">Hợp đồng không có tham số này</td>
-            <td className="text-[var(--ink-3)]">—</td>
-            <td><HienGt k="" v={x.gt} /></td>
-            <td className="text-[var(--ink-3)]">—</td>
-            <td><span className="pill pill-neutral">Chỉ có trên admin</span></td>
-            <td></td>
-          </tr>))}
-        {sh && chiCoTrenSheet(sh).map((x) => (
-          <tr key={`sheet-${x.nhan}`}>
-            <td>{x.nhan}</td>
-            <td className="text-[var(--ink-3)]">Hợp đồng không có tham số này</td>
-            <td className="text-[var(--ink-3)]">—</td>
-            <td className="text-[var(--ink-3)]">—</td>
-            <td><HienGt k="" v={x.gt} /></td>
-            <td><span className="pill pill-neutral">Chỉ có trên sheet</span></td>
-            <td></td>
-          </tr>))}
-        </tbody>
-      </table>
-      {dangSua && <div className="card card-pad flex flex-col gap-2">
-        <div className="text-[12px]"><b>Sửa: {NHAN[dangSua] ?? dangSua}</b> — nhập giá trị dạng JSON cho mục này. Lý do không bắt buộc; agent và người sửa đều thấy trong nhật ký.</div>
+      <div className="flex flex-wrap items-center gap-2 justify-between">
+        <div className="flex gap-2 text-[12px]">
+          <span className="pill pill-ink">{khoa.length} mục</span>
+          {soKhac > 0 && <span className="pill pill-high">{soKhac} khác đề xuất</span>}
+          {soSuaTay > 0 && <span className="pill pill-watch">{soSuaTay} đã sửa tay</span>}
+          {soKhac === 0 && soSuaTay === 0 && <span className="pill pill-stable">Khớp đề xuất</span>}
+        </div>
+        {daKichHoat
+          ? <span className="text-[12px] text-[var(--ink-3)]">Đã kích hoạt: chỉ đọc. Muốn đổi, tạo đề xuất sửa đổi.</span>
+          : (deXuat && soKhac > 0 && <button className="btn btn-sm btn-primary" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, 'tat_ca'); setThongBao(r.ok ? (r.thongBao ?? 'Xong.') : r.loi); location.reload(); }}>Chấp nhận {soKhac} mục khác đề xuất</button>)}
+      </div>
+      {thongBao && <div className="text-[12px]">{thongBao}</div>}
+      <div className="rounded-[var(--r-sm)] border border-[var(--line)] overflow-hidden">
+        <table className="tbl text-[12px]">
+          <thead><tr><th style={{ width: '24%' }}>Mục</th><th>Bản nháp</th><th>Agent đề xuất</th><th style={{ width: '110px' }}>Trạng thái</th><th style={{ width: '150px' }}></th></tr></thead>
+          <tbody>{khoa.map((k) => {
+            const diff = khac(k);
+            const tt = diff ? 'Khác đề xuất' : suaTay.has(k) ? 'Đã sửa tay' : 'Khớp';
+            return (
+              <tr key={k} className="align-top">
+                <td className="font-semibold text-[var(--ink)]">{NHAN[k] ?? k}</td>
+                <td><HienGt k={k} v={dang?.[k]} /></td>
+                <td className="text-[var(--ink-2)]">{deXuat && k in deXuat ? <HienGt k={k} v={deXuat[k]} /> : <span className="text-[var(--ink-3)]">—</span>}</td>
+                <td><span className={`pill ${diff ? 'pill-high' : suaTay.has(k) ? 'pill-watch' : 'pill-stable'}`}>{tt}</span></td>
+                <td className="whitespace-nowrap text-right">
+                  {!daKichHoat && diff && <button className="btn btn-sm" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, [k]); if (r.ok) location.reload(); else setThongBao(r.loi); }}>Chấp nhận</button>}
+                  {!daKichHoat && <button className="btn btn-sm ml-1" onClick={() => { setDangSua(k); setGiaCoCau(dang?.[k]); setLyDo(''); }}>Sửa</button>}
+                </td>
+              </tr>);
+          })}</tbody>
+        </table>
+      </div>
+      {dangSua && <div className="card card-pad flex flex-col gap-3">
+        <div className="text-[12.5px]"><b>Sửa: {NHAN[dangSua] ?? dangSua}</b> <span className="text-[var(--ink-3)]">· lý do không bắt buộc</span></div>
         {dangSua === 'bac_chiet_khau' ? <BacSua dau={dang?.bac_chiet_khau ?? {}} onDoi={(v) => setGiaCoCau(v)} />
           : dangSua === 'phi_ve_theo_nhom' ? <PhiSua dau={dang?.phi_ve_theo_nhom ?? []} onDoi={(v) => setGiaCoCau(v)} />
           : <SuaMuc k={dangSua} dau={dang?.[dangSua]} onDoi={(v) => setGiaCoCau(v)} />}
@@ -400,14 +383,13 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, s
           <button className="btn btn-sm" onClick={() => setDangSua(null)}>Huỷ</button>
         </div>
       </div>}
-      {thongBao && !dangSua && <div className="text-[12px]">{thongBao}</div>}
-      <div>
-        <div className="label mb-1">Nhật ký thay đổi tham số</div>
-        {nhat.length === 0 ? <div className="text-[12px] text-[var(--ink-3)]">Chưa có thay đổi.</div> : (
-          <ul className="text-[12px] flex flex-col gap-1">{nhat.slice(0, 12).map((x, i) => (
+      <details className="text-[12px]">
+        <summary className="cursor-pointer text-[var(--ink-2)]">Nhật ký thay đổi ({nhat.length})</summary>
+        <div className="mt-2">{nhat.length === 0 ? <div className="text-[var(--ink-3)]">Chưa có thay đổi.</div> : (
+          <ul className="flex flex-col gap-1">{nhat.slice(0, 12).map((x, i) => (
             <li key={i}><span className="text-[var(--ink-3)]">{new Date(x.luc).toLocaleString('vi-VN')}</span> · {NGUON[x.nguon] ?? x.nguon} · <b>{NHAN[x.duong_dan] ?? x.duong_dan}</b>{x.nguoi_email ? ` (${x.nguoi_email})` : ''}{x.ly_do ? ` — ${x.ly_do}` : ''}</li>
-          ))}</ul>)}
-      </div>
+          ))}</ul>)}</div>
+      </details>
     </div>
   );
 }

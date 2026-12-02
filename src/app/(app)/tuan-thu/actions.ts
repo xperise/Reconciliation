@@ -36,7 +36,7 @@ export async function ghiRaw(lanId: string, maKhach: string, thang: string, file
     if (!f || !f.size) continue;
     const buf = Buffer.from(await f.arrayBuffer());
     const safe = tenAnToan(f.name);
-    const p = `tuan-thu/${maKhach}/${thang}/${lanId}/raw/${Date.now().toString(36)}_${safe}`;
+    const p = `tuan-thu/${maKhach.replace(/[^A-Za-z0-9_-]/g, '_')}/${thang}/${lanId}/raw/${Date.now().toString(36)}_${safe}`;
     await luuTep(p, buf);
     const k = `tep_${Object.keys(paths).length + 1}`;
     paths[k] = p; ten[k] = f.name;
@@ -836,7 +836,7 @@ export async function taoHopDong(fd: FormData): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc();
     const sb = supabaseAdmin();
-    const ma = String(fd.get('ma_khach') ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const ma = String(fd.get('ma_khach') ?? '').trim();
     const ten = String(fd.get('ten_khach') ?? '').trim();
     const so = String(fd.get('so_hop_dong') ?? '').trim();
     const hieuLuc = String(fd.get('hieu_luc_tu') ?? '');
@@ -854,7 +854,7 @@ export async function taoHopDong(fd: FormData): Promise<KQ> {
     if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số.' : /column/.test(error?.message ?? '') ? 'Cần chạy supabase/migrations/43_tuan_thu_them_hop_dong.sql.' : error?.message ?? 'Không tạo được hợp đồng.');
     const teps: { path: string; ten: string }[] = [...daTai];
     for (const f of files) {
-      const p = `tuan-thu/${ma}/hop-dong/${hd.id}/${Date.now().toString(36)}_${tenAnToan(f.name)}`;
+      const p = `tuan-thu/${ma.replace(/[^A-Za-z0-9_-]/g, '_')}/hop-dong/${hd.id}/${Date.now().toString(36)}_${tenAnToan(f.name)}`;
       await luuTep(p, Buffer.from(await f.arrayBuffer()), 'application/pdf');
       teps.push({ path: p, ten: f.name });
     }
@@ -910,7 +910,7 @@ export async function suaThamSoNhap(id: string, json: string): Promise<KQ> {
 export async function xinLinkTaiLen(loai: 'hop_dong' | 'raw' | 'chat', maKhach: string, tenTep: string[]): Promise<{ ok: true; ds: { path: string; token: string; ten: string }[] } | { ok: false; loi: string }> {
   try {
     await batBuoc(loai === 'raw' ? 'ke_toan' : undefined);
-    const ma = maKhach.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'KHAC';
+    const ma = maKhach.trim() || 'KHAC';
     const lo = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const ds = [];
     const toChuc = await toChucHienTai();
@@ -963,7 +963,7 @@ export async function hocMauBangKe(fd: FormData): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc('ke_toan');
     const sb = supabaseAdmin();
-    const ma = String(fd.get('ma_khach') ?? '').trim().toUpperCase();
+    const ma = String(fd.get('ma_khach') ?? '').trim();
     const t = tepDaTai(fd, 'mau_json', await toChucHienTai())[0];
     if (!ma || !t) throw new Error('Chọn khách và file bảng kê mẫu (.xlsx).');
     const { data: f } = await sb.storage.from(BUCKET_TT).download(t.path);
@@ -1087,8 +1087,9 @@ export async function taoHopDongTuAdmin(corporateId: string, maKhach: string): P
   return lam(async () => {
     const n = await batBuoc();
     if (!n.laAdmin && !coQuyen(n, 'quan_tri')) throw new Error('Chỉ admin hoặc người được cấp quyền quản trị mới lấy hợp đồng từ admin.');
-    const ma = maKhach.trim().toUpperCase();
-    if (!/^[A-Z0-9_-]{2,20}$/.test(ma)) throw new Error('Mã khách: 2–20 ký tự chữ, số, gạch ngang hoặc gạch dưới.');
+    const ma = maKhach.trim();
+    if (!ma) throw new Error('Nhập mã khách.');
+    if (ma.length > 60) throw new Error('Mã khách tối đa 60 ký tự.');
     const { layHopDongAdmin } = await import('@/lib/tuan-thu/corporate-api');
     const { taoHopDongTuAdminCore } = await import('@/lib/tuan-thu/khach-tu-admin');
     const c = await layHopDongAdmin(corporateId.trim());
@@ -1158,8 +1159,9 @@ export async function doiMaKhach(hopDongId: string, maMoi: string): Promise<KQ> 
   return lam(async () => {
     const n = await nguoiTT();
     if (!n || (!n.laAdmin && !coQuyen(n, 'quan_tri'))) throw new Error('Chỉ admin đổi mã khách.');
-    const ma = maMoi.trim().toUpperCase();
-    if (!/^[A-Z0-9_-]{2,20}$/.test(ma)) throw new Error('Mã khách: 2–20 ký tự chữ, số, gạch ngang hoặc gạch dưới.');
+    const ma = maMoi.trim();
+    if (!ma) throw new Error('Nhập mã khách.');
+    if (ma.length > 60) throw new Error('Mã khách tối đa 60 ký tự.');
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
     const { data: hd } = await sb.from('tt_hop_dong').select('ma_khach, ma_khach_cu').eq('org_id', org).eq('id', hopDongId).single();
@@ -1173,5 +1175,34 @@ export async function doiMaKhach(hopDongId: string, maMoi: string): Promise<KQ> 
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.doi_ma_khach', entity: 'tt_hop_dong', entityId: hopDongId, before: { ma_khach: hd.ma_khach }, after: { ma_khach: ma } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: `Đã đổi mã khách từ ${hd.ma_khach} sang ${ma}.` };
+  });
+}
+
+/** Các trường thông tin liên hệ và SLA của nhóm khách được sửa hàng loạt. Chỉ các trường này. */
+const TRUONG_HANG_LOAT = ['pm', 'email_l1', 'email_l2', 'email_l3', 'email_ke_toan', 'email_pm', 'email_high_level', 'email_cc', 'ngay_gui_bang_ke_thuc_te', 'sla_chap_nhan_thuc_te', 'sla_phan_hoi_dieu_chinh', 'sla_ky_bien_ban', 'sla_hstt', 'payment_term', 'ho_so_thanh_toan'] as const;
+
+/** Lưu hàng loạt thông tin liên hệ và SLA của nhóm khách. Chỉ admin hoặc kế toán. */
+export async function luuThongTinHangLoat(thayDoi: { group_id: string; truong: Record<string, string> }[]): Promise<KQ> {
+  return lam(async () => {
+    const n = await nguoiTT();
+    if (!n || !(n.laAdmin || n.phong_ban === 'ke_toan' || coQuyen(n, 'quan_tri'))) throw new Error('Chỉ admin hoặc phòng Kế toán sửa thông tin hàng loạt.');
+    if (!Array.isArray(thayDoi) || thayDoi.length === 0) throw new Error('Không có thay đổi nào.');
+    if (thayDoi.length > 200) throw new Error('Mỗi lần lưu tối đa 200 khách.');
+    const sb = supabaseAdmin();
+    let dem = 0;
+    for (const t of thayDoi) {
+      const cap: Record<string, string | null> = {};
+      for (const [k, v] of Object.entries(t.truong ?? {})) {
+        if (!(TRUONG_HANG_LOAT as readonly string[]).includes(k)) continue;
+        cap[k] = String(v ?? '').trim() || null;
+      }
+      if (!Object.keys(cap).length) continue;
+      const { error } = await sb.from('billing_groups').update({ ...cap, updated_at: new Date().toISOString() }).eq('id', t.group_id);
+      if (error) throw new Error(error.message);
+      dem++;
+    }
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_thong_tin_hang_loat', entity: 'billing_groups', entityId: 'hang-loat', after: { so_khach: dem } });
+    revalidatePath('/tuan-thu/thong-tin-hang-loat');
+    return { ok: true, thongBao: `Đã lưu ${dem} khách.` };
   });
 }

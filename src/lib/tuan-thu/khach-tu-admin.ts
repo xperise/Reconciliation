@@ -53,7 +53,7 @@ export async function taoHopDongTuAdminCore(orgId: string, corporateId: string, 
   if (thieuCot(error?.message)) throw new Error(CAN_CHAY_SQL);
   if (error || !hd) throw new Error(/duplicate|unique/i.test(error?.message ?? '') ? 'Khách này đã có hợp đồng cùng số hoặc cùng công ty trên admin.' : error?.message ?? 'Không tạo được hợp đồng.');
   try {
-    const goc = `tuan-thu/${ma}/hop-dong/${hd.id}`, dau = Date.now().toString(36);
+    const goc = `tuan-thu/${ma.replace(/[^A-Za-z0-9_-]/g, '_')}/hop-dong/${hd.id}`, dau = Date.now().toString(36);
     const tep: { path: string; ten: string }[] = [];
     for (let i = 0; i < files.length; i++) {
       const p = `${goc}/admin_${dau}_${i + 1}.pdf`;

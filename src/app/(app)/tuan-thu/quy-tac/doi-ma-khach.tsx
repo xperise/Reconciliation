@@ -10,7 +10,7 @@ export function DoiMaKhach({ hopDongId, maHienTai, maCu }: { hopDongId: string; 
     <div className="flex flex-col gap-2 text-[12.5px]">
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1">Mã khách
-          <input className="field mono" value={ma} onChange={(e) => setMa(e.target.value.toUpperCase())} /></label>
+          <input className="field mono" value={ma} onChange={(e) => setMa(e.target.value)} /></label>
         <button className="btn btn-sm btn-primary" disabled={ma === maHienTai} onClick={async () => {
           const r = await doiMaKhach(hopDongId, ma);
           if (r.ok) location.reload(); else setMsg(r.loi);

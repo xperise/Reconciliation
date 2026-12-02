@@ -49,15 +49,13 @@ export default async function Page({ params, searchParams }: { params: { id: str
       {(hds ?? []).length === 0 && <div className="callout callout-high">Không tìm thấy hợp đồng.</div>}
       {(hds ?? []).map((hd: any) => <div key={hd.id}>
         <nav className="flex gap-3 text-[12px] mb-3"><a href="#quy-tac" className="underline">Quy tắc</a><a href="#sua-doi" className="underline">Sửa đổi quy tắc</a><a href="#mau" className="underline">Mẫu bảng kê</a></nav>
-        <div id="quy-tac"><KhoiHopDong hd={hd} n={n} nhomDs={nhomDs} /></div>
-        <KhoiSuaDoi hd={hd} n={n} maChon={searchParams.ma} />
-        <KhoiMau hd={hd} n={n} />
+        <div id="quy-tac"><KhoiHopDong hd={hd} n={n} nhomDs={nhomDs} maChon={searchParams.ma} /></div>
       </div>)}
     </>
   );
 }
 
-async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { id: string; ten: string }[] }) {
+async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nhomDs: { id: string; ten: string }[]; maChon?: string }) {
   const sb = supabaseAdmin();
         const [{ data: qt }, { data: bo }] = await Promise.all([
           sb.from('tt_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('ma'),
@@ -80,7 +78,7 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
         const theoPb = (['ke_toan', 'demand', 'supply', 'ceo'] as PhongBan[]).map((pb) => ({ pb, ds: (qt ?? []).filter((q: any) => q.phong_ban === pb) }));
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
-          <TabKhach tabs={[
+          <TabKhach macDinh={maChon ? 'quy_tac' : 'tong'} tabs={[
             { id: 'tong', nhan: 'Tổng quan', noi: (<div className="flex flex-col gap-4">
               <h2 className="card-title mb-1">{hd.ten_khach} — HĐ {hd.so_hop_dong}{hd.ngay_ky ? ` ký ${new Date(hd.ngay_ky).toLocaleDateString('vi-VN')}` : ''}{' '}
                 <span className={`pill ${TT_HD[hd.trang_thai ?? 'hieu_luc']?.[1]}`}>{TT_HD[hd.trang_thai ?? 'hieu_luc']?.[0]}</span></h2>
@@ -142,6 +140,8 @@ async function KhoiHopDong({ hd, n, nhomDs }: { hd: any; n: NguoiTT; nhomDs: { i
               </div>
             ))}
             </div>) },
+            { id: 'mau', nhan: 'Mẫu bảng kê', noi: (<KhoiMau hd={hd} n={n} />) },
+            { id: 'sua_doi', nhan: 'Sửa đổi quy tắc', noi: (<KhoiSuaDoi hd={hd} n={n} maChon={maChon} />) },
           ]} />
           </section>
         );
