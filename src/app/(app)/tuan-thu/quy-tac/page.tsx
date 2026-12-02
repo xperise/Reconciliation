@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: { q?: strin
       <DongBoHopDong />
       <PageHeader eyebrow="Tuân thủ bảng kê" title="Khách hàng & Hợp đồng"
         description="Danh sách khách hàng và hợp đồng. Mỗi khách một corporate_id và một bộ quy tắc; pháp nhân được quản lý trong chi tiết khách."
-        action={<Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link>} />
+        action={<div className="flex gap-2"><Link href="/tuan-thu/doi-chieu" className="btn btn-sm">Đối chiếu Master Data</Link><Link href="/tuan-thu/hop-dong/moi" className="btn btn-primary btn-sm">+ Thêm hợp đồng / khách mới</Link></div>} />
       <form method="get" className="card card-pad mb-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-[12px] flex-1 min-w-[220px]">Tìm khách, hợp đồng, nhóm
           <input name="q" defaultValue={searchParams?.q ?? ''} className="field" placeholder="ví dụ VCB, 216.2.0.2026, Nhóm..." /></label>
