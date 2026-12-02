@@ -894,8 +894,16 @@ export async function taoHopDong(fd: FormData): Promise<KQ> {
 export async function kichHoatHopDong(id: string): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc();
-    if (!coQuyen(n, 'kich_hoat') && !coQuyenKichHoat(await docCauHinhQuyTrinh(), n.phong_ban ?? '')) throw new Error('Chỉ CEO hoặc người được cấp quyền kích hoạt hợp đồng.');
     const sb = supabaseAdmin();
+    // Chính sách kích hoạt: khách riêng thắng mặc định; không có thì theo quyền cũ
+    const { data: cskh } = await sb.from('tt_chinh_sach_kich_hoat').select('hop_dong_id, nguoi_loai, nguoi_gia_tri').eq('org_id', await toChucHienTai()).or(`hop_dong_id.eq.${id},hop_dong_id.is.null`);
+    const rieng = ((cskh ?? []) as any[]).filter((c) => c.hop_dong_id === id);
+    const mac = ((cskh ?? []) as any[]).filter((c) => c.hop_dong_id === null);
+    const dsCs = rieng.length ? rieng : mac;
+    if (dsCs.length && !n.laAdmin) {
+      const duoc = dsCs.some((c) => (c.nguoi_loai === 'nguoi' && c.nguoi_gia_tri === n.id) || (c.nguoi_loai === 'phong' && c.nguoi_gia_tri === n.phong_ban));
+      if (!duoc) throw new Error('Theo chính sách kích hoạt, bạn không được kích hoạt hợp đồng này.');
+    } else if (!dsCs.length && !coQuyen(n, 'kich_hoat') && !coQuyenKichHoat(await docCauHinhQuyTrinh(), n.phong_ban ?? '')) throw new Error('Chỉ CEO hoặc người được cấp quyền kích hoạt hợp đồng.');
     const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', await toChucHienTai()).eq('id', id).single();
     if (hd?.trang_thai !== 'cho_chot') throw new Error('Hợp đồng không ở trạng thái chờ chốt.');
     const { data: qt } = await sb.from('tt_quy_tac').select('phong_ban, chot').eq('org_id', await toChucHienTai()).eq('hop_dong_id', id);

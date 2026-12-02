@@ -68,3 +68,29 @@ export async function xoaChinhSachQuyTac(id: string): Promise<KQ> {
     return { ok: true, thongBao: 'Đã xoá chính sách.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+/** Thêm người hoặc phòng được kích hoạt hợp đồng (mặc định, hoặc riêng một khách). */
+export async function themChinhSachKichHoat(hopDongId: string | null, nguoiLoai: 'phong' | 'nguoi', giaTri: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (!giaTri) throw new Error('Chọn phòng hoặc người.');
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_chinh_sach_kich_hoat').insert({ org_id: org, hop_dong_id: hopDongId || null, nguoi_loai: nguoiLoai, nguoi_gia_tri: giaTri });
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.them_chinh_sach_kich_hoat', entity: 'tt_chinh_sach_kich_hoat', entityId: hopDongId ?? 'mac-dinh', after: { nguoiLoai, giaTri } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã thêm.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+export async function xoaChinhSachKichHoat(id: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_chinh_sach_kich_hoat').delete().eq('org_id', org).eq('id', id);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_chinh_sach_kich_hoat', entity: 'tt_chinh_sach_kich_hoat', entityId: id });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã xoá.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
