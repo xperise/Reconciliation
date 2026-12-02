@@ -50,7 +50,10 @@ export async function deXuatAgentChung(ma: string, noiDung: string, lyDo: string
     if (!n || q !== 'de_xuat' && q !== 'admin') return { ok: false, loi: 'Phòng của bạn chưa được phân quyền đề xuất sửa agent này.' };
     if (!noiDung.trim()) return { ok: false, loi: 'Nội dung chỉ dẫn không được để trống.' };
     if (!lyDo.trim()) return { ok: false, loi: 'Ghi lý do đề xuất.' };
-    const { error } = await supabaseAdmin().from('tt_agent_chung_de_xuat').insert({ org_id: await toChucHienTai(), ma: m, noi_dung_moi: noiDung.trim(), ly_do: lyDo.trim(), phong_ban: n.phong_ban ?? 'admin', nguoi_email: n.email });
+    const orgId = await toChucHienTai();
+    const { data: chuoi } = await supabaseAdmin().from('tt_agent_chung_chuoi').select('cap').eq('org_id', orgId).eq('ma', m).maybeSingle();
+    const tongCap = ((chuoi?.cap ?? []) as any[]).length;
+    const { error } = await supabaseAdmin().from('tt_agent_chung_de_xuat').insert({ org_id: orgId, ma: m, noi_dung_moi: noiDung.trim(), ly_do: lyDo.trim(), phong_ban: n.phong_ban ?? 'admin', nguoi_email: n.email, cap_cho: 1, tong_cap: tongCap, vong: 1 });
     if (error) throw new Error(error.message);
     await thongBaoNguoi(await nguoiQuanTri(await toChucHienTai()), { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(m)}" chờ duyệt`, noiDung: `${n.phong_ban ?? 'admin'} · ${lyDo.trim().slice(0, 200)}`, lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat' });
     revalidatePath('/tuan-thu/agent');
@@ -76,6 +79,9 @@ export async function suaAgentChungTrucTiep(ma: string, noiDung: string, lyDo: s
 export async function duyetDeXuatAgentChung(id: number, lyDo: string): Promise<KQ> {
   try {
     const n = await nguoiTT();
+    if (!n) return { ok: false, loi: 'Chưa có quyền.' };
+    const { data: dxc } = await supabaseAdmin().from('tt_agent_chung_de_xuat').select('tong_cap').eq('id', id).maybeSingle();
+    if ((dxc?.tong_cap ?? 0) > 0) return quyetDinhCapAgent(n, id, 'dong_y', lyDo);
     if (!n || !(n.laAdmin || coQuyen(n, 'quan_tri'))) return { ok: false, loi: 'Chỉ admin duyệt đề xuất.' };
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
@@ -121,5 +127,60 @@ export async function luuQuyenAgentChung(ma: string, phongs: string[]): Promise<
     revalidatePath('/tuan-thu/cau-hinh');
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã lưu phân quyền.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+
+/** Quyết định ở cấp hiện tại của đề xuất agent dùng chung (có chuỗi cấp). */
+export async function quyetDinhCapAgent(n: NguoiTT, id: number, quyetDinh: 'dong_y' | 'tu_choi' | 'tra_ve', lyDo: string): Promise<KQ> {
+  const { capDaQua } = await import('@/lib/tuan-thu/duyet-cap');
+  const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
+  const sb = supabaseAdmin();
+  const org = await toChucHienTai();
+  const { data: dx } = await sb.from('tt_agent_chung_de_xuat').select('*').eq('org_id', org).eq('id', id).single();
+  if (!dx || dx.trang_thai !== 'cho_duyet') return { ok: false, loi: 'Đề xuất không còn chờ duyệt.' };
+  if (quyetDinh !== 'dong_y' && !lyDo.trim()) return { ok: false, loi: 'Ghi lý do khi từ chối hoặc trả về.' };
+  const { data: ch } = await sb.from('tt_agent_chung_chuoi').select('cap').eq('org_id', org).eq('ma', dx.ma).single();
+  const cap = ((ch?.cap ?? []) as any[]).find((c) => c.so === dx.cap_cho);
+  if (!cap) return { ok: false, loi: 'Chuỗi duyệt của agent không còn cấp này.' };
+  const duoc = await nguoiDuocDuyetCap(org, cap);
+  const laAdmin = n.laAdmin || coQuyen(n, 'quan_tri');
+  if (!duoc.includes(n.id) && !laAdmin) return { ok: false, loi: 'Bạn không thuộc người duyệt ở cấp này.' };
+  await sb.from('tt_agent_chung_duyet').insert({ org_id: org, de_xuat_id: id, cap: dx.cap_cho, vong: dx.vong, nguoi_duyet: n.email, quyet_dinh: quyetDinh, ly_do: lyDo.trim() || null });
+  if (quyetDinh !== 'dong_y') {
+    await sb.from('tt_agent_chung_de_xuat').update({ trang_thai: quyetDinh === 'tu_choi' ? 'tu_choi' : 'tra_ve', ly_do_duyet: lyDo.trim(), nguoi_duyet: n.email, duyet_luc: new Date().toISOString() }).eq('id', id);
+    revalidatePath('/tuan-thu/agent');
+    return { ok: true, thongBao: quyetDinh === 'tu_choi' ? 'Đã từ chối.' : 'Đã trả về.' };
+  }
+  const { data: dy } = await sb.from('tt_agent_chung_duyet').select('nguoi_duyet').eq('de_xuat_id', id).eq('cap', dx.cap_cho).eq('vong', dx.vong).eq('quyet_dinh', 'dong_y');
+  const { data: pf } = await sb.from('profiles').select('id, email').in('id', duoc.length ? duoc : ['00000000-0000-0000-0000-000000000000']);
+  const dyId = ((pf ?? []) as any[]).filter((p) => (dy ?? []).some((r: any) => r.nguoi_duyet === p.email)).map((p) => p.id);
+  const { data: pdx } = await sb.from('profiles').select('id').eq('email', dx.nguoi_email ?? '').maybeSingle();
+  const kq = capDaQua(cap, duoc, (pdx as any)?.id ?? '', dyId);
+  if (!kq.qua) { revalidatePath('/tuan-thu/agent'); return { ok: true, thongBao: 'Đã đồng ý. Còn người khác cần đồng ý ở cấp này.' }; }
+  if (dx.cap_cho < dx.tong_cap) {
+    await sb.from('tt_agent_chung_de_xuat').update({ cap_cho: dx.cap_cho + 1 }).eq('id', id);
+    revalidatePath('/tuan-thu/agent');
+    return { ok: true, thongBao: 'Đã qua cấp này, chuyển cấp tiếp theo.' };
+  }
+  await taoPhienBan(org, dx.ma, dx.noi_dung_moi, `Đề xuất của ${dx.phong_ban}: ${dx.ly_do}`, n.email);
+  await sb.from('tt_agent_chung_de_xuat').update({ trang_thai: 'duyet', ly_do_duyet: lyDo.trim() || null, nguoi_duyet: n.email, duyet_luc: new Date().toISOString() }).eq('id', id);
+  revalidatePath('/tuan-thu/agent');
+  return { ok: true, thongBao: 'Đã duyệt đủ và tạo phiên bản mới.' };
+}
+
+/** Lưu chuỗi cấp duyệt đề xuất sửa của một agent. Mảng rỗng = admin duyệt như trước. */
+export async function luuChuoiAgent(ma: string, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[]): Promise<KQ> {
+  try {
+    const n = await nguoiTT();
+    if (!n || !(n.laAdmin || coQuyen(n, 'quan_tri'))) return { ok: false, loi: 'Chỉ admin cấu hình.' };
+    const m = kiemMa(ma);
+    if (cap.length > 3) return { ok: false, loi: 'Tối đa 3 cấp.' };
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_agent_chung_chuoi').upsert({ org_id: org, ma: m, cap }, { onConflict: 'org_id,ma' });
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chuoi_agent', entity: 'tt_agent_chung_chuoi', entityId: m, after: { so_cap: cap.length } });
+    revalidatePath('/tuan-thu/agent');
+    return { ok: true, thongBao: 'Đã lưu.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
