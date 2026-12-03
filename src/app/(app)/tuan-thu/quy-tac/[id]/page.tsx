@@ -18,6 +18,7 @@ import { lapKeHoach } from '@/lib/tuan-thu/ke-hoach-cau-hinh';
 import { KeHoachCauHinh } from '../ke-hoach-card';
 import { canhBaoCho, duocDeXuatChung, goiYNangChung, type CanhBaoChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { DeXuatChung, XuLyCanhBao } from '../../quy-tac-chung/client';
+import { KhoiDoiChieuChung } from '../../quy-tac-chung/thong-tin-server';
 
 export const dynamic = 'force-dynamic';
 const CACH: Record<string, string> = { tu_dong: 'Tự động', head_xem: 'Head xem', gd2: 'Giai đoạn 2' };
@@ -105,6 +106,7 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
               {(hd.cau_hoi_mo ?? []).length > 0 && hd.trang_thai !== 'hieu_luc' && (
                 <div className="callout callout-high text-[12.5px] mb-3"><b>Điểm hợp đồng còn mở (agent nêu khi đọc):</b><ul className="m-0 pl-4">{(hd.cau_hoi_mo as string[]).map((c, i) => <li key={i}>{c}</li>)}</ul></div>
               )}
+              {hienHanh && <KhoiDoiChieuChung org={hd.org_id} hd={hd} thamSo={hienHanh.tham_so ?? {}} />}
               {hd.tom_tat_dieu_khoan && <details className="mb-3"><summary className="text-[12px] cursor-pointer">Tóm tắt điều khoản hợp đồng (agent dùng để trả lời)</summary><div className="text-[12.5px] mt-2"><VanBan text={hd.tom_tat_dieu_khoan} /></div></details>}
               <p className="text-[12px] mb-3">Nhóm Master Data: <b>{hd.billing_groups?.ten_nhom ?? 'chưa gắn'}</b> · Email đầu mối: {hd.billing_groups?.email_l1 ?? '—'}</p>
             </div>) },

@@ -97,6 +97,7 @@ const TEN_HANH_DONG: Record<string, string> = {
   'tuan_thu.xoa_duyet_bang_ke_khach': 'Bỏ chuỗi duyệt bảng kê riêng',
   'tuan_thu.gop_quy_tac_chung': 'Gộp quy tắc vào bản chung',
   'tuan_thu.giu_rieng_quy_tac': 'Giữ quy tắc riêng (khác bản chung)',
+  'tuan_thu.doi_chieu_chung': 'Đối chiếu thông tin chung',
 };
 
 /** Tên dễ đọc của một hành động audit; không có trong bảng thì trả mã gốc bỏ tiền tố. */

@@ -6,6 +6,7 @@ import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep, canhBaoCho, duocDeXuatChung, duocSuaTrucTiep, goiYNangChung, NGUONG_GOI_Y, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { nguoiDuocDuyetCap } from '../de-xuat-quy-tac-actions';
+import { KhoiThongTinChung } from './thong-tin-server';
 import { ChinhSachChung, DeXuatChung, DuyetChung, GuiLaiChung, XuLyCanhBao } from './client';
 
 export const dynamic = 'force-dynamic';
@@ -188,6 +189,11 @@ export default async function Page() {
             <div className="mt-2"><BangDeXuat ds={xong} tenPhong={tenPhong} chung={dsChung} /></div></details>
         </section>
       )}
+
+      <section className="card card-pad mb-4" id="thong-tin-chung">
+        <h2 className="card-title mb-1">Thông tin chung</h2>
+        <KhoiThongTinChung org={org} laAdmin={admin} />
+      </section>
 
       <section className="card card-pad mb-4">
         <h2 className="card-title mb-1">Chính sách duyệt quy tắc chung</h2>

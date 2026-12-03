@@ -5,7 +5,7 @@ import type { CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
 import type { CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
-const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất' };
+const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất', doi_chieu_chung: 'Đối chiếu thông tin chung' };
 const NHAN: Record<string, string> = {
   ma_khach: 'Mã khách', so_hop_dong: 'Số hợp đồng', ngay_ky: 'Ngày ký', ten_khach: 'Tên khách', ky: 'Kỳ bảng kê', ty_le_chiet_khau: 'Tỷ lệ chiết khấu (phẳng)', bac_chiet_khau: 'Chiết khấu theo mốc', co_so_bac_chiet_khau: 'Xét bậc chiết khấu trên', phi_dich_vu: 'Phí dịch vụ',
   phi_ve_theo_nhom: 'Phí vé theo hành trình', tai_khoan: 'Tài khoản nhận tiền', ben_ban: 'Bên bán', ben_mua: 'Bên mua',
@@ -334,7 +334,7 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, s
   const [lyDo, setLyDo] = useState('');
   const [thongBao, setThongBao] = useState('');
   const daKichHoat = trangThai === 'hieu_luc';
-  const suaTay = new Set(nhat.filter((x) => x.nguon === 'nguoi_sua').map((x) => x.duong_dan));
+  const suaTay = new Set(nhat.filter((x) => x.nguon === 'nguoi_sua' || x.nguon === 'doi_chieu_chung').map((x) => String(x.duong_dan).split('.')[0]));
   const khac = (k: string) => JSON.stringify(dang?.[k]) !== JSON.stringify(deXuat?.[k]) && deXuat && k in deXuat;
 
   const soKhac = khoa.filter((k) => khac(k)).length;

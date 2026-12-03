@@ -3,7 +3,7 @@ import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { gopLichSu, lichSuPhienBan, soSanhJson, tuAudit, type MucLichSu } from '@/lib/tuan-thu/lich-su';
 import { LocLichSu } from './lich-su-client';
 
-const NGUON_THAM_SO: Record<string, string> = { agent: 'Agent đọc hợp đồng đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất của agent' };
+const NGUON_THAM_SO: Record<string, string> = { agent: 'Agent đọc hợp đồng đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất của agent', doi_chieu_chung: 'Đối chiếu thông tin chung' };
 const QD: Record<string, string> = { dong_y: 'đồng ý', khong_dong_y: 'không đồng ý', tu_choi: 'từ chối', tra_ve: 'trả về' };
 
 /**
