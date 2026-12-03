@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/PageHeader';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { chuoiChinhSach } from '@/lib/tuan-thu/chinh-sach-quy-tac';
 import { nguoiTT } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
@@ -90,12 +91,12 @@ export default async function Page() {
     const { idTheoEmail, xetNguoiDuyetCap } = await import('@/lib/tuan-thu/duyet-luong');
     const { data: dxQt } = await sb.from('tt_de_xuat_quy_tac').select('*, tt_de_xuat_quy_tac_duyet(*)').eq('org_id', org).eq('trang_thai', 'cho_duyet');
     const csIds = [...new Set(((dxQt ?? []) as any[]).map((d) => d.chinh_sach_id).filter(Boolean))];
-    const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap').in('id', csIds) : { data: [] as any[] };
+    const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap, so_cap').in('id', csIds) : { data: [] as any[] };
     const csMap = new Map(((css ?? []) as any[]).map((c) => [c.id, c]));
     for (const d of (dxQt ?? []) as any[]) {
       const dyAll = (d.tt_de_xuat_quy_tac_duyet ?? []) as any[];
       if (dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email)) continue;
-      const x = await xetNguoiDuyetCap(org, n, (csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], d.cap_cho, d.nguoi_de_xuat_id,
+      const x = await xetNguoiDuyetCap(org, n, chuoiChinhSach((csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], csMap.get(d.chinh_sach_id)?.so_cap), d.cap_cho, d.nguoi_de_xuat_id,
         (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
       if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: `Đề xuất ${d.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc${d.ma_quy_tac ? ` ${d.ma_quy_tac}` : ''} chờ bạn duyệt`, chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
     }

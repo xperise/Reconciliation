@@ -1,6 +1,6 @@
 const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/chinh-sach-quy-tac.ts"),"utf8");
-const M=new Function("exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText+"; return {chonChinhSach, chinhSachKhop, canhBaoChinhSach};")({});
+const M=new Function("exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText+"; return {chonChinhSach, chinhSachKhop, canhBaoChinhSach, chuoiChinhSach};")({});
 const chonChinhSach=M.chonChinhSach;
 let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
 const H='H1';
@@ -30,4 +30,7 @@ const w4=M.canhBaoChinhSach({id:'N',nguoi_loai:'phong',nguoi_gia_tri:'demand',ph
 ok(w4.length===0,'khác hành động → không trùng');
 const w5=M.canhBaoChinhSach({id:'N',nguoi_loai:'phong',nguoi_gia_tri:'demand',phong_quy_tac:'demand',hanh_dong:['sua'],hop_dong_id:null,so_cap:1,cap:[{so:1,loai:'phong',gia_tri:'supply'}]},[],tv);
 ok(w5.length===1&&/không có ai/.test(w5[0]),'cấp không còn ai hoạt động → cảnh báo');
+// Chuỗi chính sách → dạng chung: cấp "chỉ nhận thông tin" thành can:false, chỉ lấy so_cap cấp đầu
+const ch=M.chuoiChinhSach([{so:2,loai:'phong',gia_tri:'ceo',che_do:'can_duyet'},{so:1,loai:'phong',gia_tri:'demand',che_do:'nhan_thong_tin'},{so:3,loai:'nguoi',gia_tri:'x'}],2);
+ok(ch.length===2&&ch[0].so===1&&ch[0].can===false&&ch[1].can===true&&ch[1].cach==='any','chuoiChinhSach: sắp theo số, cắt so_cap, che_do → can');
 console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;

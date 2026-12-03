@@ -85,3 +85,13 @@ export function canhBaoChinhSach(moi: ChinhSachDay, ds: ChinhSachDay[], tv: Reco
   }
   return out;
 }
+
+/**
+ * Chuỗi cấp của chính sách sửa quy tắc theo dạng chung (`CapThamSo`: `can: false` = chỉ nhận thông tin),
+ * để dùng `capCanDuyetTiep` / `capCanDuyetTruoc` / `capCho` như đổi tham số và quy tắc chung.
+ * Chính sách lưu chế độ ở `che_do` ('can_duyet' | 'nhan_thong_tin'); chỉ lấy `so_cap` cấp đầu.
+ */
+export function chuoiChinhSach(cap: CapCS[] | null | undefined, soCap?: number): { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[] {
+  return [...(cap ?? [])].sort((a, b) => a.so - b.so).slice(0, soCap ?? (cap ?? []).length)
+    .map((c) => ({ so: c.so, loai: c.loai, gia_tri: c.gia_tri, cach: ((c.cach as any) ?? 'any'), can: c.che_do !== 'nhan_thong_tin' && (c as any).can !== false }));
+}

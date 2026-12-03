@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { chuoiChinhSach } from '@/lib/tuan-thu/chinh-sach-quy-tac';
 import { PageHeader } from '@/components/PageHeader';
 import { nguoiTT } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
@@ -19,7 +20,7 @@ export default async function Page() {
   const { data: qts } = qtIds.length ? await sb.from('tt_quy_tac').select('id, ma, noi_dung, hop_dong_id, tt_hop_dong(ma_khach)').in('id', qtIds) : { data: [] as any[] };
   const qtMap = new Map(((qts ?? []) as any[]).map((q) => [q.id, q]));
   const csIds = [...new Set(list.map((d) => d.chinh_sach_id).filter(Boolean))];
-  const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap').in('id', csIds) : { data: [] as any[] };
+  const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap, so_cap').in('id', csIds) : { data: [] as any[] };
   const csMap = new Map(((css ?? []) as any[]).map((c) => [c.id, c]));
   const dong: DeXuatDong[] = [];
   for (const d of list) {
@@ -27,7 +28,7 @@ export default async function Page() {
     const { data: dy } = await sb.from('tt_de_xuat_quy_tac_duyet').select('*').eq('de_xuat_id', d.id);
     const dyAll = (dy ?? []) as any[];
     const daQd = dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email);
-    const x = await xetNguoiDuyetCap(org, n, (csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], d.cap_cho, d.nguoi_de_xuat_id,
+    const x = await xetNguoiDuyetCap(org, n, chuoiChinhSach((csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], csMap.get(d.chinh_sach_id)?.so_cap), d.cap_cho, d.nguoi_de_xuat_id,
       (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
     const toiDuocDuyet = x.choPhep && !daQd;
     if (toiDuocDuyet || d.nguoi_de_xuat_id === n.id) dong.push(await dong_(d, toiDuocDuyet, x.capTruoc));
