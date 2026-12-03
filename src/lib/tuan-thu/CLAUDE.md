@@ -7,7 +7,7 @@ Commit prefix: `Tuân thủ · …`
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
 - Migration 38–91 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 92 trở đi.
-- Test: `scripts/test-*.cjs` (18 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm install`), dự phòng `/tmp/node_modules`. Chạy hết: `for t in scripts/test-*.cjs; do node "$t" | tail -1; done`.
+- Test: `scripts/test-*.cjs` (18 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
 1. **Hợp đồng** (`tt_hop_dong`, gắn `group_id` → `billing_groups`):
@@ -73,4 +73,3 @@ _Cập nhật: 03/12/2026 · migration mới nhất 91 (90, 91 chưa chạy trê
 - Còn dở / nợ:
   - Quy trình A giai đoạn 2 (ghi thật vào Admin staging + bản sao sheet, chụp giá trị cũ để hoàn tác, đọc lại xác nhận; production cần cờ riêng) — chưa làm; người dùng chốt 03/12/2026: chưa cần làm.
   - Quy tắc chung: lần chạy bảng kê không ghim phiên bản quy tắc chung (quy tắc chỉ là mô tả, máy kiểm theo tham số nên không ảnh hưởng kết quả).
-  - Chưa có lệnh test trong `package.json` (file dùng chung).

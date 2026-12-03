@@ -5,7 +5,7 @@
 - Supabase (Postgres + Auth + RLS + Storage) · Gmail API · OpenAI/Anthropic (`src/lib/tuan-thu/ai-provider.ts`) · Vercel
 - Excel: `exceljs`, `xlsx`, `jszip`
 - Migration chạy **tay** trên Supabase SQL Editor theo số thứ tự: `supabase/01–07*.sql` rồi `supabase/migrations/NN_*.sql` (mới nhất: 89). Migration mới lấy số kế tiếp.
-- Không có test runner trong `package.json`. Kiểm tra bằng `npx tsc --noEmit` và `npm run build`; test lẻ của Tuân thủ nằm ở `scripts/test-*.cjs`.
+- Kiểm tra bằng `npx tsc --noEmit`, `npm run build` và `npm test` (chạy mọi `scripts/test-*.cjs`, hiện là test của Tuân thủ).
 - Mã, giao diện, commit đều viết **tiếng Việt**.
 
 ## Bản đồ scope → thư mục

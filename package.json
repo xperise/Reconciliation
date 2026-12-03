@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node scripts/test-tat-ca.cjs"
   },
   "dependencies": {
        "exceljs": "^4.4.0",

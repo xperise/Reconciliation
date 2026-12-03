@@ -34,8 +34,4 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `thong-bao.ts`, `bao-cao-ceo.ts`, `dinh-kem.ts`: chuông, email, báo cáo CEO
 
 ## Kiểm thử
-`node scripts/test-<tên>.cjs` (dùng `typescript` của dự án sau `npm install`). Chạy hết:
-
-```bash
-for t in scripts/test-*.cjs; do node "$t" | tail -1; done
-```
+Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`, cần `npm ci`). Chạy lẻ: `node scripts/test-<tên>.cjs`.
