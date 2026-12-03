@@ -86,5 +86,23 @@ ok(!T.duocSuaTrucTiep({ id: "u9", phong_ban: "demand" }, dsTT), "không trong da
 ok(!T.duocSuaTrucTiep({ id: "u1", phong_ban: null }, []) && !T.duocSuaTrucTiep({ id: "u1" }, null), "danh sách trống / chưa chạy SQL 89: qua duyệt");
 ok(!T.duocSuaTrucTiep({ id: "u9", phong_ban: null }, [{ loai: "phong", gia_tri: "" }]), "dòng chưa chọn không khớp ai");
 
+// Trả về + không duyệt hai cấp liên tiếp (SQL 93)
+const ch = [{ so: 1, can: true }, { so: 2, can: false }, { so: 3, can: true }];
+ok(T.capCanDuyetTruoc(ch, 3).so === 1, "cấp trước của cấp 3 bỏ cấp chỉ nhận thông tin → cấp 1");
+ok(T.capCanDuyetTruoc(ch, 1) === null, "cấp đầu: không có cấp trước (chỉ trả về người đề xuất)");
+ok(T.quyetCuaVong([{ vong: 1 }, { vong: 2 }, {}], 1).length === 2, "dòng cũ chưa có vòng tính là vòng 1");
+let x = T.xetCapLienTiep(["a", "b"], "p", ["a"], "a", false);
+ok(!x.choPhep && x.lyDo, "người đã đồng ý cấp trước không duyệt cấp liền sau khi còn người khác");
+ok(x.duoc.length === 1 && x.duoc[0] === "b", "người được tính ở cấp này bỏ người duyệt cấp trước");
+x = T.xetCapLienTiep(["a", "b"], "p", ["a"], "a", true);
+ok(!x.choPhep, "admin cũng không duyệt liên tiếp khi còn người khác");
+x = T.xetCapLienTiep(["a"], "p", ["a"], "a", false);
+ok(!x.choPhep, "cấp không còn ai khác: người thường không duyệt liên tiếp");
+x = T.xetCapLienTiep(["a"], "p", ["a"], "a", true);
+ok(x.choPhep && x.ngoaiLe, "cấp không còn ai khác: admin duyệt thay, ghi ngoại lệ");
+x = T.xetCapLienTiep(["a", "p"], "p", [], "c", false);
+ok(!x.choPhep && x.duoc.join() === "a", "không thuộc cấp: không duyệt; người đề xuất không được tính");
+ok(T.xetCapLienTiep(["a"], "p", [], "z", true).choPhep, "admin duyệt được mọi cấp");
+
 console.log(fail ? `${fail} FAIL` : "ALL PASS");
 process.exit(fail ? 1 : 0);

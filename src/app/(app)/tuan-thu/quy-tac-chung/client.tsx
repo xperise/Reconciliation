@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Nut } from '../ui';
-import { deXuatQuyTacChung, duyetQuyTacChung, luuChinhSachQuyTacChung, xuLyCanhBaoChung } from './actions';
+import { deXuatQuyTacChung, duyetQuyTacChung, guiLaiQuyTacChung, luuChinhSachQuyTacChung, xuLyCanhBaoChung } from './actions';
 import type { LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
 
 type Phong = { key: string; ten: string };
@@ -63,14 +63,37 @@ export function DeXuatChung({ loai, mau, phongs, phongDuoc, nhanNut, tuQuyTacId,
   );
 }
 
-export function DuyetChung({ id }: { id: string }) {
+export function DuyetChung({ id, capTruoc }: { id: string; capTruoc?: number | null }) {
   const [y, setY] = useState('');
   return (
     <div className="flex flex-col gap-1">
-      <input className="field !py-1 text-[12px]" placeholder="Ý kiến (bắt buộc khi không đồng ý)" value={y} onChange={(e) => setY(e.target.value)} />
+      <input className="field !py-1 text-[12px]" placeholder="Ý kiến (bắt buộc khi không đồng ý / trả về)" value={y} onChange={(e) => setY(e.target.value)} />
       <div className="flex gap-1 flex-wrap">
         <Nut kieu="btn-primary" nhan="Đồng ý" chay={() => duyetQuyTacChung(id, 'dong_y', y)} />
         <Nut nhan="Không đồng ý" chay={() => duyetQuyTacChung(id, 'khong_dong_y', y)} />
+        {capTruoc ? <Nut nhan={`Trả về cấp ${capTruoc}`} chay={() => duyetQuyTacChung(id, 'tra_ve', y, 'cap_truoc')} /> : null}
+        <Nut nhan="Trả về người đề xuất" chay={() => duyetQuyTacChung(id, 'tra_ve', y, 'nguoi_de_xuat')} />
+      </div>
+    </div>
+  );
+}
+
+/** Người đề xuất sửa đề xuất bị trả về rồi gửi lại (duyệt lại từ cấp đầu). */
+export function GuiLaiChung({ id, bo, mau }: { id: string; bo: boolean; mau: { noi_dung?: string | null; gia_tri?: string | null; can_cu?: string | null; ly_do?: string | null } }) {
+  const [mo, setMo] = useState(false);
+  const [f, setF] = useState({ noi_dung: mau.noi_dung ?? '', gia_tri: mau.gia_tri ?? '', can_cu: mau.can_cu ?? '', ly_do: mau.ly_do ?? '' });
+  if (!mo) return <button type="button" className="btn btn-sm btn-primary" onClick={() => setMo(true)}>Sửa và gửi lại</button>;
+  return (
+    <div className="flex flex-col gap-1 text-[12px] min-w-[240px]">
+      {!bo && <>
+        <textarea className="field" rows={2} placeholder="Nội dung" value={f.noi_dung} onChange={(e) => setF({ ...f, noi_dung: e.target.value })} />
+        <input className="field !py-1" placeholder="Giá trị / ngưỡng" value={f.gia_tri} onChange={(e) => setF({ ...f, gia_tri: e.target.value })} />
+        <input className="field !py-1" placeholder="Căn cứ" value={f.can_cu} onChange={(e) => setF({ ...f, can_cu: e.target.value })} />
+      </>}
+      <input className="field !py-1" placeholder="Lý do đề xuất" value={f.ly_do} onChange={(e) => setF({ ...f, ly_do: e.target.value })} />
+      <div className="flex gap-1">
+        <Nut kieu="btn-primary" nhan="Gửi lại" sau={() => setMo(false)} chay={() => guiLaiQuyTacChung(id, f)} />
+        <button type="button" className="btn btn-sm" onClick={() => setMo(false)}>Huỷ</button>
       </div>
     </div>
   );

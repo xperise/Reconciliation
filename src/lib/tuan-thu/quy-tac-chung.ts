@@ -165,3 +165,31 @@ export type NguoiSuaTrucTiep = { loai: 'phong' | 'nguoi'; gia_tri: string };
 export function duocSuaTrucTiep(n: { id: string; phong_ban?: string | null }, ds: NguoiSuaTrucTiep[] | null | undefined): boolean {
   return (ds ?? []).some((x) => !!x?.gia_tri && ((x.loai === 'nguoi' && x.gia_tri === n.id) || (x.loai === 'phong' && !!n.phong_ban && x.gia_tri === n.phong_ban)));
 }
+
+/** Cấp cần duyệt liền trước cấp `so` (bỏ cấp chỉ nhận thông tin); không có → null (đang ở cấp đầu). */
+export function capCanDuyetTruoc<T extends { so: number; can?: boolean }>(chuoi: T[], so: number): T | null {
+  const truoc = [...chuoi].filter((c) => c.so < so && c.can !== false).sort((a, b) => b.so - a.so);
+  return truoc[0] ?? null;
+}
+
+/** Quyết định thuộc vòng hiện tại (SQL 93; dòng cũ chưa có vòng = vòng 1). */
+export const quyetCuaVong = <T extends { vong?: number | null }>(ds: T[], vong: number | null | undefined): T[] => ds.filter((x) => (x.vong ?? 1) === (vong ?? 1));
+
+/**
+ * Không ai duyệt hai cấp liên tiếp: người đã đồng ý ở cấp cần duyệt liền trước không được duyệt cấp này.
+ * `duoc` = người được tính ở cấp này (đã bỏ người đề xuất và người duyệt cấp trước). Cấp này không còn ai khác
+ * thì giữ danh sách gốc, và chỉ admin được duyệt thay (ghi rõ ngoại lệ).
+ */
+export function xetCapLienTiep(duocGoc: string[], nguoiDeXuat: string | null | undefined, daDuyetCapTruoc: string[], nguoiId: string, laAdmin: boolean): { duoc: string[]; choPhep: boolean; ngoaiLe: boolean; lyDo?: string } {
+  const truoc = new Set(daDuyetCapTruoc);
+  const khongDeXuat = duocGoc.filter((u) => u !== nguoiDeXuat);
+  const conLai = khongDeXuat.filter((u) => !truoc.has(u));
+  const duoc = conLai.length ? conLai : khongDeXuat;
+  if (truoc.has(nguoiId)) {
+    if (conLai.length) return { duoc, choPhep: false, ngoaiLe: false, lyDo: 'Bạn đã đồng ý ở cấp trước; không duyệt hai cấp liên tiếp. Người khác ở cấp này sẽ duyệt.' };
+    if (!laAdmin) return { duoc, choPhep: false, ngoaiLe: false, lyDo: 'Bạn đã đồng ý ở cấp trước; cấp này không còn ai khác — admin duyệt thay.' };
+    return { duoc, choPhep: true, ngoaiLe: true };
+  }
+  const choPhep = duoc.includes(nguoiId) || laAdmin;
+  return { duoc, choPhep, ngoaiLe: false, lyDo: choPhep ? undefined : 'Bạn không thuộc người duyệt ở cấp này.' };
+}

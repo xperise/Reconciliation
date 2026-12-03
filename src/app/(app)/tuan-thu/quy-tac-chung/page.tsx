@@ -4,16 +4,16 @@ import { PageHeader } from '@/components/PageHeader';
 import { coQuyen, duocLam, nguoiTT } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
-import { canhBaoCho, duocDeXuatChung, duocSuaTrucTiep, goiYNangChung, NGUONG_GOI_Y, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
+import { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep, canhBaoCho, duocDeXuatChung, duocSuaTrucTiep, goiYNangChung, NGUONG_GOI_Y, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { nguoiDuocDuyetCap } from '../de-xuat-quy-tac-actions';
-import { ChinhSachChung, DeXuatChung, DuyetChung, XuLyCanhBao } from './client';
+import { ChinhSachChung, DeXuatChung, DuyetChung, GuiLaiChung, XuLyCanhBao } from './client';
 
 export const dynamic = 'force-dynamic';
 
 const TEN_CB: Record<CanhBaoChung['loai'], [string, string]> = {
   trung: ['Trùng bản chung', 'pill-stable'], gan: ['Gần giống bản chung', 'pill-watch'], khac: ['Khác bản chung', 'pill-high'], bo: ['Bản chung đã bỏ', 'pill-neutral'],
 };
-const TT_DX: Record<string, [string, string]> = { cho: ['Chờ duyệt', 'pill-watch'], da_duyet: ['Đã có hiệu lực', 'pill-stable'], tu_choi: ['Không đồng ý', 'pill-critical'] };
+const TT_DX: Record<string, [string, string]> = { cho: ['Chờ duyệt', 'pill-watch'], da_duyet: ['Đã có hiệu lực', 'pill-stable'], tu_choi: ['Không đồng ý', 'pill-critical'], tra_ve: ['Trả về người đề xuất', 'pill-high'] };
 const LOAI: LoaiThayDoiChung[] = ['them', 'sua', 'sua_nho', 'bo'];
 
 /** Quy tắc chung cho mọi khách: bộ hiện hành, đề xuất chờ duyệt, cảnh báo trùng với bản riêng, gợi ý nâng lên chung, chính sách. */
@@ -71,22 +71,27 @@ export default async function Page() {
   const tenKhach = new Map(qt.map((q) => [q.hop_dong_id, q.tt_hop_dong?.ma_khach ?? '']));
 
   // Đề xuất: chờ tôi duyệt, của tôi, và gần đây
-  const dong = [] as { d: any; choToi: boolean }[];
+  const dong = [] as { d: any; choToi: boolean; capTruoc?: number | null; guiLai?: boolean }[];
   for (const d of (dxs ?? []) as any[]) {
-    let choToi = false;
+    let choToi = false, capTruoc: number | null = null;
     if (d.trang_thai === 'cho') {
       const chuoi = (Array.isArray(d.chuoi) ? d.chuoi : []) as any[];
       if (!chuoi.length) choToi = admin;
       else {
         const cap = chuoi.find((c) => c.so === d.cap_cho);
-        const daQuyet = ((d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[]).some((x) => x.cap === d.cap_cho && x.nguoi_id === n.id);
-        choToi = !!cap && d.nguoi_de_xuat_id !== n.id && !daQuyet && ((await nguoiDuocDuyetCap(org, cap)).includes(n.id) || admin);
+        const qd = (d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[];
+        const daQuyet = quyetCuaVong(qd, d.vong).some((x) => x.cap === d.cap_cho && x.nguoi_id === n.id);
+        const truoc = capCanDuyetTruoc(chuoi, d.cap_cho);
+        capTruoc = truoc?.so ?? null;
+        const daTruoc = truoc ? qd.filter((x) => x.cap === truoc.so && x.quyet_dinh === 'dong_y').map((x) => x.nguoi_id) : [];
+        choToi = !!cap && d.nguoi_de_xuat_id !== n.id && !daQuyet && xetCapLienTiep(await nguoiDuocDuyetCap(org, cap), d.nguoi_de_xuat_id, daTruoc, n.id, admin).choPhep;
       }
     }
-    dong.push({ d, choToi });
+    const guiLai = d.trang_thai === 'tra_ve' && (d.nguoi_de_xuat_id === n.id || admin);
+    dong.push({ d, choToi, capTruoc, guiLai });
   }
-  const cho = dong.filter((x) => x.d.trang_thai === 'cho');
-  const xong = dong.filter((x) => x.d.trang_thai !== 'cho').slice(0, 30);
+  const cho = dong.filter((x) => x.d.trang_thai === 'cho' || x.d.trang_thai === 'tra_ve');
+  const xong = dong.filter((x) => x.d.trang_thai !== 'cho' && x.d.trang_thai !== 'tra_ve').slice(0, 30);
 
   return (
     <>
@@ -99,7 +104,7 @@ export default async function Page() {
       </div>
 
       <section className="card card-pad mb-4">
-        <h2 className="card-title mb-2">Đề xuất chờ duyệt ({cho.length})</h2>
+        <h2 className="card-title mb-2">Đề xuất chờ duyệt / bị trả về ({cho.length})</h2>
         {!cho.length && <p className="text-[12.5px] text-[var(--ink-3)]">Không có đề xuất nào đang chờ.</p>}
         {!!cho.length && <BangDeXuat ds={cho} tenPhong={tenPhong} chung={dsChung} />}
       </section>
@@ -203,10 +208,10 @@ export default async function Page() {
   );
 }
 
-function BangDeXuat({ ds, tenPhong, chung }: { ds: { d: any; choToi: boolean }[]; tenPhong: (k: string) => string; chung: any[] }) {
+function BangDeXuat({ ds, tenPhong, chung }: { ds: { d: any; choToi: boolean; capTruoc?: number | null; guiLai?: boolean }[]; tenPhong: (k: string) => string; chung: any[] }) {
   return (
     <table className="tbl"><thead><tr><th>Loại</th><th>Mã</th><th>Nội dung đề xuất</th><th>Bản chung hiện tại</th><th>Người đề xuất</th><th>Trạng thái</th><th style={{ minWidth: 220 }}></th></tr></thead>
-      <tbody>{ds.map(({ d, choToi }) => {
+      <tbody>{ds.map(({ d, choToi, capTruoc, guiLai }) => {
         const c = chung.find((x) => x.ma === d.ma);
         const quyet = ((d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[]);
         return (
@@ -218,9 +223,9 @@ function BangDeXuat({ ds, tenPhong, chung }: { ds: { d: any; choToi: boolean }[]
             <td className="text-[11.5px]">{d.nguoi_de_xuat}<div>{new Date(d.created_at).toLocaleString('vi-VN')}</div></td>
             <td><span className={`pill ${TT_DX[d.trang_thai]?.[1]}`}>{TT_DX[d.trang_thai]?.[0]}</span>
               {d.trang_thai === 'cho' && <div className="text-[11px]">{d.tong_cap ? `Cấp ${d.cap_cho}/${d.tong_cap}` : 'Chờ admin'}</div>}
-              {quyet.map((x) => <div key={x.id} className="text-[11px]">{x.quyet_dinh === 'dong_y' ? '✓' : '✗'} {x.nguoi_email} (cấp {x.cap}){x.y_kien ? `: ${x.y_kien}` : ''}</div>)}
+              {quyet.map((x) => <div key={x.id} className="text-[11px]">{x.quyet_dinh === 'dong_y' ? '✓' : x.quyet_dinh === 'tra_ve' ? '↩' : '✗'} {x.nguoi_email} (cấp {x.cap}{x.vong && x.vong > 1 ? `, vòng ${x.vong}` : ''}){x.quyet_dinh === 'tra_ve' ? (x.tra_ve_den === 'cap_truoc' ? ' trả về cấp trước' : ' trả về người đề xuất') : ''}{x.y_kien ? `: ${x.y_kien}` : ''}</div>)}
               {d.ly_do_quyet && <div className="text-[11px]">{d.ly_do_quyet}</div>}</td>
-            <td>{choToi ? <DuyetChung id={d.id} /> : null}</td>
+            <td>{choToi ? <DuyetChung id={d.id} capTruoc={capTruoc} /> : guiLai ? <GuiLaiChung id={d.id} bo={d.loai === 'bo'} mau={d} /> : null}</td>
           </tr>);
       })}</tbody></table>
   );

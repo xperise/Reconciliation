@@ -133,16 +133,24 @@ export default async function Page() {
   {
     const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
     const admin = n.laAdmin || n.quyen.includes('quan_tri');
-    const { data: dxc, error: eDxc } = await sb.from('tt_de_xuat_quy_tac_chung').select('*, tt_de_xuat_quy_tac_chung_duyet(cap, nguoi_id)').eq('org_id', org).eq('trang_thai', 'cho');
+    const { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep } = await import('@/lib/tuan-thu/quy-tac-chung');
+    const { data: dxc, error: eDxc } = await sb.from('tt_de_xuat_quy_tac_chung').select('*, tt_de_xuat_quy_tac_chung_duyet(*)').eq('org_id', org).in('trang_thai', ['cho', 'tra_ve']);
     if (!eDxc) {
       for (const d of (dxc ?? []) as any[]) {
+        if (d.trang_thai === 'tra_ve') {
+          if (d.nguoi_de_xuat_id === n.id) viec.push({ ma: 'quy_tac_chung', tieuDe: `Đề xuất quy tắc chung ${d.ma} bị trả về`, chiTiet: d.ly_do_quyet ? `Lý do: ${d.ly_do_quyet}` : 'Sửa rồi gửi lại', href: '/tuan-thu/quy-tac-chung', uuTien: 1 });
+          continue;
+        }
         const chuoi = (Array.isArray(d.chuoi) ? d.chuoi : []) as any[];
         let choToi = false;
         if (!chuoi.length) choToi = admin;
         else if (d.nguoi_de_xuat_id !== n.id) {
           const cap = chuoi.find((c) => c.so === d.cap_cho);
-          const daQd = ((d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[]).some((x) => x.cap === d.cap_cho && x.nguoi_id === n.id);
-          choToi = !!cap && !daQd && ((await nguoiDuocDuyetCap(org, cap)).includes(n.id) || admin);
+          const qd = (d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[];
+          const daQd = quyetCuaVong(qd, d.vong).some((x) => x.cap === d.cap_cho && x.nguoi_id === n.id);
+          const truoc = capCanDuyetTruoc(chuoi, d.cap_cho);
+          const daTruoc = truoc ? qd.filter((x) => x.cap === truoc.so && x.quyet_dinh === 'dong_y').map((x) => x.nguoi_id) : [];
+          choToi = !!cap && !daQd && xetCapLienTiep(await nguoiDuocDuyetCap(org, cap), d.nguoi_de_xuat_id, daTruoc, n.id, admin).choPhep;
         }
         if (choToi) viec.push({ ma: 'quy_tac_chung', tieuDe: `Đề xuất quy tắc chung ${d.ma} chờ bạn duyệt`, chiTiet: chuoi.length ? `Cấp ${d.cap_cho}/${chuoi.length}` : 'Chờ admin duyệt', href: '/tuan-thu/quy-tac-chung', uuTien: 1 });
       }
