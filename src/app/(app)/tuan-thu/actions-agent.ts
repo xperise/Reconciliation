@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { writeAudit } from '@/lib/audit';
-import { batBuoc, duocLam } from '@/lib/tuan-thu/db';
+import { batBuoc, duocLam, nguoiTT } from '@/lib/tuan-thu/db';
 import { CONG_CU_DOC, CONG_CU_THAO_TAC, LA_THAO_TAC, chayCongCuDoc, moTa, phongBanCan } from '@/lib/tuan-thu/cong-cu';
 import { chanLanChay, chonBanGui, chotQuyTac, duyetMauBangKe, hocMauBangKe, deXuatSuaDoi, duyetBuoc, duyetSuaDoi, goChan, luuGiaiTrinh, suaBangKe, taiLaiRaw, taoHopDong, taoLanChay, xacNhanThayDoi } from './actions';
 import { khoiDinhKem, TepDinhKem } from '@/lib/tuan-thu/dinh-kem';
@@ -248,9 +248,17 @@ export async function xoaChat(lanChayId: string | null, pb: PhongBan): Promise<K
 export async function raSoatBuoc(lanChayId: string, buoc: PhongBan): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc(buoc);
-    const b = await boiCanhLanChay(lanChayId);
-    const { system, skill } = await heThong(buoc, b.hopDongId, lanChayId);
-    const tl = await goiClaude(system, [{ role: 'user', content: `${b.text}
+    const tl = await raSoatLoi(lanChayId, buoc, n.id);
+    revalidatePath(`/tuan-thu/chay/${lanChayId}`);
+    return { ok: true, text: tl };
+  });
+}
+
+/** Gọi agent của phòng rà soát lần chạy và lưu `tt_ai_ket_qua` loại ra_soat. `nguoiId` null = tự chạy. */
+async function raSoatLoi(lanChayId: string, buoc: PhongBan, nguoiId: string | null): Promise<string> {
+  const b = await boiCanhLanChay(lanChayId);
+  const { system, skill } = await heThong(buoc, b.hopDongId, lanChayId);
+  const tl = await goiClaude(system, [{ role: 'user', content: `${b.text}
 
 ${buoc === 'demand' || buoc === 'supply'
   ? `NHIỆM VỤ: Bạn KHÔNG duyệt bảng kê. Rà soát các cảnh báo thuộc scope ${TEN_PHONG_BAN[buoc]} và cho biết có cần can thiệp không.
@@ -259,10 +267,45 @@ Sau đó tối đa 6 gạch đầu dòng: rủi ro thật (kèm số tiền nế
   : `NHIỆM VỤ: Rà soát bước ${TEN_PHONG_BAN[buoc]} của lần chạy này theo skill và quy tắc của bạn.
 Dòng đầu tiên chỉ ghi một trong hai: ĐỀ XUẤT DUYỆT hoặc ĐỀ XUẤT TRẢ VỀ.
 Sau đó tối đa 6 gạch đầu dòng: rủi ro theo mức độ (kèm số tiền nếu có), giải trình nào chưa thuyết phục, lần chặn nào của Demand/Supply còn hiệu lực, việc cần làm trước khi duyệt.`}` }], 1000);
-    await supabaseAdmin().from('tt_ai_ket_qua').insert(themOrg({ loai: 'ra_soat', phong_ban: buoc, lan_chay_id: lanChayId, vong: b.vong,
-      skill_phien_ban: skill, noi_dung: tl, model: MODEL(), nguoi: n.id }, await toChucHienTai()));
+  await supabaseAdmin().from('tt_ai_ket_qua').insert(themOrg({ loai: 'ra_soat', phong_ban: buoc, lan_chay_id: lanChayId, vong: b.vong,
+    skill_phien_ban: skill, noi_dung: tl, model: MODEL(), nguoi: nguoiId }, await toChucHienTai()));
+  return tl;
+}
+
+/**
+ * Agent AI tự rà soát mọi phòng có bước trong chuỗi duyệt của lần chạy (chuỗi đã ghim), mỗi vòng một lần (SQL 91).
+ * Trang lần chạy gọi khi mở mà vòng hiện tại chưa được tự rà soát. Nhận việc bằng một lệnh cập nhật có điều kiện
+ * nên nhiều người mở cùng lúc chỉ một người gọi AI. Lỗi hết thì trả việc lại để lần mở sau thử tiếp.
+ * Phòng đã có kết quả rà soát ở vòng này (head bấm tay) thì bỏ qua.
+ */
+export async function raSoatTuDong(lanChayId: string): Promise<KQ> {
+  return lam(async () => {
+    const n = await nguoiTT();
+    if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: lc } = await sb.from('tt_lan_chay').select('*').eq('org_id', org).eq('id', lanChayId).maybeSingle();
+    if (!lc || lc.loi || lc.buoc === 'da_gui') return { ok: true };
+    if (!('ra_soat_tu_dong_vong' in lc)) return { ok: true, thongBao: 'Cần chạy SQL 91 để agent tự rà soát.' };
+    const truoc = lc.ra_soat_tu_dong_vong as number | null;
+    if ((truoc ?? 0) >= lc.vong) return { ok: true };
+    const { data: nhan } = await sb.from('tt_lan_chay').update({ ra_soat_tu_dong_vong: lc.vong }).eq('org_id', org).eq('id', lanChayId)
+      .or(`ra_soat_tu_dong_vong.is.null,ra_soat_tu_dong_vong.lt.${lc.vong}`).select('id');
+    if (!(nhan ?? []).length) return { ok: true };
+    const { docCauHinhLanChay } = await import('@/lib/tuan-thu/cau-hinh-db');
+    const cau = await docCauHinhLanChay(lc);
+    const { data: daCo } = await sb.from('tt_ai_ket_qua').select('phong_ban').eq('org_id', org).eq('lan_chay_id', lanChayId).eq('loai', 'ra_soat').eq('vong', lc.vong);
+    const co = new Set(((daCo ?? []) as any[]).map((x) => x.phong_ban));
+    const phong = Array.from(new Set(cau.buoc.map((b) => b.roleKey))).filter((p) => !co.has(p));
+    const kq = await Promise.allSettled(phong.map((p) => raSoatLoi(lanChayId, p as PhongBan, null)));
+    const xong = kq.filter((k) => k.status === 'fulfilled').length;
+    if (phong.length && !xong) {
+      await sb.from('tt_lan_chay').update({ ra_soat_tu_dong_vong: truoc }).eq('org_id', org).eq('id', lanChayId);
+      const loi = kq.find((k) => k.status === 'rejected') as PromiseRejectedResult | undefined;
+      throw new Error(`Agent chưa tự rà soát được: ${loi?.reason instanceof Error ? loi.reason.message : String(loi?.reason ?? '')}`);
+    }
     revalidatePath(`/tuan-thu/chay/${lanChayId}`);
-    return { ok: true, text: tl };
+    return { ok: true, thongBao: `Agent AI đã tự rà soát ${xong}/${phong.length} phòng.` };
   });
 }
 

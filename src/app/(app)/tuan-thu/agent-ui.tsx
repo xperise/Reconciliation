@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { boQuaHanhDong, goiYGiaiTrinh, kiemTraClaude, hoiAgent, luuSkill, phanTichSuaDoi, raSoatBuoc, taiChat, thucHienHanhDong, xoaChat, xuLyGoiY } from './actions-agent';
+import { boQuaHanhDong, goiYGiaiTrinh, kiemTraClaude, hoiAgent, luuSkill, phanTichSuaDoi, raSoatBuoc, raSoatTuDong, taiChat, thucHienHanhDong, xoaChat, xuLyGoiY } from './actions-agent';
 import type { PhongBan } from '@/lib/tuan-thu/types';
 import { taiFileLen } from './tai-len';
 
@@ -253,4 +253,21 @@ export function GoiYSkill({ id }: { id: number }) {
 
 export function KiemTraClaude() {
   return <NutAI chay={() => kiemTraClaude()} nhan="Kiểm tra kết nối AI" dangNhan="Đang kiểm tra…" />;
+}
+
+/** Tự gọi agent AI rà soát khi mở lần chạy mà vòng hiện tại chưa được tự rà soát (SQL 91). Chạy một lần, xong thì tải lại trang. */
+export function TuRaSoat({ lanChayId, vong }: { lanChayId: string; vong: number }) {
+  const router = useRouter();
+  const [tt, setTt] = useState<{ loi: boolean; t: string } | null>({ loi: false, t: 'Agent AI đang tự rà soát các bước của vòng này…' });
+  const daGoi = useRef(false);
+  useEffect(() => {
+    if (daGoi.current) return;
+    daGoi.current = true;
+    raSoatTuDong(lanChayId).then((k) => {
+      if (!k.ok) setTt({ loi: true, t: k.loi });
+      else { setTt(k.thongBao ? { loi: false, t: k.thongBao } : null); router.refresh(); }
+    }).catch(() => setTt({ loi: true, t: 'Không gọi được agent tự rà soát; bấm rà soát tay ở từng bước.' }));
+  }, [lanChayId, vong, router]);
+  if (!tt) return null;
+  return <div className={`callout ${tt.loi ? 'callout-high' : 'callout-accent'} text-[12px] mb-3`}>{tt.t}</div>;
 }

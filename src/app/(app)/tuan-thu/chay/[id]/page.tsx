@@ -10,7 +10,7 @@ import { TEN_DICH_VU, TEN_MUC_DO, TEN_PHONG_BAN, PhongBan, LoaiDichVu } from '@/
 import { thongTinGui } from '../../actions';
 import { KhoiThieuDuLieu } from './khoi-thieu';
 import { BoQua, BoQuaMotO, BoQuaTatCaO, ChonBan, Duyet, GiaiTrinh, GoChan, KiemSoat, TaiLai, XacNhanMot, XacNhanTatCa } from './panels';
-import { GoiYGiaiTrinh, RaSoat } from '../../agent-ui';
+import { GoiYGiaiTrinh, RaSoat, TuRaSoat } from '../../agent-ui';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 
 export const dynamic = 'force-dynamic';
@@ -102,6 +102,9 @@ export default async function Page({ params }: { params: { id: string } }) {
         </div>} />
 
       {lc.loi && <div className="callout callout-critical mb-4"><b>Lỗi xử lý:</b> {lc.loi}</div>}
+      {/* Agent AI tự rà soát mỗi vòng một lần (SQL 91): còn phòng trong chuỗi chưa có kết quả ở vòng này */}
+      {!lc.loi && lc.buoc !== 'da_gui' && 'ra_soat_tu_dong_vong' in lc && (lc.ra_soat_tu_dong_vong ?? 0) < lc.vong
+        && Array.from(new Set(cauHinh.buoc.map((b) => b.roleKey))).some((p) => !raSoat(p)) && <TuRaSoat lanChayId={lc.id} vong={lc.vong} />}
       {daFormat && !lc.loi && (
         <div className="callout callout-accent mb-4 text-[12.5px]">
           <b>Lần chạy từ bảng kê kế toán đã format.</b> Tổng file kế toán upload: {fmtVnd(th.goc?.tong_cong)}đ (chiết khấu {fmtVnd(th.goc?.chiet_khau)}đ){lc.bk_sua_path ? <> · bản đã sửa theo quy tắc: <b>{fmtVnd(th.tong_cong)}đ</b></> : ' · file đã đúng quy tắc, không có bản sửa'}.{' '}
