@@ -109,3 +109,39 @@ export async function luuChuoiLoaiThamSo(loai: string, cap: { so: number; loai: 
     return { ok: true, thongBao: 'Đã lưu.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+/**
+ * Chuỗi duyệt đổi tham số riêng cho một khách và một loại thay đổi (SQL 86). Thắng cấu hình mặc định của loại.
+ * Đề xuất đang chờ giữ chuỗi đã ghim lúc tạo, chỉ đề xuất mới dùng cấu hình này.
+ */
+export async function luuChuoiThamSoKhach(hopDongId: string, loai: string, canDuyet: boolean, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[]): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (!hopDongId) throw new Error('Chọn khách.');
+    if (!loai) throw new Error('Chọn loại thay đổi.');
+    if (cap.length > 3) throw new Error('Tối đa 3 cấp.');
+    if (cap.some((c) => !c.gia_tri)) throw new Error('Mỗi cấp cần chọn phòng hoặc người.');
+    const org = await toChucHienTai();
+    const sb = supabaseAdmin();
+    const { data: hd } = await sb.from('tt_hop_dong').select('id').eq('org_id', org).eq('id', hopDongId).maybeSingle();
+    if (!hd) throw new Error('Không tìm thấy khách trong tổ chức.');
+    const sap = (canDuyet ? cap : []).sort((a, b) => a.so - b.so).map((c, i) => ({ ...c, so: i + 1 }));
+    const { error } = await sb.from('tt_quorum_loai_khach').upsert({ org_id: org, hop_dong_id: hopDongId, loai, can_duyet: canDuyet, cap: sap, nguoi_luu: n.email, updated_at: new Date().toISOString() }, { onConflict: 'org_id,hop_dong_id,loai' });
+    if (error) throw new Error(/tt_quorum_loai_khach/.test(error.message) ? 'Cần chạy SQL 86 (86_tuan_thu_doi_tham_so_theo_khach.sql) trước.' : error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chuoi_doi_tham_so_khach', entity: 'tt_quorum_loai_khach', entityId: `${hopDongId}:${loai}`, after: { can_duyet: canDuyet, cap: sap } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã lưu chuỗi riêng của khách.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+export async function xoaChuoiThamSoKhach(hopDongId: string, loai: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_quorum_loai_khach').delete().eq('org_id', org).eq('hop_dong_id', hopDongId).eq('loai', loai);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_chuoi_doi_tham_so_khach', entity: 'tt_quorum_loai_khach', entityId: `${hopDongId}:${loai}` });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã bỏ chuỗi riêng; khách quay về mặc định.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}

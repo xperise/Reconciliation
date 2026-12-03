@@ -6,6 +6,7 @@ import { DuyetSuaDoi, FormDeXuat } from '../../sua-doi/client';
 import { PhanTichSuaDoi, VanBan } from '../../agent-ui';
 import { DuyetMau, GhepCot, HocMau } from './mau-client';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
+import { chuoiCuaDeXuat, type CapThamSo } from '@/lib/tuan-thu/chuoi-tham-so';
 
 const PB: PhongBan[] = ['ke_toan', 'supply', 'demand', 'ceo'];
 const TT: Record<string, [string, string]> = { cho_duyet: ['Chờ duyệt', 'pill-watch'], hieu_luc: ['Có hiệu lực', 'pill-stable'], tu_choi: ['Từ chối', 'pill-critical'] };
@@ -57,8 +58,21 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
     sb.from('tt_quy_tac').select('hop_dong_id, ma, noi_dung, gia_tri, phong_ban').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('ma'),
     sb.from('tt_sua_doi').select('*, tt_sua_doi_duyet(*)').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('created_at', { ascending: false }),
     sb.from('tt_ai_ket_qua').select('sua_doi_id, phong_ban, noi_dung, luc').eq('org_id', await toChucHienTai()).eq('loai', 'tac_dong').order('luc', { ascending: false }),
-    sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', await toChucHienTai()).order('loai'),
+    sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet, cap').eq('org_id', await toChucHienTai()).order('loai'),
   ]);
+  // Đề xuất đi theo chuỗi cấp (SQL 84/86): tên phòng, tên người và ai được duyệt cấp nào
+  const org = await toChucHienTai();
+  const coChuoi = ((sds ?? []) as any[]).some((s) => s.tong_cap > 0);
+  const [{ data: roleRows }, { data: tvRows }] = coChuoi
+    ? await Promise.all([
+      sb.from('tt_role').select('key, ten').eq('org_id', org),
+      sb.from('tt_thanh_vien').select('user_id, phong_ban, profiles(email, full_name)').eq('org_id', org),
+    ])
+    : [{ data: [] as any[] }, { data: [] as any[] }];
+  const tenPhong = (k: string) => ((roleRows ?? []) as any[]).find((r) => r.key === k)?.ten ?? TEN_PHONG_BAN[k as PhongBan] ?? k;
+  const tenNguoi = (id: string) => { const t = ((tvRows ?? []) as any[]).find((x) => x.user_id === id); return t?.profiles?.full_name || t?.profiles?.email || 'Người dùng'; };
+  const duocCap = (c: CapThamSo) => (c.loai === 'nguoi' ? [c.gia_tri] : ((tvRows ?? []) as any[]).filter((x) => x.phong_ban === c.gia_tri).map((x) => x.user_id as string));
+  const capMacDinh = (loai: string) => ((((loaiQt ?? []) as any[]).find((r) => r.loai === loai)?.cap ?? []) as CapThamSo[]);
   const loaiThayDoi = ((loaiQt ?? []) as any[]).map((r) => ({ loai: r.loai as string, ten: r.ten as string, buocKeys: (r.buoc_keys ?? []) as string[], canDuyet: r.can_duyet !== false }));
   const tacDong = (id: string, pb: string) => ((aiKq ?? []) as any[]).find((k) => k.sua_doi_id === id && k.phong_ban === pb)?.noi_dung ?? null;
   if (hd.trang_thai && hd.trang_thai !== 'hieu_luc') return null;
@@ -84,7 +98,29 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
               <div><p className="label">Lý do</p>{s.ly_do}</div>
               <div><p className="label">Căn cứ</p>{s.can_cu ?? <i className="text-[var(--ink-3)]">Chưa có — Điều 12 HĐ yêu cầu văn bản ký dưới dạng phụ lục</i>}</div>
             </div>
-            <div className="grid gap-3 md:grid-cols-4">
+            {s.tong_cap > 0 ? (() => {
+              const chuoi = chuoiCuaDeXuat(s, capMacDinh(s.loai));
+              return (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {chuoi.map((c) => {
+                    const qd = dsDuyet.filter((x) => x.cap === c.so);
+                    const laHienTai = s.trang_thai === 'cho_duyet' && s.cap_cho === c.so;
+                    const daQd = qd.some((x) => x.nguoi === n.id);
+                    const duoc = (duocCap(c).includes(n.id) || n.laAdmin) && s.de_xuat_boi !== n.id;
+                    const trangThai = c.can === false ? ['Chỉ nhận thông tin', 'pill-neutral'] : c.so < s.cap_cho || s.trang_thai === 'hieu_luc' ? ['Đã qua', 'pill-stable'] : laHienTai ? ['Đang chờ', 'pill-watch'] : s.trang_thai === 'tu_choi' && qd.length ? ['Từ chối', 'pill-critical'] : ['Chưa tới', 'pill-neutral'];
+                    return (
+                      <div key={c.so} className="card card-pad">
+                        <div className="text-[12px] font-semibold mb-1">Cấp {c.so}: {c.loai === 'nguoi' ? tenNguoi(c.gia_tri) : `${tenPhong(c.gia_tri)} (${c.cach === 'all' ? 'tất cả' : c.cach === 'majority' ? 'đa số' : 'một người'})`}</div>
+                        <span className={`pill ${trangThai[1]}`}>{trangThai[0]}</span>
+                        {qd.map((d) => <div key={d.duyet_id ?? d.nguoi} className="text-[11.5px] mt-1">{tenNguoi(d.nguoi)}: {d.quyet_dinh === 'dong_y' ? 'Đồng ý' : 'Không đồng ý'}{d.y_kien ? ` — ${d.y_kien}` : ''}</div>)}
+                        {laHienTai && duoc && !daQd && <div className="mt-2"><DuyetSuaDoi id={s.id} pb={(n.phong_ban ?? 'ke_toan') as PhongBan} /></div>}
+                      </div>
+                    );
+                  })}
+                  {Array.isArray(s.chuoi) && s.chuoi.length > 0 && <p className="text-[11.5px] text-[var(--ink-3)] md:col-span-3">Chuỗi duyệt đã ghim lúc tạo đề xuất; đổi chính sách sau đó không ảnh hưởng đề xuất này.</p>}
+                </div>
+              );
+            })() : <div className="grid gap-3 md:grid-cols-4">
               {PB.map((pb) => { const d = dsDuyet.find((x) => x.phong_ban === pb); const kq = tacDong(s.id, pb);
                 return (
                   <div key={pb} className="card card-pad">
@@ -95,7 +131,7 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
                       : kq ? <details className="mt-1"><summary className="text-[12px] cursor-pointer">Agent {TEN_PHONG_BAN[pb]} phân tích</summary><div className="text-[12px]"><VanBan text={kq} /></div></details> : null}
                   </div>
                 ); })}
-            </div>
+            </div>}
           </div>
         );
       })}

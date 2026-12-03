@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { luuChuoiAgent } from '../agent/chung-actions';
 import { luuQuyenAgentChung } from '../agent/chung-actions';
 import { luuQuorumLoai } from './cau-hinh-actions';
-import { luuChuoiLoaiThamSo } from './chinh-sach-actions';
+import { luuChuoiLoaiThamSo, luuChuoiThamSoKhach, xoaChuoiThamSoKhach } from './chinh-sach-actions';
 
 type Phong = { key: string; ten: string };
 type Nguoi = { id: string; ten: string; phong: string };
@@ -129,6 +129,89 @@ export function ThamSoChinhSach({ loai, buoc, phongs, nguoi }: { loai: (LoaiDong
           <div><button className="btn btn-sm btn-primary" disabled={dang === r.loai} onClick={() => luu(i)}>{dang === r.loai ? 'Đang lưu…' : `Lưu ${r.ten}`}</button></div>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Chuỗi duyệt đổi tham số riêng theo khách: có dòng riêng thì thắng cấu hình mặc định của loại (SQL 86). */
+export type ChuoiKhachDong = { hop_dong_id: string; loai: string; can_duyet: boolean; cap: Cap[] };
+
+export function ThamSoTheoKhach({ ds, loai, khach, phongs, nguoi, thieuBang }: { ds: ChuoiKhachDong[]; loai: { loai: string; ten: string }[]; khach: { id: string; ma_khach: string }[]; phongs: Phong[]; nguoi: Nguoi[]; thieuBang: boolean }) {
+  const moiTrong = (): ChuoiKhachDong => ({ hop_dong_id: '', loai: loai[0]?.loai ?? '', can_duyet: true, cap: [] });
+  const [moi, setMoi] = useState<ChuoiKhachDong>(moiTrong());
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dang, setDang] = useState(false);
+  const tenKhach = (id: string) => khach.find((k) => k.id === id)?.ma_khach ?? id;
+  const tenLoai = (l: string) => loai.find((x) => x.loai === l)?.ten ?? l;
+  const tenCap = (c: Cap) => (c.loai === 'nguoi' ? nguoi.find((x) => x.id === c.gia_tri)?.ten : phongs.find((x) => x.key === c.gia_tri)?.ten) ?? c.gia_tri;
+  const suaCap = (so: number, p: Partial<Cap>) => {
+    const cap = moi.cap.some((c) => c.so === so) ? moi.cap.map((c) => (c.so === so ? { ...c, ...p } : c)) : [...moi.cap, { so, loai: 'phong', gia_tri: '', cach: 'any', can: true, ...p } as Cap];
+    setMoi({ ...moi, cap });
+  };
+  async function luu() {
+    setDang(true); setMsg(null);
+    const kq = await luuChuoiThamSoKhach(moi.hop_dong_id, moi.loai, moi.can_duyet, moi.cap.filter((c) => c.gia_tri));
+    setDang(false);
+    setMsg(kq.ok ? { ok: true, text: kq.thongBao ?? 'Đã lưu.' } : { ok: false, text: kq.loi });
+    if (kq.ok) location.reload();
+  }
+  async function xoa(d: ChuoiKhachDong) {
+    if (!confirm(`Bỏ chuỗi riêng của ${tenKhach(d.hop_dong_id)} cho "${tenLoai(d.loai)}"? Khách sẽ theo cấu hình mặc định.`)) return;
+    const kq = await xoaChuoiThamSoKhach(d.hop_dong_id, d.loai);
+    setMsg(kq.ok ? { ok: true, text: kq.thongBao ?? 'Đã xoá.' } : { ok: false, text: kq.loi });
+    if (kq.ok) location.reload();
+  }
+  return (
+    <section className="card card-pad flex flex-col gap-4">
+      <div>
+        <h2 className="card-title mb-1">Đổi tham số: chuỗi duyệt riêng theo khách</h2>
+        <p className="text-[12px] text-[var(--ink-3)]">Đặt riêng cho một khách và một loại thay đổi. Có chuỗi riêng thì thắng cấu hình mặc định ở trên. Đề xuất đang chờ giữ chuỗi lúc tạo; chỉ đề xuất mới dùng cấu hình mới.</p>
+      </div>
+      {thieuBang && <div className="text-[12.5px] text-[var(--red)]">Cần chạy SQL 86 (86_tuan_thu_doi_tham_so_theo_khach.sql) trước khi dùng phần này.</div>}
+      {msg && <div className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</div>}
+      {ds.length > 0 && (
+        <table className="tbl text-[12.5px]">
+          <thead><tr><th>Khách</th><th>Loại thay đổi</th><th>Cần duyệt</th><th>Các cấp</th><th></th></tr></thead>
+          <tbody>{ds.map((d) => (
+            <tr key={`${d.hop_dong_id}:${d.loai}`}>
+              <td className="font-semibold">{tenKhach(d.hop_dong_id)}</td>
+              <td>{tenLoai(d.loai)}</td>
+              <td>{d.can_duyet ? 'Có' : 'Không (áp dụng ngay)'}</td>
+              <td>{d.can_duyet ? (d.cap.length ? d.cap.map((c) => `Cấp ${c.so}: ${tenCap(c)}${c.loai === 'phong' ? ` (${CACH.find(([k]) => k === c.cach)?.[1] ?? c.cach})` : ''}${c.can === false ? ', chỉ nhận thông tin' : ''}`).join(' · ') : 'Theo phòng (đường cũ)') : '—'}</td>
+              <td><button className="btn btn-sm" onClick={() => xoa(d)}>Bỏ</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <div className="rounded-[var(--r-sm)] border border-[var(--line)] p-3 flex flex-col gap-3">
+        <div className="font-semibold text-[12.5px]">Thêm hoặc sửa chuỗi riêng</div>
+        <div className="grid gap-2 md:grid-cols-3 text-[12px]">
+          <select className="field" value={moi.hop_dong_id} onChange={(e) => { const cu = ds.find((d) => d.hop_dong_id === e.target.value && d.loai === moi.loai); setMoi(cu ? { ...cu } : { ...moi, hop_dong_id: e.target.value }); }}>
+            <option value="">— Chọn khách —</option>
+            {khach.map((k) => <option key={k.id} value={k.id}>{k.ma_khach}</option>)}
+          </select>
+          <select className="field" value={moi.loai} onChange={(e) => { const cu = ds.find((d) => d.hop_dong_id === moi.hop_dong_id && d.loai === e.target.value); setMoi(cu ? { ...cu } : { ...moi, loai: e.target.value }); }}>
+            {loai.map((l) => <option key={l.loai} value={l.loai}>{l.ten}</option>)}
+          </select>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={moi.can_duyet} onChange={(e) => setMoi({ ...moi, can_duyet: e.target.checked })} /> Cần duyệt</label>
+        </div>
+        {moi.can_duyet && [1, 2, 3].slice(0, Math.min(3, Math.max(1, moi.cap.length + 1))).map((so) => {
+          const c = moi.cap.find((x) => x.so === so);
+          return (
+            <div key={so} className="grid gap-2 md:grid-cols-4 items-end text-[12px]">
+              <div className="font-semibold">Cấp {so}</div>
+              <select className="field" value={c ? `${c.loai}:${c.gia_tri}` : ''} onChange={(e) => { const [l, v] = e.target.value.split(':'); if (!l) setMoi({ ...moi, cap: moi.cap.filter((x) => x.so < so) }); else suaCap(so, { loai: l as any, gia_tri: v }); }}>
+                <option value="">— Không có cấp này —</option>
+                <optgroup label="Theo phòng">{phongs.map((p) => <option key={p.key} value={`phong:${p.key}`}>{p.ten}</option>)}</optgroup>
+                <optgroup label="Người cụ thể">{nguoi.map((n) => <option key={n.id} value={`nguoi:${n.id}`}>{n.ten}</option>)}</optgroup>
+              </select>
+              {c && c.loai === 'phong' && <select className="field" value={c.cach} onChange={(e) => suaCap(so, { cach: e.target.value as any })}>{CACH.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}
+              {c && <label className="flex items-center gap-2"><input type="checkbox" checked={c.can} onChange={(e) => suaCap(so, { can: e.target.checked })} /> Cần duyệt (bỏ chọn = chỉ nhận thông tin)</label>}
+            </div>
+          );
+        })}
+        <div><button className="btn btn-sm btn-primary" disabled={dang || thieuBang || !moi.hop_dong_id} onClick={luu}>{dang ? 'Đang lưu…' : 'Lưu chuỗi riêng'}</button></div>
+      </div>
     </section>
   );
 }

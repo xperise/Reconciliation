@@ -103,19 +103,23 @@ export default async function Page() {
   // 7) Đề xuất đổi tham số có chuỗi cấp đang chờ tôi duyệt ở cấp hiện tại
   {
     const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
-    const { data: sds } = await sb.from('tt_sua_doi').select('id, loai, cap_cho').eq('org_id', org).eq('trang_thai', 'cho_duyet').gt('tong_cap', 0);
+    const { chuoiCuaDeXuat } = await import('@/lib/tuan-thu/chuoi-tham-so');
+    // select('*'): cột chuoi chỉ có sau SQL 86
+    const { data: sds } = await sb.from('tt_sua_doi').select('*').eq('org_id', org).eq('trang_thai', 'cho_duyet').gt('tong_cap', 0);
     const dsSd = (sds ?? []) as any[];
     const loais = [...new Set(dsSd.map((d) => d.loai))];
     const { data: lqs } = loais.length ? await sb.from('tt_quorum_loai').select('loai, cap').eq('org_id', org).in('loai', loais) : { data: [] as any[] };
     const admin = n.laAdmin || n.quyen.includes('quan_tri');
     for (const d of dsSd) {
-      const cap = ((((lqs ?? []) as any[]).find((x) => x.loai === d.loai)?.cap ?? []) as any[]).find((c) => c.so === d.cap_cho);
+      if (d.de_xuat_boi === n.id) continue;
+      const chuoi = chuoiCuaDeXuat(d, (((lqs ?? []) as any[]).find((x) => x.loai === d.loai)?.cap ?? []) as any[]);
+      const cap = chuoi.find((c) => c.so === d.cap_cho);
       if (!cap) continue;
       const duoc = await nguoiDuocDuyetCap(org, cap);
       if (!duoc.includes(n.id) && !admin) continue;
       const { data: daQd } = await sb.from('tt_sua_doi_duyet').select('duyet_id').eq('org_id', org).eq('sua_doi_id', d.id).eq('cap', d.cap_cho).eq('nguoi', n.id).limit(1);
       if ((daQd ?? []).length) continue;
-      viec.push({ ma: 'doi_tham_so', tieuDe: 'Đề xuất đổi tham số chờ bạn duyệt', chiTiet: `Cấp ${d.cap_cho} · mở Sửa đổi quy tắc của khách để quyết định`, href: '/tuan-thu/sua-doi', uuTien: 1 });
+      viec.push({ ma: 'doi_tham_so', tieuDe: 'Đề xuất đổi tham số chờ bạn duyệt', chiTiet: `SĐ-${String(d.so).padStart(2, '0')} · ${d.ma_quy_tac} · cấp ${d.cap_cho} · mở Sửa đổi quy tắc của khách để quyết định`, href: `/tuan-thu/quy-tac/${d.hop_dong_id}#sua-doi`, uuTien: 1 });
     }
   }
 
