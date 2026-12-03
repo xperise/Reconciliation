@@ -72,5 +72,3 @@ _Cập nhật: 03/12/2026 · migration mới nhất 87 (85, 86, 87 chưa chạy 
   - Agent AI rà soát chỉ chạy khi head bấm; chưa tự chạy khi tạo lần chạy.
   - `to-chuc-server.ts`: phải bỏ dự phòng org mặc định trước khi mở tổ chức thứ hai.
   - Chưa có lệnh test trong `package.json` (file dùng chung).
-  - `package-lock.json` lệch `package.json` (thiếu exceljs@4.4.0) nên `npm ci` lỗi; dùng `npm install` (lockfile là file dùng chung, chưa sửa).
-  - CLAUDE.md gốc ghi "mới nhất: 71" — đã cũ (file dùng chung).
