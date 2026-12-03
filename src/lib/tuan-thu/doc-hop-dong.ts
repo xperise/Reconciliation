@@ -194,7 +194,19 @@ VIẾT GỌN: ${gioiHan}`;
         can_cu: q.can_cu ?? null, cach_kiem: ['tu_dong', 'head_xem', 'gd2'].includes(q.cach_kiem) ? q.cach_kiem : 'head_xem',
         muc_do: ['chan_gui', 'giai_trinh', 'theo_doi'].includes(q.muc_do) ? q.muc_do : 'giai_trinh', du_lieu: q.du_lieu ?? null, chot: 'cho' };
     }));
-    if (rows.length) { const r = await sb.from('tt_quy_tac').insert(themOrg(rows, hd.org_id)); if (r.error) throw new Error(r.error.message); }
+    // Quy tắc chung (SQL 88): trùng bản chung → kế thừa (chốt sẵn); khác → giữ riêng kèm cảnh báo; mã chung chưa có → thêm kế thừa.
+    // Chưa chạy SQL 88 (đọc lỗi) hoặc bộ chung trống thì ghi như cũ.
+    let rowsGhi: any[] = rows;
+    {
+      const { data: chung, error: eChung } = await sb.from('tt_quy_tac_chung').select('*').eq('org_id', hd.org_id);
+      if (!eChung && (chung ?? []).length) {
+        const { keThuaChung } = await import('./quy-tac-chung');
+        const luc = new Date().toISOString();
+        rowsGhi = keThuaChung(rows, (chung ?? []) as any[], luc).rows.map((r) => ({ ...r, hop_dong_id: hopDongId, du_lieu: (r as any).du_lieu ?? null,
+          chot: r.chot ?? 'cho', ...(r.chung_id ? { chot_y_kien: `Kế thừa quy tắc chung v${r.chung_phien_ban}`, chot_luc: luc } : {}) }));
+      }
+    }
+    if (rowsGhi.length) { const r = await sb.from('tt_quy_tac').insert(themOrg(rowsGhi, hd.org_id)); if (r.error) throw new Error(r.error.message); }
     const ts = { ...MAC_DINH, ...(chung.tham_so ?? {}), ma_khach: hd.ma_khach, so_hop_dong: hd.so_hop_dong };
     if (!Array.isArray(ts.dinh_muc_phong)) ts.dinh_muc_phong = [];
     if (!Array.isArray(ts.dia_ban_nhom_1_2)) ts.dia_ban_nhom_1_2 = [];
@@ -205,13 +217,13 @@ VIẾT GỌN: ${gioiHan}`;
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);
     if (r2.error) throw new Error(r2.error.message);
     {
-      const phongCho = [...new Set(rows.map((r: any) => r.phong_ban as string))];
+      const phongCho = [...new Set(rowsGhi.filter((r: any) => r.chot !== 'dong_y').map((r: any) => r.phong_ban as string))];
       const { thongBaoPhong } = await import('./thong-bao');
       await thongBaoPhong(hd.org_id, phongCho, { tieuDe: `Hợp đồng ${hd.ma_khach ?? ''} đã đọc xong — quy tắc phòng bạn chờ chốt`, noiDung: `Mở hợp đồng để xem và đồng ý các quy tắc của phòng.`, lienKet: `/tuan-thu/quy-tac/${hopDongId}`, entity: 'tt_hop_dong', entityId: hopDongId });
     }
     await sb.from('tt_hop_dong').update({ trang_thai: 'cho_chot', tom_tat_dieu_khoan: chung.tom_tat_dieu_khoan ?? null,
       cau_hoi_mo: chung.cau_hoi_mo ?? [], ...(chung.ngay_ky && !hd.ngay_ky ? { ngay_ky: chung.ngay_ky } : {}) }).eq('id', hopDongId);
-    return { so_quy_tac: rows.length, cau_hoi_mo: (chung.cau_hoi_mo ?? []).length };
+    return { so_quy_tac: rowsGhi.length, cau_hoi_mo: (chung.cau_hoi_mo ?? []).length };
   } catch (e) {
     await sb.from('tt_hop_dong').update({ trang_thai: 'loi', loi_doc: e instanceof Error ? e.message : String(e) }).eq('id', hopDongId);
     throw e;

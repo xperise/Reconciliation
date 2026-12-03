@@ -16,6 +16,8 @@ import { cauHinhAdmin, type CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
 import { cauHinhSheet, type CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 import { lapKeHoach } from '@/lib/tuan-thu/ke-hoach-cau-hinh';
 import { KeHoachCauHinh } from '../ke-hoach-card';
+import { canhBaoCho, duocDeXuatChung, goiYNangChung, type CanhBaoChung } from '@/lib/tuan-thu/quy-tac-chung';
+import { DeXuatChung, XuLyCanhBao } from '../../quy-tac-chung/client';
 
 export const dynamic = 'force-dynamic';
 const CACH: Record<string, string> = { tu_dong: 'Tự động', head_xem: 'Head xem', gd2: 'Giai đoạn 2' };
@@ -77,6 +79,14 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
           ]);
         }
         const theoPb = (['ke_toan', 'demand', 'supply', 'ceo'] as PhongBan[]).map((pb) => ({ pb, ds: (qt ?? []).filter((q: any) => q.phong_ban === pb) }));
+        // Quy tắc chung (SQL 88): bản chung hiện hành và quy tắc cùng mã ở khách khác để gợi ý nâng lên chung. Chưa chạy SQL thì bỏ qua.
+        const { data: chungDs, error: eChung } = await sb.from('tt_quy_tac_chung').select('id, ma, phien_ban, noi_dung, gia_tri').eq('org_id', await toChucHienTai());
+        const coChung = !eChung;
+        const chungTheoId = new Map(((chungDs ?? []) as any[]).map((c) => [c.id, c]));
+        const maChung = new Set(((chungDs ?? []) as any[]).map((c) => String(c.ma).toUpperCase()));
+        const maRieng = Array.from(new Set(((qt ?? []) as any[]).filter((q) => !q.chung_id).map((q) => q.ma)));
+        const { data: cungMa } = coChung && maRieng.length ? await sb.from('tt_quy_tac').select('hop_dong_id, ma, phong_ban, noi_dung, gia_tri, chung_id').eq('org_id', await toChucHienTai()).in('ma', maRieng) : { data: [] as any[] };
+        const goiY = (q: any) => (coChung && !q.chung_id ? goiYNangChung(q, (cungMa ?? []) as any[], maChung) : { goiY: false, khach: [] as string[] });
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
           <TabKhach macDinh={maChon ? 'quy_tac' : 'tong'} tabs={[
@@ -129,15 +139,12 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
               <div key={pb} className="card overflow-hidden mb-4">
                 <div className="card-hd px-4 py-2 font-semibold flex items-center gap-3 flex-wrap">{TEN_PHONG_BAN[pb]} · {ds.filter((q: any) => q.chot === 'dong_y').length}/{ds.length} đã chốt
                   {duocLam(n, pb) && ds.some((q: any) => q.chot !== 'dong_y') && <span className="ml-auto font-normal"><ChotTatCa hopDongId={hd.id} pb={pb} con={ds.filter((q: any) => q.chot !== 'dong_y').length} /></span>}</div>
-                <table className="tbl"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Giá trị</th><th>Căn cứ</th><th>Cách kiểm</th><th>Mức độ</th><th>Head chốt</th><th style={{ minWidth: 240 }}></th></tr></thead>
-                  <tbody>{ds.map((q: any) => (
-                    <tr key={q.id}>
-                      <td className="mono">{q.ma}</td><td className="text-[12px]">{q.noi_dung}</td><td className="text-[12px]">{q.gia_tri}</td>
-                      <td className="text-[11.5px]">{q.can_cu}</td><td className="text-[12px]">{CACH[q.cach_kiem] ?? q.cach_kiem}</td>
-                      <td className="text-[12px]">{TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO]}</td>
-                      <td><span className={`pill ${CHOT[q.chot][1]}`}>{CHOT[q.chot][0]}</span>{q.chot_y_kien && <div className="text-[11px]">{q.chot_y_kien}</div>}</td>
-                      <td>{duocLam(n, pb) ? <ChotQuyTac id={q.id} chot={q.chot} yKien={q.chot_y_kien ?? ''} hopDongId={hd.id} ma={q.ma} /> : null}{duocLam(n, pb) && hd.trang_thai === 'hieu_luc' && <div className="mt-2"><SuaXoaQuyTac id={q.id} ma={q.ma} noiDung={q.noi_dung} giaTri={q.gia_tri} canCu={q.can_cu} /></div>}</td>
-                    </tr>))}</tbody></table>
+                <BangQuyTac ds={ds.filter((q: any) => !q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} />
+                {ds.some((q: any) => q.chung_id) && (
+                  <details className="px-4 py-2 border-t border-[var(--line)]"><summary className="text-[12px] cursor-pointer">{ds.filter((q: any) => q.chung_id).length} quy tắc kế thừa từ bộ chung (không cần chốt lại) — bấm để xem</summary>
+                    <BangQuyTac ds={ds.filter((q: any) => q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} />
+                  </details>
+                )}
               </div>
             ))}
             </div>) },
@@ -147,4 +154,35 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
           ]} />
           </section>
         );
+}
+
+/** Bảng quy tắc của một phòng: nhãn Chung vX / Riêng, cảnh báo bản chung trùng / khác, gợi ý nâng lên chung. */
+function BangQuyTac({ ds, pb, hd, n, chungTheoId, goiY }: { ds: any[]; pb: PhongBan; hd: any; n: NguoiTT; chungTheoId: Map<string, any>; goiY: (q: any) => { goiY: boolean; khach: string[] } }) {
+  const TEN_CB: Record<string, string> = { trung: 'trùng', gan: 'gần giống', khac: 'khác', bo: 'đã bỏ' };
+  return (
+    <table className="tbl"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Giá trị</th><th>Căn cứ</th><th>Cách kiểm</th><th>Mức độ</th><th>Head chốt</th><th style={{ minWidth: 240 }}></th></tr></thead>
+      <tbody>{ds.map((q: any) => {
+        const cb = q.canh_bao_chung as CanhBaoChung | null;
+        const c = cb ? chungTheoId.get(cb.chung_id) : null;
+        const g = goiY(q);
+        return (
+          <tr key={q.id}>
+            <td className="mono">{q.ma}<div>{q.chung_id ? <span className="pill pill-stable">Chung v{q.chung_phien_ban}</span> : <span className="pill pill-neutral">Riêng</span>}</div></td>
+            <td className="text-[12px]">{q.noi_dung}
+              {canhBaoCho(cb) && <div className="callout callout-high text-[11.5px] mt-1 !p-2">
+                {cb!.loai === 'bo' ? <>Quy tắc chung {q.ma} đã bỏ (v{cb!.phien_ban}); quy tắc này giữ lại dạng riêng.</> : <>Bản chung v{cb!.phien_ban} {TEN_CB[cb!.loai]} với bản riêng này{c ? `: "${c.noi_dung}${c.gia_tri ? ` · ${c.gia_tri}` : ''}"` : ''}. Đang dùng bản riêng.</>}
+                {duocLam(n, pb) && <div className="mt-1"><XuLyCanhBao quyTacId={q.id} boChung={cb!.loai === 'bo' || !c} /></div>}
+              </div>}
+              {g.goiY && <div className="text-[11.5px] mt-1"><span className="pill pill-watch">Gợi ý nâng lên chung · có ở {g.khach.length} khách</span></div>}
+            </td>
+            <td className="text-[12px]">{q.gia_tri}</td>
+            <td className="text-[11.5px]">{q.can_cu}</td><td className="text-[12px]">{CACH[q.cach_kiem] ?? q.cach_kiem}</td>
+            <td className="text-[12px]">{TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO]}</td>
+            <td><span className={`pill ${CHOT[q.chot][1]}`}>{CHOT[q.chot][0]}</span>{q.chot_y_kien && <div className="text-[11px]">{q.chot_y_kien}</div>}</td>
+            <td>{duocLam(n, pb) ? <ChotQuyTac id={q.id} chot={q.chot} yKien={q.chot_y_kien ?? ''} hopDongId={hd.id} ma={q.ma} /> : null}
+              {duocLam(n, pb) && hd.trang_thai === 'hieu_luc' && <div className="mt-2"><SuaXoaQuyTac id={q.id} ma={q.ma} noiDung={q.noi_dung} giaTri={q.gia_tri} canCu={q.can_cu} /></div>}
+              {g.goiY && duocDeXuatChung(n, pb) && <div className="mt-2"><DeXuatChung loai="them" mau={q} phongs={[{ key: pb, ten: TEN_PHONG_BAN[pb] ?? pb }]} phongDuoc={[pb]} nhanNut="Đề xuất nâng lên chung" tuQuyTacId={q.id} khachCo={g.khach.length} /></div>}</td>
+          </tr>);
+      })}</tbody></table>
+  );
 }

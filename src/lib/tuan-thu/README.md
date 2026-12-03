@@ -26,6 +26,7 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `de-xuat.ts`: đề xuất từng bước theo luật cố định, ghép kết luận agent AI rà soát
 - `duyet-cap.ts`, `chinh-sach-quy-tac.ts`, `chuoi-tham-so.ts`: duyệt theo cấp (đề xuất sửa quy tắc, đổi tham số riêng theo khách — SQL 86)
 - `lich-su.ts`: lịch sử thay đổi của hợp đồng (so trước / sau)
+- `quy-tac-chung.ts`: quy tắc chung cho mọi khách (SQL 88): so nội dung, kế thừa khi đọc hợp đồng mới, áp bản chung mới, gợi ý nâng lên chung
 
 ## Agent, tổ chức, thông báo
 - `agent.ts`, `agent-chung.ts`, `cong-cu.ts`, `ai-provider.ts`: agent phòng, agent dùng chung, công cụ, nhà cung cấp AI

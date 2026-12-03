@@ -127,6 +127,31 @@ export default async function Page() {
     }
   }
 
+  // 8) Quy tắc chung (SQL 88): đề xuất chờ tôi duyệt, và cảnh báo bản chung trùng / khác với bản riêng của phòng tôi. Chưa chạy SQL thì bỏ qua.
+  {
+    const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
+    const admin = n.laAdmin || n.quyen.includes('quan_tri');
+    const { data: dxc, error: eDxc } = await sb.from('tt_de_xuat_quy_tac_chung').select('*, tt_de_xuat_quy_tac_chung_duyet(cap, nguoi_id)').eq('org_id', org).eq('trang_thai', 'cho');
+    if (!eDxc) {
+      for (const d of (dxc ?? []) as any[]) {
+        const chuoi = (Array.isArray(d.chuoi) ? d.chuoi : []) as any[];
+        let choToi = false;
+        if (!chuoi.length) choToi = admin;
+        else if (d.nguoi_de_xuat_id !== n.id) {
+          const cap = chuoi.find((c) => c.so === d.cap_cho);
+          const daQd = ((d.tt_de_xuat_quy_tac_chung_duyet ?? []) as any[]).some((x) => x.cap === d.cap_cho && x.nguoi_id === n.id);
+          choToi = !!cap && !daQd && ((await nguoiDuocDuyetCap(org, cap)).includes(n.id) || admin);
+        }
+        if (choToi) viec.push({ ma: 'quy_tac_chung', tieuDe: `Đề xuất quy tắc chung ${d.ma} chờ bạn duyệt`, chiTiet: chuoi.length ? `Cấp ${d.cap_cho}/${chuoi.length}` : 'Chờ admin duyệt', href: '/tuan-thu/quy-tac-chung', uuTien: 1 });
+      }
+      let q = sb.from('tt_quy_tac').select('id, canh_bao_chung, phong_ban').eq('org_id', org).not('canh_bao_chung', 'is', null);
+      if (!admin) q = q.eq('phong_ban', pb || '__khong__');
+      const { data: cbs } = await q;
+      const soCho = ((cbs ?? []) as any[]).filter((x) => x.canh_bao_chung && !x.canh_bao_chung.da_xu_ly).length;
+      if (soCho) viec.push({ ma: 'canh_bao_chung', tieuDe: `${soCho} quy tắc của khách trùng / khác bản chung`, chiTiet: 'Đang dùng bản riêng · chọn gộp vào bản chung hoặc giữ riêng', href: '/tuan-thu/quy-tac-chung#canh-bao', uuTien: 2 });
+    }
+  }
+
   // 4) Đề xuất sửa agent dùng chung: admin duyệt; phòng đề xuất theo dõi việc đang chờ
   const laQuanTri = n.laAdmin || n.quyen.includes('quan_tri');
   if (laQuanTri) {

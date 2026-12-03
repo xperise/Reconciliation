@@ -6,6 +6,7 @@ const MUC = [
   { href: '/tuan-thu/huong-dan', label: 'Hướng dẫn A→Z' },
   { href: '/tuan-thu/viec', label: 'Việc của tôi' },
   { href: '/tuan-thu/de-xuat-quy-tac', label: 'Đề xuất quy tắc' },
+  { href: '/tuan-thu/quy-tac-chung', label: 'Quy tắc chung' },
   { href: '/tuan-thu', label: 'Lần chạy bảng kê', exact: true },
   { href: '/tuan-thu/ceo', label: 'Tổng quan CEO' },
   { href: '/tuan-thu/cau-hinh', label: 'Cấu hình' },
