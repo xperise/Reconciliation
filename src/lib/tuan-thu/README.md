@@ -29,6 +29,7 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `quy-tac-chung.ts`: quy tắc chung cho mọi khách (SQL 88): so nội dung, kế thừa khi đọc hợp đồng mới, áp bản chung mới, gợi ý nâng lên chung; trả về / không duyệt hai cấp liên tiếp (`capCanDuyetTruoc`, `xetCapLienTiep`, SQL 93)
 - `thong-tin-chung.ts`: thông tin chung và đối chiếu từng trường khi review hợp đồng mới (SQL 94)
 - `chuyen-viec.ts` (thuần), `chuyen-viec-db.ts`, `nguoi-ngung.ts`: người đã nghỉ — ngưng, việc về admin, chuyển việc (SQL 92)
+- `ghim-lan-chay.ts`: ghim chuỗi duyệt, skill từng phòng, phiên bản quy tắc chung vào lần chạy lúc tạo (tải tay và đồng bộ tự động; SQL 90 / 57 / 97)
 - `xoa-quy-tac.ts`: xoá quy tắc + chặn khi còn lần chạy chưa gửi (dùng cho xoá thẳng và đề xuất xoá đã duyệt; SQL 96)
 - `duyet-luong.ts`: tiện ích luồng duyệt theo cấp dùng chung (đề xuất sửa quy tắc, agent dùng chung, đổi tham số; SQL 95) — `xetNguoiDuyetCap`, `chenCoDuPhong`, `idTheoEmail`
 

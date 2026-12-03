@@ -1,6 +1,6 @@
-# Kiểm thử tay — Tuân thủ, SQL 90–96
+# Kiểm thử tay — Tuân thủ, SQL 90–97
 
-Chạy SQL 90 → 96 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+Chạy SQL 90 → 97 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
 
 ## Chuẩn bị
 - 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
@@ -70,6 +70,12 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 2. D1 đề xuất xoá → K1 duyệt → quy tắc biến mất; đề xuất vẫn xem được (có mã quy tắc) ở trang đề xuất và tab Lịch sử.
 3. HĐ-X còn lần chạy chưa gửi → đề xuất xoá bị chặn với thông báo rõ.
 4. Không có chính sách: K1 (phòng sở hữu) bấm **Xoá** → xoá ngay. D1 không có nút.
+
+## 97 · Lần chạy ghim phiên bản quy tắc chung
+1. Khách có quy tắc kế thừa bộ chung (nhãn "Chung vX"). Tạo lần chạy → trang lần chạy có dòng "Quy tắc chung đã ghim…" liệt kê mã + phiên bản.
+2. Sửa một quy tắc chung đó lên bản mới → mở lại lần chạy cũ.
+   → Ghi "(nay vY)" cạnh mã đó và "1 quy tắc chung đã có bản mới sau khi tạo".
+3. Lần chạy tự động từ Beautiful (đồng bộ bảng kê) cũng có dòng này, và eyebrow có "chuỗi duyệt ghim lúc tạo".
 
 ## Cấp "Chỉ nhận thông tin" (sửa 03/12, không cần SQL)
 1. Chính sách: **K1** được sửa quy tắc **Demand**, 2 cấp: **cấp 1 = Demand, chỉ nhận thông tin**; cấp 2 = Kế toán, cần duyệt. K1 gửi đề xuất sửa một quy tắc Demand của HĐ-X.

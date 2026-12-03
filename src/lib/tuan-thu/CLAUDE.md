@@ -6,7 +6,7 @@ Commit prefix: `Tuân thủ · …`
 - Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–96 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 97 trở đi.
+- Migration 38–97 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 98 trở đi.
 - Test: `scripts/test-*.cjs` (20 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
@@ -38,7 +38,7 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 03/12/2026 · migration mới nhất 96 (90–96 chưa chạy trên production)_
+_Cập nhật: 03/12/2026 · migration mới nhất 97 (90–97 chưa chạy trên production)_
 - **Mới 03/12/2026:**
   - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
   - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
@@ -58,6 +58,7 @@ _Cập nhật: 03/12/2026 · migration mới nhất 96 (90–96 chưa chạy tr�
   - Xoá quy tắc đã kích hoạt đi theo cùng chính sách với sửa (96, `xoa-quy-tac.ts`): có chính sách khớp hành động Xoá → không cần duyệt thì xoá ngay, có cấp thì tạo đề xuất xoá (`tt_de_xuat_quy_tac.hanh_dong = 'xoa'`) duyệt theo cấp như đề xuất sửa (trả về / gửi lại / không duyệt hai cấp liên tiếp), đủ cấp mới xoá; không có chính sách → phòng sở hữu / admin xoá thẳng. Còn lần chạy chưa gửi thì chặn cả lúc đề xuất lẫn lúc xoá. Đề xuất giữ lại khi quy tắc đã xoá (`quy_tac_id` set null, chụp `ma_quy_tac`). Trang hợp đồng hiện nút Sửa / Xoá (hoặc Đề xuất sửa / Đề xuất xoá) cho cả người ngoài phòng sở hữu có chính sách khớp (trước chỉ phòng sở hữu thấy nút). Hành động "Thêm" trong chính sách chưa có luồng áp dụng nên đã ẩn khỏi form (chính sách cũ có "them" hiện nhãn "chưa áp dụng").
   - Sửa lỗi: cấp "Chỉ nhận thông tin" trong chính sách sửa / xoá quy tắc trước đây vẫn chặn như cấp cần duyệt; nay chuẩn hoá bằng `chuoiChinhSach` (che_do → `can`) và đi `capCanDuyetTiep` như đổi tham số (báo tin, tự qua; mọi cấp chỉ nhận thông tin → làm ngay).
   - Checklist kiểm thử tay cho SQL 90–96: `KIEM-THU.md` (thư mục này).
+  - Lần chạy ghim phiên bản quy tắc chung lúc tạo (97, `tt_lan_chay.quy_tac_chung_ghim`); trang lần chạy liệt kê và báo quy tắc chung nào đã có bản mới sau khi tạo. Phần ghim gom vào `ghim-lan-chay.ts` (`ghimLanChay`: chuỗi duyệt 90, skill 57, quy tắc chung 97) dùng cho cả tải tay và đồng bộ tự động — trước đây lần chạy tự động từ Beautiful không ghim chuỗi duyệt và skill.
   - Bỏ dự phòng tổ chức mặc định khi có từ hai tổ chức; cron Tuân thủ (tom-tat, statement-sync, khach-tu-admin) chạy trong ngữ cảnh từng tổ chức. Trước khi mở tổ chức thứ hai: mọi người phải có dòng `tt_nguoi_to_chuc`.
 - **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
   - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.
@@ -82,4 +83,3 @@ _Cập nhật: 03/12/2026 · migration mới nhất 96 (90–96 chưa chạy tr�
 - Mới trước đó: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
 - Còn dở / nợ:
   - Quy trình A giai đoạn 2 (ghi thật vào Admin staging + bản sao sheet, chụp giá trị cũ để hoàn tác, đọc lại xác nhận; production cần cờ riêng) — chưa làm; người dùng chốt 03/12/2026: chưa cần làm.
-  - Quy tắc chung: lần chạy bảng kê không ghim phiên bản quy tắc chung (quy tắc chỉ là mô tả, máy kiểm theo tham số nên không ảnh hưởng kết quả).

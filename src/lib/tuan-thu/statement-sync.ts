@@ -134,6 +134,8 @@ async function taoLanChayTuDong(orgId: string, hd: HopDongDongBo, ky: string, do
     agent_chung_phien_ban: await pinAgentChung(orgId),
   }).select('id').single();
   if (error || !lc) throw new Error(error?.message ?? 'Không tạo được lần chạy tự động.');
+  // Ghim chuỗi duyệt, skill từng phòng, phiên bản quy tắc chung như lần chạy tải tay (trước đây đường tự động không ghim)
+  await (await import('./ghim-lan-chay')).ghimLanChay(orgId, lc.id, hd.id);
   const files: File[] = [];
   if (dongKhach.hotel.length) files.push(new File([new Uint8Array(await xlsxTu(COT_KHACH_SAN, khachSanSangRaw(dongKhach.hotel, 1, cd.hotel as any), 'khach_san'))], `hotel_${ky}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   if (dongKhach.flight.length) files.push(new File([new Uint8Array(await xlsxTu(COT_VE, veSangRaw(dongKhach.flight, 1, cd.flight as any), 've_may_bay'))], `flight_${ky}.xlsx`, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));

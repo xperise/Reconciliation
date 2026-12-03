@@ -18,7 +18,6 @@ import { CauTrucMau, hocMau } from '@/lib/tuan-thu/mau-bang-ke';
 import { goiYGhepCot } from '@/lib/tuan-thu/mau-ai';
 import { chuanHoaMa, coChan, coDuyet, coQuyenKichHoat, trangThaiDuocDuyet, TRANG_THAI_CHO, vaiTroChiKiemSoat, vaiTroCoDuyet, vaiTroTheoTrangThai } from '@/lib/tuan-thu/cau-hinh';
 import { docCauHinhLanChay, docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
-import { skillHienHanh } from '@/lib/tuan-thu/agent';
 import { thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
 import { nhomChoDayDu } from '@/lib/tuan-thu/may-trang-thai';
 import { buocBoQua, buocTiep, chuanHoaBuoc, coTheDuyet, coTheKiemSoat, DA_GUI, duocTuGui, nhomCho, nhomHienTai, quorumSuaDoiDat, trangThaiBatDau, trangThaiNhom, type NgCanh } from '@/lib/tuan-thu/may-trang-thai';
@@ -70,17 +69,10 @@ export async function taoLanChay(fd: FormData): Promise<KQ> {
     }, await toChucHienTai())).select('id').single();
     if (error && /che_do|bk_goc/.test(error.message)) throw new Error('Cần chạy supabase/migrations/45_tuan_thu_bang_ke_da_format.sql.');
     if (error || !lc) throw new Error(error?.message ?? 'Không tạo được lần chạy.');
-    // Ghim chuỗi duyệt hiện hành (riêng của khách hoặc mặc định) vào lần chạy (SQL 90): đổi chính sách sau đó không ảnh hưởng lần chạy này.
-    // Chưa chạy SQL 90 thì bỏ qua, lần chạy theo chuỗi hiện hành như trước.
-    const cauLc = await docCauHinhQuyTrinh(undefined, hopDongId);
-    {
-      const { error: eGhim } = await sb.from('tt_lan_chay').update({ chuoi_duyet: cauLc.buoc }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
-      if (eGhim && !/chuoi_duyet/.test(eGhim.message)) console.warn('[tuan-thu] ghim chuỗi duyệt:', eGhim.message);
-    }
-    // Ghim phiên bản skill hiện tại của từng phòng vào lần chạy (SQL 57)
-    const pins: Record<string, number> = {};
-    for (const r of (await docCauHinhQuyTrinh()).roles) { try { pins[r.key] = (await skillHienHanh(r.key)).phien_ban; } catch { /* phòng chưa có skill */ } }
-    await sb.from('tt_lan_chay').update({ skill_phien_ban: pins, agent_chung_phien_ban: await (await import('@/lib/tuan-thu/agent-chung')).pinAgentChung(await toChucHienTai()) }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
+    // Ghim chuỗi duyệt (SQL 90), skill từng phòng (SQL 57), phiên bản quy tắc chung (SQL 97) và agent dùng chung (SQL 71):
+    // đổi cấu hình sau đó không ảnh hưởng lần chạy này. Cột chưa có thì bỏ qua.
+    const cauLc = await (await import('@/lib/tuan-thu/ghim-lan-chay')).ghimLanChay(await toChucHienTai(), lc.id, hopDongId);
+    await sb.from('tt_lan_chay').update({ agent_chung_phien_ban: await (await import('@/lib/tuan-thu/agent-chung')).pinAgentChung(await toChucHienTai()) }).eq('org_id', await toChucHienTai()).eq('id', lc.id);
     try {
       const rawFiles = (fd.getAll('raw') as File[]).filter((f) => f && f.size), rawDaTai = tepDaTai(fd, 'raw_json', await toChucHienTai());
       if (cheDo === 'raw' || rawFiles.length || rawDaTai.length) {

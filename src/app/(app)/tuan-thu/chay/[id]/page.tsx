@@ -88,6 +88,19 @@ export default async function Page({ params }: { params: { id: string } }) {
           Agent dùng chung đã ghim cho lần chạy này: {Object.entries(lc.agent_chung_phien_ban as Record<string, number>).map(([k, v]) => `${k} v${v}`).join(' · ')}
         </div>
       )}
+      {Array.isArray(lc.quy_tac_chung_ghim) && lc.quy_tac_chung_ghim.length > 0 && await (async () => {
+        // Phiên bản quy tắc chung ghim lúc tạo (SQL 97); bản chung đã đổi sau đó thì ghi rõ bản hiện tại
+        const ghim = lc.quy_tac_chung_ghim as { ma: string; chung_id: string; phien_ban: number | null }[];
+        const { data: hienTai } = await sb.from('tt_quy_tac_chung').select('id, phien_ban').in('id', ghim.map((g) => g.chung_id));
+        const pbNay = new Map(((hienTai ?? []) as any[]).map((c) => [c.id, c.phien_ban as number]));
+        const doi = ghim.filter((g) => pbNay.has(g.chung_id) && pbNay.get(g.chung_id) !== g.phien_ban);
+        return (
+          <details className="text-[11.5px] text-[var(--ink-3)] mb-2">
+            <summary className="cursor-pointer">Quy tắc chung đã ghim cho lần chạy này: {ghim.length} quy tắc{doi.length ? ` · ${doi.length} quy tắc chung đã có bản mới sau khi tạo` : ''}</summary>
+            <div className="mt-1">{ghim.map((g) => `${g.ma} v${g.phien_ban ?? '?'}${pbNay.has(g.chung_id) && pbNay.get(g.chung_id) !== g.phien_ban ? ` (nay v${pbNay.get(g.chung_id)})` : !pbNay.has(g.chung_id) ? ' (bản chung đã bỏ)' : ''}`).join(' · ')}</div>
+          </details>
+        );
+      })()}
       <KhoiThieuDuLieu lanId={lc.id} muc={(thieuRows ?? []) as any[]} choLamLai={lc.buoc === 'cho_ke_toan'} />
       <PageHeader eyebrow={`Lần chạy · ${hd.ma_khach} · quy tắc v${lc.phien_ban_quy_tac}${lc.vong > 1 ? ` · vòng ${lc.vong}` : ''}${Array.isArray(lc.chuoi_duyet) && lc.chuoi_duyet.length ? ' · chuỗi duyệt ghim lúc tạo' : ''}`}
         title={`Bảng kê ${hd.ten_khach} ${nhanThang(lc.thang, lc.dot)}`}
