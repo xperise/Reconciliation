@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { chayTrongToChuc } from '@/lib/tuan-thu/to-chuc-server';
 import { sendMail } from '@/lib/google/gmail';
 import { baoCaoDinhKy, moTaBaoCaoDinhKy } from '@/lib/tuan-thu/bao-cao-ceo';
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
   const ketQua: { org: string; ok: boolean; loi?: string }[] = [];
   for (const o of (orgs ?? []) as any[]) {
     try {
-      const bc = await baoCaoDinhKy(o.id, loai, new Date());
+      const bc = await chayTrongToChuc(o.id, () => baoCaoDinhKy(o.id, loai, new Date()));
       const noiDung = moTaBaoCaoDinhKy(bc);
       const { error: eIns } = await sb.from('tt_ban_tom_tat').upsert(
         { org_id: o.id, loai, tu: bc.tu, den: bc.den, noi_dung: noiDung, so_lieu: bc },

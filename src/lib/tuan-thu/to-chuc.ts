@@ -1,9 +1,12 @@
 /**
  * Mã tổ chức mặc định (SQL 50). Dữ liệu ban đầu thuộc tổ chức này.
- * Mọi truy vấn tt_* đã lọc theo org_id của `toChucHienTai()`; người chưa có dòng trong
- * tt_nguoi_to_chuc vẫn rơi về tổ chức này (xem to-chuc-server.ts, phải bỏ trước khi mở tổ chức thứ hai).
+ * Mọi truy vấn tt_* đã lọc theo org_id của `toChucHienTai()` (to-chuc-server.ts). Khi chỉ có một tổ chức,
+ * người chưa có dòng trong tt_nguoi_to_chuc dùng tổ chức đó; từ hai tổ chức trở lên thì không dự phòng nữa.
  */
 export const TO_CHUC_MAC_DINH_ID = '00000000-0000-0000-0000-000000000001';
+
+/** Không xác định được tổ chức khi có nhiều tổ chức: không có dòng nào thuộc mã này, ghi vào sẽ bị khoá ngoại chặn. */
+export const TO_CHUC_KHONG_CO_ID = '00000000-0000-0000-0000-000000000000';
 
 /** Gắn org_id cho một dòng hoặc nhiều dòng trước khi insert. Nếu dòng đã có org_id thì giữ nguyên. */
 export function themOrg<T extends object>(rows: T | T[], org: string): any {

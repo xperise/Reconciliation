@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { chayTrongToChuc } from '@/lib/tuan-thu/to-chuc-server';
 import { quetKhachMoi } from '@/lib/tuan-thu/khach-tu-admin';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
   const { data: orgs } = await sb.from('tt_to_chuc').select('id, ten');
   const kq: any[] = [];
   for (const o of (orgs ?? []) as any[]) {
-    try { kq.push({ to_chuc: o.ten, ...(await quetKhachMoi(o.id)) }); }
+    try { kq.push({ to_chuc: o.ten, ...(await chayTrongToChuc(o.id, () => quetKhachMoi(o.id))) }); }
     catch (e) { kq.push({ to_chuc: o.ten, loi: e instanceof Error ? e.message : String(e) }); }
   }
   return NextResponse.json({ ok: true, kq });

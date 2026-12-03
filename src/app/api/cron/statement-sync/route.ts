@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { chayTrongToChuc } from '@/lib/tuan-thu/to-chuc-server';
 import { dongBoKy } from '@/lib/tuan-thu/statement-sync';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   for (const o of (orgs ?? []) as any[]) {
     try {
       const { data: hds } = await sb.from('tt_hop_dong').select('id, ma_khach, corporate_id').eq('org_id', o.id).eq('trang_thai', 'hieu_luc').not('corporate_id', 'is', null);
-      const kq = await dongBoKy(o.id, ky, (hds ?? []) as any[]);
+      const kq = await chayTrongToChuc(o.id, () => dongBoKy(o.id, ky, (hds ?? []) as any[]));
       ketQua.push({ to_chuc: o.ten, ...kq });
     } catch (e) {
       ketQua.push({ to_chuc: o.ten, loi: e instanceof Error ? e.message : String(e) });
