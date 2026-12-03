@@ -87,7 +87,7 @@ export async function luuQuorumLoai(rows: { loai: string; buocKeys: string[]; ca
 
 /**
  * Chuỗi duyệt bảng kê riêng cho một khách (SQL 87). Role (phòng) vẫn của tổ chức; chỉ thay danh sách bước.
- * Áp dụng cho mọi lần chạy của khách từ lúc lưu; lần chạy đang chờ được đưa về nhóm phù hợp ở lần thao tác kế tiếp.
+ * Áp dụng cho lần chạy tạo từ lúc lưu; lần chạy đã tạo giữ chuỗi ghim lúc tạo (SQL 90). Lần chạy tạo trước SQL 90 theo chuỗi mới, được đưa về nhóm phù hợp ở lần thao tác kế tiếp.
  */
 export async function luuDuyetBangKeKhach(hopDongId: string, nhapBuoc: BuocNhap[]): Promise<KQ> {
   const n = await nguoiTT();

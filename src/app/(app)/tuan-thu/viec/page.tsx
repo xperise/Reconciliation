@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
+import { apDanhSachBuoc } from '@/lib/tuan-thu/cau-hinh';
 import { coTheDuyet, coTheKiemSoat, nhomHienTai } from '@/lib/tuan-thu/may-trang-thai';
 import { TEN_PHONG_BAN, TEN_MUC_DO } from '@/lib/tuan-thu/types';
 import { MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
@@ -26,7 +27,7 @@ export default async function Page() {
   const viec: Viec[] = [];
 
   // 1) Bảng kê đang ở bước phòng mình (hoặc CEO)
-  const { data: runs } = await sb.from('tt_lan_chay').select('id, buoc, vong, thang, dot, hop_dong_id, tt_hop_dong(ma_khach)')
+  const { data: runs } = await sb.from('tt_lan_chay').select('*, tt_hop_dong(ma_khach)')
     .eq('org_id', org).neq('buoc', 'da_gui').order('created_at', { ascending: false }).limit(200);
   const dsRun = (runs ?? []) as any[];
   const idRun = dsRun.map((r) => r.id);
@@ -40,7 +41,8 @@ export default async function Page() {
   const cauKhach = new Map<string, Awaited<ReturnType<typeof docCauHinhQuyTrinh>>>();
   for (const hdId of new Set(dsRun.map((r) => r.hop_dong_id as string))) cauKhach.set(hdId, await docCauHinhQuyTrinh(org, hdId));
   for (const r of dsRun) {
-    const cau = cauKhach.get(r.hop_dong_id) ?? cauMacDinh;
+    // Chuỗi ghim vào lần chạy lúc tạo (SQL 90) thắng chuỗi hiện hành của khách
+    const cau = apDanhSachBuoc(cauMacDinh, r.chuoi_duyet) ?? cauKhach.get(r.hop_dong_id) ?? cauMacDinh;
     if (nhomHienTai(cau, r.buoc) === null) continue;
     const ma = r.tt_hop_dong?.ma_khach ?? '';
     const ten = `${ma} · tháng ${r.thang}${r.dot ? ` · đợt ${r.dot}` : ''}`;

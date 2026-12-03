@@ -6,8 +6,8 @@ Commit prefix: `Tuân thủ · …`
 - Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–89 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 90 trở đi.
-- Test: `scripts/test-*.cjs` (17 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm install`), dự phòng `/tmp/node_modules`. Chạy hết: `for t in scripts/test-*.cjs; do node "$t" | tail -1; done`.
+- Migration 38–90 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 91 trở đi.
+- Test: `scripts/test-*.cjs` (18 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm install`), dự phòng `/tmp/node_modules`. Chạy hết: `for t in scripts/test-*.cjs; do node "$t" | tail -1; done`.
 
 ## Logic nghiệp vụ
 1. **Hợp đồng** (`tt_hop_dong`, gắn `group_id` → `billing_groups`):
@@ -21,7 +21,7 @@ Commit prefix: `Tuân thủ · …`
    - `duocTuGui`: thay bước CEO khi khách bật tự gửi + đã kiểm định + không cảnh báo chặn + không ngoại lệ + tổng ≤ ngưỡng.
    - Bỏ qua cảnh báo / ô app tự sửa: bắt buộc lý do, ghi nhật ký + audit; cảnh báo chặn gửi không bỏ qua được.
    - `de-xuat.ts`: đề xuất cho từng bước bằng luật cố định (điều kiện cứng) + `ketHopDeXuat` đặt kết luận agent AI rà soát (`tt_ai_ket_qua` loại `ra_soat`, dòng đầu) cạnh luật, báo lệch; duyệt khác AI phải ghi ý kiến; `tt_duyet.de_xuat_agent` lưu cả hai.
-   - Chuỗi bước riêng theo khách (`tt_buoc_quy_trinh_khach`, 87): `docCauHinhQuyTrinh(org, hopDongId)` thay danh sách bước, giữ role của tổ chức; mọi chỗ thao tác trên một lần chạy phải truyền `hop_dong_id`. Chuỗi riêng không hợp lệ → mặc định. Lần chạy không ghim chuỗi: đổi chuỗi thì lần chạy đang chờ được đưa về nhóm phù hợp (`chuanHoaBuoc`).
+   - Chuỗi bước riêng theo khách (`tt_buoc_quy_trinh_khach`, 87): `docCauHinhQuyTrinh(org, hopDongId)` thay danh sách bước, giữ role của tổ chức; Chuỗi riêng không hợp lệ → mặc định. Lần chạy GHIM chuỗi lúc tạo (`tt_lan_chay.chuoi_duyet`, SQL 90): mọi chỗ thao tác trên một lần chạy đọc cấu hình bằng `docCauHinhLanChay(lc)` (chuỗi ghim, role hiện tại; ghim không còn hợp lệ hoặc lần chạy cũ chưa ghim → chuỗi hiện hành của khách, đưa về nhóm phù hợp bằng `chuanHoaBuoc`).
 4. **Cấu hình** (`cau-hinh.ts`, `cau-hinh-db.ts`, `tt_role`, `tt_buoc_quy_trinh`): mặc định kế toán → demand/supply (chặn, trả về) → CEO; lỗi đọc → `CAU_HINH_MAC_DINH`.
 - **Tổ chức & quyền:** `tt_to_chuc`, `tt_nguoi_to_chuc` (`toChucHienTai()` ở `to-chuc-server.ts`); `tt_thanh_vien.phong_ban` = role phòng; `tt_quyen` (quan_tri / kich_hoat / xem_bao_cao); `db.ts`: `nguoiTT`, `batBuoc`, `duocLam` (admin làm thay mọi phòng). Tệp ở `tuan-thu/<org>/…`. Mời thành viên `tt_loi_moi` (chỉ lưu băm mã).
 - **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Chuỗi cấp đổi tham số (84) có thể riêng theo khách (`tt_quorum_loai_khach`, 86; `chuoi-tham-so.ts`: khách riêng thắng mặc định); chuỗi ghim vào `tt_sua_doi.chuoi` lúc tạo; cấp `can: false` = chỉ nhận thông tin (tự qua, báo tin); không tự duyệt đề xuất của mình. Sửa/xoá quy tắc đã kích hoạt: phòng sở hữu hoặc admin tự làm; người khác qua chính sách (quyền cũ `tt_quyen_quy_tac` đã bỏ, 85). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
@@ -36,7 +36,7 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 03/12/2026 · migration mới nhất 89 (85–89 chưa chạy trên production)_
+_Cập nhật: 03/12/2026 · migration mới nhất 90 (90 chưa chạy trên production)_
 - **Mới 03/12/2026:**
   - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
   - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
@@ -46,6 +46,7 @@ _Cập nhật: 03/12/2026 · migration mới nhất 89 (85–89 chưa chạy tr�
   - Đề xuất từng bước ghép kết luận agent AI rà soát.
   - Script test chạy được ở mọi máy (17 script qua).
   - Quy tắc chung cho mọi khách (88), theo chốt 03/12/2026: gợi ý khi trên 3 khách; ai cũng đề xuất trong phòng mình; bản chung trùng bản riêng thì giữ riêng, cảnh báo, phòng review quyết định gộp. `package-lock.json` đã khớp (`npm ci` chạy được). Người được sửa trực tiếp theo loại thay đổi (89).
+  - Lần chạy bảng kê ghim chuỗi duyệt lúc tạo (90).
 - **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
   - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.
   - Cấu trúc thật: `corporates(limit: Int!, last_id, search_value)` trả thẳng danh sách, trang sau dùng `last_id` = id dòng cuối; `corporate(corporate_id: String!)`. Trường: `id display_name company_name company_tax_code company_address company_email company_phone_number status corporate_contract { id effective_date monthly_limit files { url name } }`. Số hợp đồng = `corporate_contract.id`; `effective_date` là mili-giây; admin không có ngày ký (agent đọc từ PDF). Introspection bị chặn.
@@ -70,7 +71,6 @@ _Cập nhật: 03/12/2026 · migration mới nhất 89 (85–89 chưa chạy tr�
 - Còn dở / nợ:
   - Quy trình A giai đoạn 2 (ghi thật vào Admin staging + bản sao sheet, chụp giá trị cũ để hoàn tác, đọc lại xác nhận; production cần cờ riêng) — chưa làm; người dùng chốt 03/12/2026: chưa cần làm.
   - Quy tắc chung: lần chạy bảng kê không ghim phiên bản quy tắc chung (quy tắc chỉ là mô tả, máy kiểm theo tham số nên không ảnh hưởng kết quả).
-  - Lần chạy bảng kê chưa ghim chuỗi duyệt lúc tạo (đặc tả: việc đang chờ giữ chính sách lúc tạo) — hiện đổi chuỗi thì lần chạy đang chờ theo chuỗi mới.
   - Agent AI rà soát chỉ chạy khi head bấm; chưa tự chạy khi tạo lần chạy.
   - `to-chuc-server.ts`: phải bỏ dự phòng org mặc định trước khi mở tổ chức thứ hai.
   - Chưa có lệnh test trong `package.json` (file dùng chung).

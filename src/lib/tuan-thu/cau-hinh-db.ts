@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { CAU_HINH_MAC_DINH, chuanHoaMa, kiemTraCauHinh, type QuyTrinhCauHinh } from './cau-hinh';
+import { apDanhSachBuoc, CAU_HINH_MAC_DINH, chuanHoaMa, kiemTraCauHinh, type QuyTrinhCauHinh } from './cau-hinh';
 import { toChucHienTai } from './to-chuc-server';
 
 /**
@@ -13,6 +13,20 @@ export async function docCauHinhQuyTrinh(org?: string, hopDongId?: string | null
 }
 
 /**
+ * Cấu hình dùng cho một lần chạy: chuỗi đã ghim lúc tạo (SQL 90) nếu có và còn hợp lệ với các role hiện tại;
+ * không thì chuỗi hiện hành của khách (riêng hoặc mặc định). Mọi chỗ thao tác trên lần chạy dùng hàm này.
+ */
+export async function docCauHinhLanChay(lc: { org_id?: string | null; hop_dong_id: string; chuoi_duyet?: unknown } | null | undefined): Promise<QuyTrinhCauHinh> {
+  const org = lc?.org_id ?? undefined;
+  if (lc && Array.isArray(lc.chuoi_duyet) && lc.chuoi_duyet.length) {
+    const ghim = apDanhSachBuoc(await docCauHinhMacDinh(org), lc.chuoi_duyet);
+    if (ghim) return ghim;
+    console.warn('[tuan-thu] chuỗi duyệt đã ghim không còn hợp lệ, dùng chuỗi hiện hành:', lc.hop_dong_id);
+  }
+  return docCauHinhQuyTrinh(org, lc?.hop_dong_id ?? null);
+}
+
+/**
  * Chuỗi duyệt bảng kê riêng của một khách (SQL 87, tt_buoc_quy_trinh_khach): thay danh sách bước, giữ các role của tổ chức.
  * Không có dòng, chưa chạy SQL 87, hoặc chuỗi riêng không hợp lệ → dùng chuỗi mặc định.
  */
@@ -21,13 +35,8 @@ async function apChuoiKhach(c: QuyTrinhCauHinh, org: string | undefined, hopDong
     const o = org ?? (await toChucHienTai());
     const { data, error } = await supabaseAdmin().from('tt_buoc_quy_trinh_khach').select('buoc').eq('org_id', o).eq('hop_dong_id', hopDongId).maybeSingle();
     if (error || !data || !Array.isArray(data.buoc) || !data.buoc.length) return c;
-    const rieng: QuyTrinhCauHinh = { ...c, buoc: (data.buoc as any[]).map((b, i) => ({
-      key: chuanHoaMa(b.key ?? `cap_${i + 1}`), thuTu: b.thuTu ?? b.nhom ?? i + 1, roleKey: chuanHoaMa(b.roleKey), mode: b.mode ?? 'any',
-      ketQua: b.ketQua ?? ['duyet', 'tra_ve', 'chan'], nhom: b.nhom ?? i + 1, nguoi: b.nguoi ?? null, suaDoi: b.suaDoi !== false,
-      yeuCauDuyet: b.yeuCauDuyet !== false, chayKhi: b.chayKhi ?? 'luon',
-    })) };
-    const loi = kiemTraCauHinh(rieng);
-    if (loi.length) { console.warn('[tuan-thu] chuỗi duyệt riêng của khách không hợp lệ, dùng mặc định:', hopDongId, loi); return c; }
+    const rieng = apDanhSachBuoc(c, data.buoc);
+    if (!rieng) { console.warn('[tuan-thu] chuỗi duyệt riêng của khách không hợp lệ, dùng mặc định:', hopDongId); return c; }
     return rieng;
   } catch {
     return c;

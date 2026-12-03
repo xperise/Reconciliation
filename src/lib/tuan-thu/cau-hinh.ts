@@ -2,7 +2,7 @@
  * Cấu hình quy trình duyệt bảng kê: kiểu dữ liệu, giá trị mặc định và ràng buộc.
  *
  * Runtime đọc cấu hình qua `docCauHinhQuyTrinh` (cau-hinh-db.ts) từ tt_role / tt_buoc_quy_trinh,
- * chuỗi riêng theo khách ở tt_buoc_quy_trinh_khach (SQL 87). `CAU_HINH_MAC_DINH` là dự phòng khi
+ * chuỗi riêng theo khách ở tt_buoc_quy_trinh_khach (SQL 87); lần chạy ghim chuỗi lúc tạo (`tt_lan_chay.chuoi_duyet`, SQL 90). `CAU_HINH_MAC_DINH` là dự phòng khi
  * chưa có bảng, đọc lỗi hoặc cấu hình không hợp lệ (4 phòng, kế toán → demand/supply → CEO).
  */
 
@@ -161,4 +161,18 @@ export function coQuyenKichHoat(c: QuyTrinhCauHinh, roleKey: string): boolean {
 /** Role là bước duyệt cuối (bước gửi): có quyền duyệt và thao tác ở trạng thái chờ CEO. */
 export function laBuocCuoiDuyet(c: QuyTrinhCauHinh, roleKey: string): boolean {
   return coDuyet(c, roleKey) && trangThaiDuocDuyet(c, roleKey).includes(TRANG_THAI_CHO.sau);
+}
+
+/**
+ * Thay danh sách bước của cấu hình `c` bằng `buoc` (chuỗi riêng của khách, hoặc chuỗi đã ghim vào lần chạy), giữ các role của tổ chức.
+ * Nhận cả dạng đã lưu từ `BuocCauHinh` lẫn dạng nhập ở màn hình. Trống hoặc không hợp lệ (ví dụ role đã bị xoá) → null.
+ */
+export function apDanhSachBuoc(c: QuyTrinhCauHinh, buoc: unknown): QuyTrinhCauHinh | null {
+  if (!Array.isArray(buoc) || !buoc.length) return null;
+  const moi: QuyTrinhCauHinh = { ...c, buoc: (buoc as any[]).map((b, i) => ({
+    key: chuanHoaMa(b.key ?? `cap_${i + 1}`), thuTu: b.thuTu ?? b.nhom ?? i + 1, roleKey: chuanHoaMa(b.roleKey ?? ''), mode: b.mode ?? 'any',
+    ketQua: b.ketQua ?? ['duyet', 'tra_ve', 'chan'], nhom: b.nhom ?? b.thuTu ?? i + 1, nguoi: b.nguoi ?? null, suaDoi: b.suaDoi !== false,
+    yeuCauDuyet: b.yeuCauDuyet !== false, chayKhi: b.chayKhi ?? 'luon',
+  })) };
+  return kiemTraCauHinh(moi).length ? null : moi;
 }

@@ -77,7 +77,7 @@ export function DuyetBangKe({ buocDau, roles, phongs, nguoi, khach = [], rieng =
     <section className="card card-pad flex flex-col gap-4">
       <div>
         <h2 className="card-title mb-1">Ai duyệt bảng kê trước khi gửi khách</h2>
-        <p className="text-[12px] text-[var(--ink-3)]">Mỗi cấp là một bước: duyệt theo phòng hoặc theo người cụ thể. Cấp "chỉ nhận thông tin" không chặn việc. Chọn phạm vi: mặc định cho mọi khách, hoặc chuỗi riêng của một khách (khách riêng thắng mặc định).</p>
+        <p className="text-[12px] text-[var(--ink-3)]">Mỗi cấp là một bước: duyệt theo phòng hoặc theo người cụ thể. Cấp "chỉ nhận thông tin" không chặn việc. Chọn phạm vi: mặc định cho mọi khách, hoặc chuỗi riêng của một khách (khách riêng thắng mặc định). Lần chạy đã tạo giữ chuỗi lúc tạo; chỉ lần chạy mới dùng cấu hình mới.</p>
       </div>
       <div className="flex flex-wrap items-end gap-3 text-[12.5px]">
         <label className="flex flex-col gap-1 text-[12px]">Phạm vi

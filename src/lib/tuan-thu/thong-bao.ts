@@ -4,7 +4,7 @@ import { sendMail } from '@/lib/google/gmail';
 import { fmtVnd, nhanThang } from './db';
 import { PhongBan, TEN_PHONG_BAN } from './types';
 import { laBuocCuoiDuyet } from './cau-hinh';
-import { docCauHinhQuyTrinh } from './cau-hinh-db';
+import { docCauHinhLanChay } from './cau-hinh-db';
 
 /**
  * Báo cho head của từng phòng ban (chuông + email nội bộ). Không bao giờ ném lỗi ra ngoài:
@@ -13,9 +13,9 @@ import { docCauHinhQuyTrinh } from './cau-hinh-db';
 export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu_ly' | 'cho_ceo' | 'chan' | 'go_chan', ghiChu?: string) {
   try {
     const sb = supabaseAdmin();
-    const { data: lc } = await sb.from('tt_lan_chay').select('thang, dot, tong_hop, org_id, hop_dong_id, tt_hop_dong(ma_khach)').eq('id', lanId).single();
+    const { data: lc } = await sb.from('tt_lan_chay').select('*, tt_hop_dong(ma_khach)').eq('id', lanId).single();
     if (!lc) return;
-    const cauHinh = await docCauHinhQuyTrinh(lc.org_id, lc.hop_dong_id);
+    const cauHinh = await docCauHinhLanChay(lc);
     const ky = `${(lc as any).tt_hop_dong?.ma_khach} ${nhanThang(lc.thang, lc.dot)}`;
     const link = `/tuan-thu/chay/${lanId}`;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';

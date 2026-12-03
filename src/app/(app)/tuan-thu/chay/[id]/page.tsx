@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { duocLam, fmtVnd, nguoiTT, nhanThang, TEN_BUOC, nhanBuoc } from '@/lib/tuan-thu/db';
 import { deXuatBuoc, ketHopDeXuat, type DeXuatKetHop } from '@/lib/tuan-thu/de-xuat';
 import { laBuocCuoiDuyet } from '@/lib/tuan-thu/cau-hinh';
-import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
+import { docCauHinhLanChay } from '@/lib/tuan-thu/cau-hinh-db';
 import { TEN_DICH_VU, TEN_MUC_DO, TEN_PHONG_BAN, PhongBan, LoaiDichVu } from '@/lib/tuan-thu/types';
 import { thongTinGui } from '../../actions';
 import { KhoiThieuDuLieu } from './khoi-thieu';
@@ -66,7 +66,7 @@ export default async function Page({ params }: { params: { id: string } }) {
   const th: any = lc.tong_hop ?? {};
   const daDuyet = (b: string) => dyVong.find((d) => d.buoc === b && d.quyet_dinh === 'duyet');
   const daFormat = lc.che_do === 'da_format';
-  const cauHinh = await docCauHinhQuyTrinh(undefined, lc.hop_dong_id);
+  const cauHinh = await docCauHinhLanChay(lc);
   const dx = (b: string) => ketHopDeXuat(deXuatBuoc(b, canhBao, thayDoi, dyVong, laBuocCuoiDuyet(cauHinh, b) ? dangChanDs : [], { chuaChonBan: daFormat && !lc.ban_gui, banGui: lc.ban_gui }, cauHinh), raSoat(b));
   const chuaXn = thayDoi.filter((t) => !t.xac_nhan && !t.bo_qua).length;
   const suaKeToan = duocLam(n, 'ke_toan') && lc.buoc === 'cho_ke_toan';
@@ -89,7 +89,7 @@ export default async function Page({ params }: { params: { id: string } }) {
         </div>
       )}
       <KhoiThieuDuLieu lanId={lc.id} muc={(thieuRows ?? []) as any[]} choLamLai={lc.buoc === 'cho_ke_toan'} />
-      <PageHeader eyebrow={`Lần chạy · ${hd.ma_khach} · quy tắc v${lc.phien_ban_quy_tac}${lc.vong > 1 ? ` · vòng ${lc.vong}` : ''}`}
+      <PageHeader eyebrow={`Lần chạy · ${hd.ma_khach} · quy tắc v${lc.phien_ban_quy_tac}${lc.vong > 1 ? ` · vòng ${lc.vong}` : ''}${Array.isArray(lc.chuoi_duyet) && lc.chuoi_duyet.length ? ' · chuỗi duyệt ghim lúc tạo' : ''}`}
         title={`Bảng kê ${hd.ten_khach} ${nhanThang(lc.thang, lc.dot)}`}
         description={th.nhan_ky}
         action={<div className="flex gap-2 flex-wrap">
