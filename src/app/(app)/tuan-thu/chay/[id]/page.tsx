@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { PageHeader } from '@/components/PageHeader';
 import { duocLam, fmtVnd, nguoiTT, nhanThang, TEN_BUOC, nhanBuoc } from '@/lib/tuan-thu/db';
-import { deXuatBuoc, DeXuat } from '@/lib/tuan-thu/de-xuat';
+import { deXuatBuoc, ketHopDeXuat, type DeXuatKetHop } from '@/lib/tuan-thu/de-xuat';
 import { laBuocCuoiDuyet } from '@/lib/tuan-thu/cau-hinh';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { TEN_DICH_VU, TEN_MUC_DO, TEN_PHONG_BAN, PhongBan, LoaiDichVu } from '@/lib/tuan-thu/types';
@@ -18,12 +18,19 @@ export const dynamic = 'force-dynamic';
 const tep = (p?: string | null) => (p ? `/api/tuan-thu/tep?path=${encodeURIComponent(p)}` : null);
 const PILL: Record<string, string> = { chan_gui: 'pill-critical', giai_trinh: 'pill-high', theo_doi: 'pill-neutral' };
 
-function KhungDeXuat({ dx, kiemSoat }: { dx: DeXuat; kiemSoat?: boolean }) {
+function KhungDeXuat({ dx, kiemSoat }: { dx: DeXuatKetHop; kiemSoat?: boolean }) {
+  const klAI = dx.ai?.ket_luan === 'duyet' ? (kiemSoat ? 'KHÔNG CẦN CHẶN' : 'DUYỆT') : dx.ai?.ket_luan === 'chan' ? 'NÊN CHẶN' : dx.ai?.ket_luan === 'tra_ve' ? 'TRẢ VỀ' : 'không đọc được kết luận';
   return (
     <div className={`callout ${dx.ket_luan === 'duyet' ? 'callout-stable' : 'callout-high'} mb-3`}>
       <b>Agent đề xuất: {kiemSoat ? (dx.ket_luan === 'duyet' ? 'KHÔNG CẦN CHẶN' : 'NÊN CHẶN HOẶC TRẢ VỀ') : (dx.ket_luan === 'duyet' ? 'DUYỆT' : 'CHƯA DUYỆT / TRẢ VỀ')}</b>
       {dx.ly_do.length > 0 && <ul className="m-0 pl-4">{dx.ly_do.map((x, i) => <li key={i}>{x}</li>)}</ul>}
       {dx.luu_y.length > 0 && <div className="mt-1"><b>Lưu ý:</b><ul className="m-0 pl-4">{dx.luu_y.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
+      {dx.ai && (
+        <div className={`mt-2 pt-2 border-t border-[var(--line)] ${dx.lech ? 'text-[var(--red)]' : ''}`}>
+          <b>Agent AI rà soát: {klAI}</b>{dx.lech && ' · lệch với đề xuất theo luật, xem kỹ trước khi quyết định (duyệt khác AI phải ghi ý kiến)'}
+          <div className="text-[12px] text-[var(--ink-2)]">{dx.ai.tom_tat}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -60,7 +67,7 @@ export default async function Page({ params }: { params: { id: string } }) {
   const daDuyet = (b: string) => dyVong.find((d) => d.buoc === b && d.quyet_dinh === 'duyet');
   const daFormat = lc.che_do === 'da_format';
   const cauHinh = await docCauHinhQuyTrinh(undefined, lc.hop_dong_id);
-  const dx = (b: string) => deXuatBuoc(b, canhBao, thayDoi, dyVong, laBuocCuoiDuyet(cauHinh, b) ? dangChanDs : [], { chuaChonBan: daFormat && !lc.ban_gui, banGui: lc.ban_gui }, cauHinh);
+  const dx = (b: string) => ketHopDeXuat(deXuatBuoc(b, canhBao, thayDoi, dyVong, laBuocCuoiDuyet(cauHinh, b) ? dangChanDs : [], { chuaChonBan: daFormat && !lc.ban_gui, banGui: lc.ban_gui }, cauHinh), raSoat(b));
   const chuaXn = thayDoi.filter((t) => !t.xac_nhan && !t.bo_qua).length;
   const suaKeToan = duocLam(n, 'ke_toan') && lc.buoc === 'cho_ke_toan';
   const gui = lc.buoc === 'cho_ceo' || lc.buoc === 'da_gui' ? await thongTinGui(lc.id) : null;

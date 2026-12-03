@@ -10,7 +10,7 @@ import { periodFull } from '@/lib/period';
 import { signedUrl } from '@/lib/storage';
 import { batBuoc, BuocDuyet, coQuyen, duocLam, gopSau, nguoiTT, QuyenTT, thamSoHieuLuc, BUCKET_TT, dsDangChan, tenAnToan, NguoiTT } from '@/lib/tuan-thu/db';
 import { docDongLanChay, luuTep, xuLyLanChay } from '@/lib/tuan-thu/xu-ly';
-import { deXuatBuoc, textDeXuat } from '@/lib/tuan-thu/de-xuat';
+import { deXuatBuoc, ketHopDeXuat, textDeXuat } from '@/lib/tuan-thu/de-xuat';
 import { PhongBan, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import { baoChoPhongBan } from '@/lib/tuan-thu/thong-bao';
 import { CauTrucMau, hocMau } from '@/lib/tuan-thu/mau-bang-ke';
@@ -281,19 +281,23 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
       throw new Error('Chưa đủ điều kiện duyệt: ' + dx.ly_do.join(' '));
     if (quyetDinh === 'duyet' && dx.ket_luan === 'tra_ve' && !yKien.trim())
       throw new Error('Duyệt khác đề xuất của agent phải ghi ý kiến.');
+    // Kết luận agent AI rà soát (lần mới nhất của bước này, vòng này) đặt cạnh luật; duyệt khác AI phải ghi ý kiến
+    const { data: aiMoi } = await sb.from('tt_ai_ket_qua').select('noi_dung, luc').eq('org_id', await toChucHienTai()).eq('lan_chay_id', lanId).eq('vong', lc.vong)
+      .eq('loai', 'ra_soat').eq('phong_ban', buoc).order('luc', { ascending: false }).limit(1);
+    const dxKH = ketHopDeXuat(dx, aiMoi?.[0] ?? null);
+    if (quyetDinh === 'duyet' && dxKH.ai?.ket_luan && dxKH.ai.ket_luan !== 'duyet' && !yKien.trim())
+      throw new Error('Agent AI rà soát đề xuất trả về hoặc chặn; duyệt khác đề xuất phải ghi ý kiến.');
 
     // Phiên bản skill đang dùng (SQL 39); chưa chạy SQL 39 thì bỏ qua cột này
     const { data: sk } = await sb.from('tt_skill').select('phien_ban').eq('org_id', await toChucHienTai()).eq('phong_ban', buoc).order('phien_ban', { ascending: false }).limit(1);
     const dongDuyet: any = { lan_chay_id: lanId, vong: lc.vong, buoc, quyet_dinh: quyetDinh, y_kien: yKien.trim() || null,
-      de_xuat_agent: textDeXuat(dx), nguoi: n.id, nguoi_email: n.email };
+      de_xuat_agent: textDeXuat(dxKH), nguoi: n.id, nguoi_email: n.email };
     if (sk?.length) dongDuyet.skill_phien_ban = sk[0].phien_ban;
     let ins = await sb.from('tt_duyet').insert(themOrg(dongDuyet, await toChucHienTai())).select('id').single();
     if (ins.error && /skill_phien_ban/.test(ins.error.message)) { delete dongDuyet.skill_phien_ban; ins = await sb.from('tt_duyet').insert(themOrg(dongDuyet, await toChucHienTai())).select('id').single(); }
     if (ins.error) throw new Error(ins.error.message);
     // Học từ quyết định: head duyệt trong khi agent AI (lần rà soát mới nhất của bước này) đề xuất trả về
-    const { data: aiMoi } = await sb.from('tt_ai_ket_qua').select('noi_dung').eq('org_id', await toChucHienTai()).eq('lan_chay_id', lanId).eq('vong', lc.vong)
-      .eq('loai', 'ra_soat').eq('phong_ban', buoc).order('luc', { ascending: false }).limit(1);
-    const aiTraVe = !!aiMoi?.[0]?.noi_dung && /^\s*\**\s*ĐỀ XUẤT TRẢ VỀ/i.test(aiMoi[0].noi_dung);
+    const aiTraVe = dxKH.ai?.ket_luan === 'tra_ve' || dxKH.ai?.ket_luan === 'chan';
     if (quyetDinh === 'duyet' && aiTraVe && yKien.trim()) {
       await sb.from('tt_skill_goi_y').insert(themOrg({ phong_ban: buoc, lan_chay_id: lanId, nguon: `Duyệt khác agent AI · ${lc.thang}${lc.dot ? ` đợt ${lc.dot}` : ''}`,
         noi_dung: `Agent AI đề xuất trả về nhưng head đã duyệt với lý do: ${yKien.trim()}. Lần sau cân nhắc tình huống này là ngoại lệ hợp lệ nếu cùng điều kiện.` }, await toChucHienTai()));

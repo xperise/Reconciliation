@@ -1,6 +1,9 @@
 /**
- * "Agent" đề xuất cho từng bước duyệt — bản đầu chạy bằng luật cố định (không gọi AI),
- * để mọi đề xuất đều giải thích được. Bước sau sẽ thêm agent AI chat theo skill của từng head.
+ * Đề xuất cho từng bước duyệt, gồm hai nguồn:
+ *  - Luật cố định (`deXuatBuoc`): điều kiện cứng, giải thích được, quyết định có cho duyệt hay không.
+ *  - Agent AI rà soát theo skill của phòng (`raSoatBuoc` trong actions-agent, lưu `tt_ai_ket_qua` loại 'ra_soat'):
+ *    chỉ để tham khảo; `ketHopDeXuat` đặt kết luận AI cạnh luật và đánh dấu khi hai bên lệch nhau.
+ *    Head duyệt khác kết luận AI phải ghi ý kiến (kiểm ở actions.duyetBuoc).
  */
 import { CAU_HINH_MAC_DINH, coDuyet, laBuocCuoiDuyet, type QuyTrinhCauHinh } from './cau-hinh';
 
@@ -62,5 +65,37 @@ export function deXuatBuoc(buoc: string, cb: CB[], td: TD[], dy: DY[], dangChan:
   return { ket_luan: ly_do.length ? 'tra_ve' : 'duyet', ly_do, luu_y };
 }
 
-export const textDeXuat = (d: DeXuat) =>
-  `${d.ket_luan === 'duyet' ? 'Đề xuất DUYỆT' : 'Đề xuất TRẢ VỀ'}${d.ly_do.length ? ': ' + d.ly_do.join(' ') : ''}`;
+export type KetLuanAI = 'duyet' | 'tra_ve' | 'chan';
+export type DeXuatKetHop = DeXuat & { ai: { ket_luan: KetLuanAI | null; tom_tat: string; luc: string | null } | null; lech: boolean };
+
+/**
+ * Đọc kết luận ở dòng đầu kết quả rà soát AI. Prompt yêu cầu dòng đầu chỉ ghi một trong:
+ * ĐỀ XUẤT DUYỆT / ĐỀ XUẤT TRẢ VỀ (bước duyệt) hoặc KHÔNG CẦN CHẶN / NÊN CHẶN / NÊN TRẢ VỀ KẾ TOÁN (kiểm soát).
+ * Không đọc được thì trả null (không suy đoán).
+ */
+export function docKetLuanAI(text: string | null | undefined): KetLuanAI | null {
+  const dau = String(text ?? '').split('\n').map((x) => x.replace(/[*#>_`]/g, '').trim()).find((x) => x) ?? '';
+  const t = dau.normalize('NFC').toUpperCase();
+  if (/KHÔNG CẦN CHẶN/.test(t)) return 'duyet';
+  if (/NÊN CHẶN/.test(t)) return 'chan';
+  if (/TRẢ VỀ/.test(t)) return 'tra_ve';
+  if (/ĐỀ XUẤT DUYỆT/.test(t)) return 'duyet';
+  return null;
+}
+
+/** Đặt kết luận AI (nếu có) cạnh đề xuất theo luật. Lệch = AI muốn trả về/chặn khi luật cho duyệt, hoặc ngược lại. */
+export function ketHopDeXuat(luat: DeXuat, ai: { noi_dung: string; luc?: string | null } | null | undefined): DeXuatKetHop {
+  if (!ai?.noi_dung) return { ...luat, ai: null, lech: false };
+  const kl = docKetLuanAI(ai.noi_dung);
+  const tom = String(ai.noi_dung).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 4).join(' ').slice(0, 400);
+  const lech = kl !== null && (kl === 'duyet') !== (luat.ket_luan === 'duyet');
+  return { ...luat, ai: { ket_luan: kl, tom_tat: tom, luc: ai.luc ?? null }, lech };
+}
+
+const TEN_KL_AI: Record<KetLuanAI, string> = { duyet: 'duyệt / không cần chặn', tra_ve: 'trả về', chan: 'chặn' };
+
+export const textDeXuat = (d: DeXuat | DeXuatKetHop) => {
+  const luat = `${d.ket_luan === 'duyet' ? 'Đề xuất DUYỆT' : 'Đề xuất TRẢ VỀ'}${d.ly_do.length ? ': ' + d.ly_do.join(' ') : ''}`;
+  const ai = 'ai' in d && d.ai ? ` | Agent AI: ${d.ai.ket_luan ? TEN_KL_AI[d.ai.ket_luan] : 'không rõ kết luận'}${d.lech ? ' (lệch với luật)' : ''}` : '';
+  return luat + ai;
+};
