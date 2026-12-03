@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { taoChinhSachQuyTac, suaChinhSachQuyTac, xoaChinhSachQuyTac, type CapDuyet, type ChinhSachNhap } from './chinh-sach-actions';
+import { dsQuyTacThu, kiemTraChinhSachQuyTac, taoChinhSachQuyTac, suaChinhSachQuyTac, thuChinhSachQuyTac, xoaChinhSachQuyTac, type CapDuyet, type ChinhSachNhap, type KetQuaThu } from './chinh-sach-actions';
 
 type Phong = { key: string; ten: string };
 type Nguoi = { id: string; ten: string; phong: string };
@@ -29,8 +29,13 @@ export function ChinhSachQuyTacBang({ dsChinhSach, phongs, nguoi, khach }: { dsC
     set({ cap });
   };
 
+  const [canhBao, setCanhBao] = useState<string[]>([]);
   async function luu() {
     if (!dang) return;
+    const kt = await kiemTraChinhSachQuyTac(dang.id, dang.nhap);
+    if (!kt.ok) { setMsg({ ok: false, text: kt.loi }); return; }
+    setCanhBao(kt.canhBao);
+    if (kt.canhBao.length && !confirm(`Có ${kt.canhBao.length} cảnh báo (không chặn lưu):\n\n- ${kt.canhBao.join('\n- ')}\n\nVẫn lưu chính sách?`)) return;
     const r = dang.id ? await suaChinhSachQuyTac(dang.id, dang.nhap) : await taoChinhSachQuyTac(dang.nhap);
     setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã lưu.') : r.loi });
     if (r.ok) { setDang(null); location.reload(); }
@@ -137,12 +142,64 @@ export function ChinhSachQuyTacBang({ dsChinhSach, phongs, nguoi, khach }: { dsC
             })}
           </div>
 
+          {canhBao.length > 0 && <div className="callout text-[12.5px]"><b>Cảnh báo (không chặn lưu):</b><ul className="list-disc pl-5 mt-1">{canhBao.map((c, i) => <li key={i}>{c}</li>)}</ul></div>}
           <div className="flex gap-2">
+            <button className="btn btn-sm" onClick={async () => { if (!dang) return; const kt = await kiemTraChinhSachQuyTac(dang.id, dang.nhap); if (kt.ok) { setCanhBao(kt.canhBao); setMsg(kt.canhBao.length ? null : { ok: true, text: 'Không có cảnh báo.' }); } else setMsg({ ok: false, text: kt.loi }); }}>Kiểm tra</button>
             <button className="btn btn-primary btn-sm" onClick={luu}>Lưu chính sách</button>
-            <button className="btn btn-sm" onClick={() => setDang(null)}>Huỷ</button>
+            <button className="btn btn-sm" onClick={() => { setDang(null); setCanhBao([]); }}>Huỷ</button>
           </div>
         </div>
       )}
+      <ThuNghiem nguoi={nguoi} khach={khach} tenPhong={tenPhong} />
     </div>
+  );
+}
+
+/** Thử nghiệm chính sách: chọn quy tắc mẫu + người mẫu → được sửa/xoá không, chính sách nào thắng, đi qua những cấp nào. Không ghi gì. */
+function ThuNghiem({ nguoi, khach, tenPhong }: { nguoi: Nguoi[]; khach: Khach[]; tenPhong: (k: string) => string }) {
+  const [hd, setHd] = useState('');
+  const [dsQt, setDsQt] = useState<{ id: string; ma: string; phong_ban: string; noi_dung: string }[]>([]);
+  const [qt, setQt] = useState('');
+  const [ng, setNg] = useState('');
+  const [kq, setKq] = useState<KetQuaThu | null>(null);
+  const [loi, setLoi] = useState('');
+  const [dangChay, setDangChay] = useState(false);
+  return (
+    <details className="card card-pad">
+      <summary className="cursor-pointer font-semibold text-[13px]">Thử nghiệm chính sách</summary>
+      <p className="text-[12px] text-[var(--ink-3)] mt-1 mb-3">Chọn một quy tắc mẫu và một người: xem người đó có được sửa / xoá không, chính sách nào được áp (và chính sách nào bị lấn), thay đổi đi qua những cấp nào. Không ghi gì.</p>
+      <div className="grid gap-2 md:grid-cols-4 text-[12.5px]">
+        <select className="field" value={hd} onChange={async (e) => { setHd(e.target.value); setQt(''); setKq(null); setDsQt(e.target.value ? await dsQuyTacThu(e.target.value) : []); }}>
+          <option value="">Chọn khách…</option>
+          {khach.map((k) => <option key={k.id} value={k.id}>{k.ma_khach}</option>)}
+        </select>
+        <select className="field" value={qt} onChange={(e) => { setQt(e.target.value); setKq(null); }} disabled={!dsQt.length}>
+          <option value="">Chọn quy tắc…</option>
+          {dsQt.map((q) => <option key={q.id} value={q.id}>{q.ma} · {tenPhong(q.phong_ban)} · {q.noi_dung}</option>)}
+        </select>
+        <select className="field" value={ng} onChange={(e) => { setNg(e.target.value); setKq(null); }}>
+          <option value="">Chọn người…</option>
+          {nguoi.map((n) => <option key={n.id} value={n.id}>{n.ten} ({tenPhong(n.phong)})</option>)}
+        </select>
+        <button className="btn btn-primary btn-sm" disabled={!qt || !ng || dangChay} onClick={async () => { setDangChay(true); setLoi(''); const r = await thuChinhSachQuyTac(qt, ng); setDangChay(false); if (r.ok) setKq(r.kq); else setLoi(r.loi); }}>{dangChay ? 'Đang xét…' : 'Thử'}</button>
+      </div>
+      {loi && <div className="text-[12.5px] text-[var(--red)] mt-2">{loi}</div>}
+      {kq && (
+        <div className="mt-3 flex flex-col gap-3 text-[12.5px]">
+          <div className="text-[var(--ink-2)]">Quy tắc <b>{kq.quyTac.ma}</b> của {kq.quyTac.phong} · khách {kq.quyTac.khach}{kq.quyTac.hdHieuLuc ? '' : ' (hợp đồng chưa hiệu lực)'} — người thử: <b>{kq.nguoi.ten}</b> ({kq.nguoi.phong}{kq.nguoi.laAdmin ? ', admin' : ''})</div>
+          {kq.hanhDong.map((h) => (
+            <div key={h.hanh} className="rounded-[var(--r-sm)] border border-[var(--line)] p-3">
+              <div className="font-semibold mb-1">{h.hanh === 'sua' ? 'Sửa quy tắc' : h.hanh === 'xoa' ? 'Xoá quy tắc' : 'Thêm quy tắc'}</div>
+              <div>{h.ketLuan}</div>
+              {h.khac.length > 0 && <div className="text-[12px] text-[var(--ink-3)] mt-1">Cũng khớp nhưng không được áp: {h.khac.join(', ')}</div>}
+              {h.cap.length > 0 && (
+                <table className="tbl mt-2"><thead><tr><th>Cấp</th><th>Người duyệt</th><th>Ai duyệt được</th><th>Ghi chú</th></tr></thead>
+                  <tbody>{h.cap.map((c, i) => <tr key={i}><td>{c.so || ''}</td><td>{c.ten}</td><td className="text-[12px]">{c.nguoi.join(', ')}</td><td className="text-[12px]">{c.ghiChu}</td></tr>)}</tbody></table>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </details>
   );
 }

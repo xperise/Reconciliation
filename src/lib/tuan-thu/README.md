@@ -24,7 +24,7 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `cau-hinh.ts`, `cau-hinh-db.ts`: chuỗi bước duyệt bảng kê (mặc định của tổ chức, riêng theo khách — SQL 87)
 - `may-trang-thai.ts`: máy trạng thái lần chạy (lõi thuần)
 - `de-xuat.ts`: đề xuất từng bước theo luật cố định, ghép kết luận agent AI rà soát
-- `duyet-cap.ts`, `chinh-sach-quy-tac.ts`, `chuoi-tham-so.ts`: duyệt theo cấp (đề xuất sửa quy tắc, đổi tham số riêng theo khách — SQL 86)
+- `duyet-cap.ts`, `chinh-sach-quy-tac.ts`, `chuoi-tham-so.ts`: duyệt theo cấp (đề xuất sửa quy tắc, đổi tham số riêng theo khách — SQL 86); `chinh-sach-quy-tac.ts` còn có cảnh báo khi lưu và thử nghiệm chính sách (`canhBaoChinhSach`, `chinhSachKhop`)
 - `lich-su.ts`: lịch sử thay đổi của hợp đồng (so trước / sau)
 - `quy-tac-chung.ts`: quy tắc chung cho mọi khách (SQL 88): so nội dung, kế thừa khi đọc hợp đồng mới, áp bản chung mới, gợi ý nâng lên chung; trả về / không duyệt hai cấp liên tiếp (`capCanDuyetTruoc`, `xetCapLienTiep`, SQL 93)
 - `thong-tin-chung.ts`: thông tin chung và đối chiếu từng trường khi review hợp đồng mới (SQL 94)

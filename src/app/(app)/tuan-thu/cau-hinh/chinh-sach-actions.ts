@@ -29,6 +29,31 @@ function kiem(nhap: ChinhSachNhap) {
   return { ...nhap, hanh_dong: hd, cap };
 }
 
+/** Cảnh báo cho một chính sách sắp lưu (tự duyệt, cấp không còn ai, trùng phạm vi với kết quả khác). Không chặn lưu. */
+async function canhBao(org: string, id: string | null, k: ChinhSachNhap): Promise<string[]> {
+  const { canhBaoChinhSach } = await import('@/lib/tuan-thu/chinh-sach-quy-tac');
+  const { thanhVienHoatDongTheoPhong } = await import('@/lib/tuan-thu/nguoi-ngung');
+  const sb = supabaseAdmin();
+  const [{ data: ds }, { data: roles }, { data: pf }, tv] = await Promise.all([
+    sb.from('tt_chinh_sach_quy_tac').select('*').eq('org_id', org),
+    sb.from('tt_role').select('key, ten').eq('org_id', org),
+    sb.from('tt_thanh_vien').select('user_id, profiles(email, full_name)').eq('org_id', org),
+    thanhVienHoatDongTheoPhong(org),
+  ]);
+  const cu = ((ds ?? []) as any[]).find((x) => x.id === id);
+  const tenPhong = (key: string) => ((roles ?? []) as any[]).find((r) => r.key === key)?.ten ?? key;
+  const tenNguoi = (u: string) => { const t = ((pf ?? []) as any[]).find((x) => x.user_id === u); return t?.profiles?.full_name || t?.profiles?.email || 'người dùng'; };
+  return canhBaoChinhSach({ id: id ?? '__moi__', ...k, hanh_dong: k.hanh_dong as any, created_at: cu?.created_at ?? new Date().toISOString() } as any, (ds ?? []) as any[], tv, { phong: tenPhong, nguoi: tenNguoi });
+}
+
+/** Kiểm tra trước khi lưu: trả các cảnh báo để người dùng xem (không chặn). */
+export async function kiemTraChinhSachQuyTac(id: string | null, nhap: ChinhSachNhap): Promise<{ ok: true; canhBao: string[] } | { ok: false; loi: string }> {
+  try {
+    await admin();
+    return { ok: true, canhBao: await canhBao(await toChucHienTai(), id, kiem(nhap)) };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
 /** Tạo chính sách sửa quy tắc. */
 export async function taoChinhSachQuyTac(nhap: ChinhSachNhap): Promise<KQ> {
   try {
@@ -37,9 +62,10 @@ export async function taoChinhSachQuyTac(nhap: ChinhSachNhap): Promise<KQ> {
     const org = await toChucHienTai();
     const { error } = await supabaseAdmin().from('tt_chinh_sach_quy_tac').insert({ org_id: org, ten: k.ten.trim(), hop_dong_id: k.hop_dong_id || null, nguoi_loai: k.nguoi_loai, nguoi_gia_tri: k.nguoi_gia_tri, phong_quy_tac: k.phong_quy_tac, hanh_dong: k.hanh_dong, so_cap: k.so_cap, cap: k.cap, nguoi_tao: n.email });
     if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: k.ten, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap } });
+    const cb = await canhBao(org, null, k).catch(() => []);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: k.ten, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap, canh_bao: cb } });
     revalidatePath('/tuan-thu/cau-hinh');
-    return { ok: true, thongBao: 'Đã tạo chính sách.' };
+    return { ok: true, thongBao: cb.length ? `Đã tạo chính sách. Lưu ý: ${cb.join(' ')}` : 'Đã tạo chính sách.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
 
@@ -49,11 +75,12 @@ export async function suaChinhSachQuyTac(id: string, nhap: ChinhSachNhap): Promi
     const n = await admin();
     const k = kiem(nhap);
     const org = await toChucHienTai();
+    const cb = await canhBao(org, id, k).catch(() => []);
     const { error } = await supabaseAdmin().from('tt_chinh_sach_quy_tac').update({ ten: k.ten.trim(), hop_dong_id: k.hop_dong_id || null, nguoi_loai: k.nguoi_loai, nguoi_gia_tri: k.nguoi_gia_tri, phong_quy_tac: k.phong_quy_tac, hanh_dong: k.hanh_dong, so_cap: k.so_cap, cap: k.cap, updated_at: new Date().toISOString() }).eq('org_id', org).eq('id', id);
     if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: id, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap } });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: id, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap, canh_bao: cb } });
     revalidatePath('/tuan-thu/cau-hinh');
-    return { ok: true, thongBao: 'Đã lưu chính sách.' };
+    return { ok: true, thongBao: cb.length ? `Đã lưu chính sách. Lưu ý: ${cb.join(' ')}` : 'Đã lưu chính sách.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
 
@@ -143,5 +170,85 @@ export async function xoaChuoiThamSoKhach(hopDongId: string, loai: string): Prom
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_chuoi_doi_tham_so_khach', entity: 'tt_quorum_loai_khach', entityId: `${hopDongId}:${loai}` });
     revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: 'Đã bỏ chuỗi riêng; khách quay về mặc định.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+export type KetQuaThu = {
+  quyTac: { ma: string; phong: string; khach: string; hdHieuLuc: boolean };
+  nguoi: { ten: string; phong: string | null; laAdmin: boolean };
+  hanhDong: { hanh: 'them' | 'sua' | 'xoa'; ketLuan: string; apDung: string | null; khac: string[]; cap: { so: number; ten: string; nguoi: string[]; ghiChu: string }[] }[];
+};
+
+/** Quy tắc của một khách (để chọn quy tắc mẫu khi thử nghiệm chính sách). */
+export async function dsQuyTacThu(hopDongId: string): Promise<{ id: string; ma: string; phong_ban: string; noi_dung: string }[]> {
+  await admin();
+  const { data } = await supabaseAdmin().from('tt_quy_tac').select('id, ma, phong_ban, noi_dung').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hopDongId).order('ma');
+  return ((data ?? []) as any[]).map((q) => ({ ...q, noi_dung: String(q.noi_dung ?? '').slice(0, 80) }));
+}
+
+/**
+ * Thử nghiệm chính sách sửa quy tắc (không ghi gì): với quy tắc mẫu và người mẫu, cho biết từng hành động
+ * có được làm không, chính sách nào thắng (và các chính sách khớp bị lấn), đi qua những cấp nào, ai duyệt mỗi cấp.
+ * Đúng luật ở `suaQuyTac` / `xoaQuyTac`: admin làm thẳng; hợp đồng chưa hiệu lực thì phòng sở hữu sửa nháp;
+ * có chính sách khớp thì theo chính sách; không có thì phòng sở hữu tự làm, người khác không được.
+ */
+export async function thuChinhSachQuyTac(quyTacId: string, nguoiId: string): Promise<{ ok: true; kq: KetQuaThu } | { ok: false; loi: string }> {
+  try {
+    await admin();
+    const org = await toChucHienTai();
+    const sb = supabaseAdmin();
+    const { chinhSachKhop } = await import('@/lib/tuan-thu/chinh-sach-quy-tac');
+    const { nguoiCuaCap, nguoiNgung } = await import('@/lib/tuan-thu/nguoi-ngung');
+    const { data: qt } = await sb.from('tt_quy_tac').select('id, ma, phong_ban, hop_dong_id, tt_hop_dong(ma_khach, trang_thai)').eq('org_id', org).eq('id', quyTacId).maybeSingle();
+    if (!qt) throw new Error('Không tìm thấy quy tắc.');
+    const [{ data: tv }, { data: pf }, { data: q }, { data: ds }, { data: roles }] = await Promise.all([
+      sb.from('tt_thanh_vien').select('*').eq('org_id', org).eq('user_id', nguoiId).maybeSingle(),
+      sb.from('profiles').select('id, role').eq('id', nguoiId).maybeSingle(),
+      sb.from('tt_quyen').select('quyen').eq('org_id', org).eq('user_id', nguoiId),
+      sb.from('tt_chinh_sach_quy_tac').select('*').eq('org_id', org),
+      sb.from('tt_role').select('key, ten').eq('org_id', org),
+    ]);
+    const tenPhong = (k: string | null) => (k ? ((roles ?? []) as any[]).find((r) => r.key === k)?.ten ?? k : 'chưa có phòng');
+    const { data: tvAll } = await sb.from('tt_thanh_vien').select('user_id, profiles(email, full_name)').eq('org_id', org);
+    const tenNguoi = (u: string) => { const t = ((tvAll ?? []) as any[]).find((x) => x.user_id === u); return t?.profiles?.full_name || t?.profiles?.email || 'người dùng'; };
+    const phong: string | null = (tv as any)?.phong_ban ?? null;
+    const laAdmin = (pf as any)?.role === 'admin' || ((q ?? []) as any[]).some((x) => x.quyen === 'quan_tri');  // giống nguoiTT().laAdmin
+    const ngung = (await nguoiNgung(org)).has(nguoiId);
+    const hd: any = (qt as any).tt_hop_dong;
+    const hieuLuc = hd?.trang_thai === 'hieu_luc';
+    const laChuPhong = phong === (qt as any).phong_ban;
+    const out: KetQuaThu['hanhDong'] = [];
+    for (const hanh of ['sua', 'xoa'] as const) {
+      const khop = chinhSachKhop((ds ?? []) as any[], { id: nguoiId, phong }, { phongQuyTac: (qt as any).phong_ban, hopDongId: (qt as any).hop_dong_id, hanhDong: hanh }) as any[];
+      const r: KetQuaThu['hanhDong'][number] = { hanh, ketLuan: '', apDung: null, khac: khop.slice(1).map((c) => `${c.ten} (bị lấn)`), cap: [] };
+      if (ngung) r.ketLuan = 'Người này đã ngưng hoạt động: không vào được Tuân thủ.';
+      else if (laAdmin) r.ketLuan = 'Admin (hoặc có quyền quản trị): làm trực tiếp, không qua chính sách.';
+      else if (hanh !== 'sua') {
+        r.apDung = null;
+        r.ketLuan = `${hanh === 'xoa' ? 'Xoá' : 'Thêm'} quy tắc hiện chưa đi theo chính sách: ${laChuPhong ? 'phòng sở hữu được làm trực tiếp.' : 'chỉ phòng sở hữu hoặc admin.'}${khop[0] ? ` (Chính sách khớp: "${khop[0].ten}" — chưa áp cho hành động này.)` : ''}`;
+        r.khac = [];
+      }
+      else if (!hieuLuc) r.ketLuan = laChuPhong || laAdmin ? 'Hợp đồng chưa hiệu lực: phòng sở hữu sửa bản nháp trực tiếp, không qua chính sách.' : 'Hợp đồng chưa hiệu lực: chỉ phòng sở hữu quy tắc sửa bản nháp.';
+      else if (khop[0]) {
+        const c = khop[0];
+        r.apDung = c.ten;
+        if (!c.so_cap) r.ketLuan = `Được làm ngay, không cần duyệt (theo "${c.ten}").`;
+        else {
+          r.ketLuan = `Được đề xuất; thay đổi đi qua ${c.so_cap} cấp rồi mới áp dụng (theo "${c.ten}").`;
+          for (const cap of ((c.cap ?? []) as any[]).slice(0, c.so_cap)) {
+            const { ds: nd, veAdmin } = await nguoiCuaCap(org, cap);
+            const con = nd.filter((u) => u !== nguoiId);
+            const ghi = cap.che_do === 'nhan_thong_tin' ? 'Chỉ nhận thông tin, tự qua'
+              : veAdmin ? 'Người duyệt đã ngưng / phòng không còn ai: về admin'
+              : !con.length ? 'Chỉ có chính người sửa: không tự duyệt → admin duyệt thay'
+              : `Đồng ý khi: ${cap.loai === 'nguoi' ? 'người này' : cap.cach === 'all' ? 'tất cả' : cap.cach === 'majority' ? 'đa số' : 'một người'}${con.length < nd.length ? ' (không tính người sửa)' : ''}`;
+            r.cap.push({ so: cap.so, ten: cap.loai === 'nguoi' ? tenNguoi(cap.gia_tri) : `Phòng ${tenPhong(cap.gia_tri)}`, nguoi: con.map(tenNguoi), ghiChu: ghi });
+          }
+          if (r.cap.length > 1) r.cap.push({ so: 0, ten: 'Lưu ý', nguoi: [], ghiChu: 'Không ai duyệt hai cấp liên tiếp: người đã đồng ý cấp trước bị loại ở cấp sau.' });
+        }
+      } else r.ketLuan = laChuPhong ? 'Không có chính sách khớp: phòng sở hữu tự làm trực tiếp (quy định cũ).' : 'Không có chính sách khớp: không được làm (chỉ phòng sở hữu hoặc admin).';
+      out.push(r);
+    }
+    return { ok: true, kq: { quyTac: { ma: (qt as any).ma, phong: tenPhong((qt as any).phong_ban), khach: hd?.ma_khach ?? '', hdHieuLuc: hieuLuc }, nguoi: { ten: tenNguoi(nguoiId), phong: tenPhong(phong), laAdmin }, hanhDong: out } };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
