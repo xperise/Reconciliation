@@ -20,8 +20,9 @@ function kiem(nhap: ChinhSachNhap) {
   if (!nhap.ten.trim()) throw new Error('Đặt tên cho chính sách.');
   if (!nhap.nguoi_gia_tri) throw new Error('Chọn người được sửa.');
   if (!nhap.phong_quy_tac) throw new Error('Chọn quy tắc của phòng nào.');
-  const hd = (nhap.hanh_dong ?? []).filter((h) => ['them', 'sua', 'xoa'].includes(h));
-  if (!hd.length) throw new Error('Chọn ít nhất một hành động (thêm, sửa, xoá).');
+  // "them" chưa có luồng áp dụng → không lưu nữa (chính sách cũ có "them" được bỏ khi sửa)
+  const hd = (nhap.hanh_dong ?? []).filter((h) => ['sua', 'xoa'].includes(h));
+  if (!hd.length) throw new Error('Chọn ít nhất một hành động (sửa, xoá).');
   if (!(nhap.so_cap >= 0 && nhap.so_cap <= 3)) throw new Error('Số cấp duyệt từ 0 đến 3.');
   const cap = (nhap.cap ?? []).slice(0, nhap.so_cap);
   if (nhap.so_cap > 0 && cap.length !== nhap.so_cap) throw new Error('Mỗi cấp cần chọn người duyệt.');

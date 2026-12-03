@@ -7,7 +7,9 @@ type Nguoi = { id: string; ten: string; phong: string };
 type Khach = { id: string; ma_khach: string };
 type Dong = { id: string; ten: string; nguoi_loai: 'phong' | 'nguoi'; nguoi_gia_tri: string; phong_quy_tac: string; hanh_dong: string[]; hop_dong_id: string | null; so_cap: number; cap: CapDuyet[] };
 
-const HANH: [string, string][] = [['them', 'Thêm quy tắc'], ['sua', 'Sửa quy tắc'], ['xoa', 'Xoá quy tắc']];
+// "Thêm quy tắc" chưa có luồng áp dụng cho hợp đồng đã hiệu lực nên không cho chọn; chính sách cũ có "them" vẫn hiện nhãn.
+const HANH: [string, string][] = [['sua', 'Sửa quy tắc'], ['xoa', 'Xoá quy tắc']];
+const TEN_HANH: Record<string, string> = { them: 'Thêm quy tắc (chưa áp dụng)', sua: 'Sửa quy tắc', xoa: 'Xoá quy tắc' };
 const CACH: Record<string, string> = { any: 'một người bất kỳ', majority: 'đa số', all: 'tất cả' };
 
 const trong = (): ChinhSachNhap => ({ ten: '', hop_dong_id: null, nguoi_loai: 'phong', nguoi_gia_tri: '', phong_quy_tac: '', hanh_dong: ['sua'], so_cap: 0, cap: [] });
@@ -59,7 +61,7 @@ export function ChinhSachQuyTacBang({ dsChinhSach, phongs, nguoi, khach }: { dsC
                 <td>{c.nguoi_loai === 'phong' ? `Phòng ${tenPhong(c.nguoi_gia_tri)}` : tenNguoi(c.nguoi_gia_tri)}</td>
                 <td>{tenPhong(c.phong_quy_tac)}</td>
                 <td>{c.hop_dong_id ? (khach.find((k) => k.id === c.hop_dong_id)?.ma_khach ?? '1 khách') : 'Tất cả khách'}</td>
-                <td>{c.hanh_dong.map((h) => HANH.find((x) => x[0] === h)?.[1] ?? h).join(', ')}</td>
+                <td>{c.hanh_dong.map((h) => TEN_HANH[h] ?? h).join(', ')}</td>
                 <td>{c.so_cap === 0 ? 'Không cần duyệt' : `${c.so_cap} cấp`}</td>
                 <td className="whitespace-nowrap text-right">
                   <button className="btn btn-sm" onClick={() => { setDang({ id: c.id, nhap: { ten: c.ten, hop_dong_id: c.hop_dong_id, nguoi_loai: c.nguoi_loai, nguoi_gia_tri: c.nguoi_gia_tri, phong_quy_tac: c.phong_quy_tac, hanh_dong: c.hanh_dong, so_cap: c.so_cap, cap: c.cap } }); setMsg(null); }}>Sửa</button>
