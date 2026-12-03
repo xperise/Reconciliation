@@ -21,7 +21,7 @@ export default async function Page() {
   if (!n) return <p className="p-6 text-[var(--ink-2)]">Hãy đăng nhập để xem việc của bạn.</p>;
   const org = await toChucHienTai();
   const sb = supabaseAdmin();
-  const cau = await docCauHinhQuyTrinh(org);
+  const cauMacDinh = await docCauHinhQuyTrinh(org);
   const pb = n.phong_ban ?? '';
   const viec: Viec[] = [];
 
@@ -36,7 +36,11 @@ export default async function Page() {
     if (c.muc_do === 'theo_doi' || c.bo_qua || (c.giai_trinh ?? '').trim()) continue;
     moCb.set(c.lan_chay_id, (moCb.get(c.lan_chay_id) ?? 0) + 1);
   }
+  // Chuỗi duyệt bảng kê có thể riêng theo khách (SQL 87): đọc một lần cho mỗi khách
+  const cauKhach = new Map<string, Awaited<ReturnType<typeof docCauHinhQuyTrinh>>>();
+  for (const hdId of new Set(dsRun.map((r) => r.hop_dong_id as string))) cauKhach.set(hdId, await docCauHinhQuyTrinh(org, hdId));
   for (const r of dsRun) {
+    const cau = cauKhach.get(r.hop_dong_id) ?? cauMacDinh;
     if (nhomHienTai(cau, r.buoc) === null) continue;
     const ma = r.tt_hop_dong?.ma_khach ?? '';
     const ten = `${ma} · tháng ${r.thang}${r.dot ? ` · đợt ${r.dot}` : ''}`;

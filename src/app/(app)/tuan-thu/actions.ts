@@ -82,9 +82,9 @@ export async function taoLanChay(fd: FormData): Promise<KQ> {
       }
       if (bk.length) await ghiLichSuTep(lc.id, 1, 'bk_upload', bk, n.email);
       await xuLyLanChay(lc.id);
-      await baoChoPhongBan(lc.id, vaiTroChiKiemSoat(await docCauHinhQuyTrinh()) as PhongBan[], 'xu_ly');
+      await baoChoPhongBan(lc.id, vaiTroChiKiemSoat(await docCauHinhQuyTrinh(undefined, hopDongId)) as PhongBan[], 'xu_ly');
       {
-        const cau = await docCauHinhQuyTrinh();
+        const cau = await docCauHinhQuyTrinh(undefined, hopDongId);
         const dau = nhomChoDayDu(cau)[0];
         const roles = [...new Set(cau.buoc.filter((b) => (b.nhom ?? b.thuTu) === dau).map((b) => b.roleKey))];
         await thongBaoPhong(await toChucHienTai(), roles, { tieuDe: `Bảng kê ${hd.ma_khach} tháng ${thang} mới — đến lượt bạn xử lý`, noiDung: `Vòng 1. Mở lần chạy để xem cảnh báo và xử lý.`, lienKet: `/tuan-thu/chay/${lc.id}`, entity: 'tt_lan_chay', entityId: lc.id });
@@ -120,7 +120,7 @@ export async function taiLaiRaw(fd: FormData): Promise<KQ> {
     if (rawMoi.length) await ghiLichSuTep(id, lc.vong + 1, 'raw', rawMoi, n.email);
     await sb.from('tt_lan_chay').update(capNhat).eq('org_id', await toChucHienTai()).eq('id', id);
     await xuLyLanChay(id);
-    await baoChoPhongBan(id, vaiTroChiKiemSoat(await docCauHinhQuyTrinh()) as PhongBan[], 'xu_ly');
+    await baoChoPhongBan(id, vaiTroChiKiemSoat(await docCauHinhQuyTrinh(undefined, lc.hop_dong_id)) as PhongBan[], 'xu_ly');
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tai_lai_raw', entity: 'tt_lan_chay', entityId: id });
     revalidatePath(`/tuan-thu/chay/${id}`);
     return { ok: true, thongBao: 'Đã xử lý lại raw. Các duyệt trước đó cần làm lại.' };
@@ -251,7 +251,7 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
     const { data: lc } = await sb.from('tt_lan_chay').select('*').eq('org_id', await toChucHienTai()).eq('id', lanId).single();
     if (!lc) throw new Error('Không tìm thấy lần chạy.');
     if (lc.loi) throw new Error('Lần chạy đang lỗi xử lý raw, hãy tải lại raw.');
-    const cauHinh = await docCauHinhQuyTrinh();
+    const cauHinh = await docCauHinhQuyTrinh(undefined, lc.hop_dong_id);
     const ngCanh = await ngCanhLanChay(sb, lanId, lc);
     // Đưa về nhóm đang chạy (nhóm không còn bước nào chạy thì bỏ qua)
     const buocDung = chuanHoaBuoc(cauHinh, lc.buoc, ngCanh);
@@ -860,12 +860,12 @@ export async function ganThanhVien(userId: string, phongBan: string): Promise<KQ
 export async function chanLanChay(lanId: string, pb: PhongBan, lyDo: string): Promise<KQ> {
   return lam(async () => {
     const n = await batBuoc(pb);
-    const cauHinh = await docCauHinhQuyTrinh();
-    if (!coChan(cauHinh, pb)) throw new Error('Phòng này không có quyền chặn bảng kê.');
     if (!lyDo.trim()) throw new Error('Chặn phải ghi lý do.');
     const sb = supabaseAdmin();
-    const { data: lc } = await sb.from('tt_lan_chay').select('buoc').eq('org_id', await toChucHienTai()).eq('id', lanId).single();
+    const { data: lc } = await sb.from('tt_lan_chay').select('*').eq('org_id', await toChucHienTai()).eq('id', lanId).single();
     if (!lc) throw new Error('Không tìm thấy lần chạy.');
+    const cauHinh = await docCauHinhQuyTrinh(undefined, lc.hop_dong_id);
+    if (!coChan(cauHinh, pb)) throw new Error('Phòng này không có quyền chặn bảng kê.');
     if (lc.buoc === 'da_gui') throw new Error('Bảng kê đã gửi, không chặn được nữa.');
     // Chỉ chặn được khi bước của role đang chạy trong lần chạy này (theo điều kiện "chạy khi")
     const ngCanhChan = await ngCanhLanChay(sb, lanId, lc);
@@ -891,7 +891,8 @@ export async function goChan(chanId: number, ghiChu: string): Promise<KQ> {
     if (ghiChu.trim()) await sb.from('tt_skill_goi_y').insert(themOrg({ phong_ban: c.phong_ban, lan_chay_id: c.lan_chay_id, nguon: 'Chặn rồi gỡ chặn',
       noi_dung: `Từng chặn vì: ${c.ly_do} — gỡ sau khi: ${ghiChu.trim()}. Lần sau gặp tình huống tương tự, kiểm tra điều kiện gỡ này trước khi đề xuất chặn.` }, await toChucHienTai()));
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.go_chan', entity: 'tt_lan_chay', entityId: c.lan_chay_id, after: { ghiChu } });
-    await baoChoPhongBan(c.lan_chay_id, vaiTroCoDuyet(await docCauHinhQuyTrinh()) as PhongBan[], 'go_chan', `${TEN_PHONG_BAN[c.phong_ban as PhongBan]} đã gỡ chặn${ghiChu.trim() ? `: ${ghiChu.trim()}` : ''}`);
+    const { data: lcGo } = await sb.from('tt_lan_chay').select('hop_dong_id').eq('org_id', await toChucHienTai()).eq('id', c.lan_chay_id).maybeSingle();
+    await baoChoPhongBan(c.lan_chay_id, vaiTroCoDuyet(await docCauHinhQuyTrinh(undefined, lcGo?.hop_dong_id)) as PhongBan[], 'go_chan', `${TEN_PHONG_BAN[c.phong_ban as PhongBan]} đã gỡ chặn${ghiChu.trim() ? `: ${ghiChu.trim()}` : ''}`);
     revalidatePath(`/tuan-thu/chay/${c.lan_chay_id}`); revalidatePath('/tuan-thu');
     return { ok: true, thongBao: 'Đã gỡ chặn.' };
   });

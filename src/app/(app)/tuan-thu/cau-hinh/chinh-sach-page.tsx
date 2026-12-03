@@ -24,6 +24,8 @@ export default async function ChinhSachPage() {
   const { data: quyenAg } = await sb.from('tt_agent_chung_quyen').select('ma, phong_ban').eq('org_id', org);
   const { data: chuoiAg } = await sb.from('tt_agent_chung_chuoi').select('ma, cap').eq('org_id', org);
   const { data: loaiQ } = await sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet, cap').eq('org_id', org).order('loai');
+  // Chuỗi duyệt bảng kê riêng theo khách (SQL 87)
+  const { data: buocKhach, error: eBuocKhach } = await sb.from('tt_buoc_quy_trinh_khach').select('hop_dong_id, buoc').eq('org_id', org);
   // Chuỗi đổi tham số riêng theo khách (SQL 86); chưa chạy SQL thì báo trên màn hình
   const { data: chuoiKhach, error: eChuoiKhach } = await sb.from('tt_quorum_loai_khach').select('hop_dong_id, loai, can_duyet, cap').eq('org_id', org);
   const nguoi = ((tv ?? []) as any[]).map((t) => ({ id: t.user_id as string, ten: (t.profiles?.full_name || t.profiles?.email || t.user_id) as string, phong: t.phong_ban as string }));
@@ -35,7 +37,7 @@ export default async function ChinhSachPage() {
         nguoi={nguoi}
         khach={(hds ?? []) as any[]}
       />
-      <DuyetBangKe buocDau={cau.buoc as any[]} roles={cau.roles.map((r: any) => ({ key: r.key, ten: r.ten, kichHoat: !!r.kichHoat }))} phongs={(roles ?? []) as any[]} nguoi={nguoi} />
+      <DuyetBangKe buocDau={cau.buoc as any[]} roles={cau.roles.map((r: any) => ({ key: r.key, ten: r.ten, kichHoat: !!r.kichHoat }))} phongs={(roles ?? []) as any[]} nguoi={nguoi} khach={(hds ?? []) as any[]} rieng={((buocKhach ?? []) as any[]).map((x) => ({ hop_dong_id: x.hop_dong_id, buoc: (x.buoc ?? []) as any[] }))} thieuBang={!!eBuocKhach} />
       <AgentChungChinhSach
         ds={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten, phongDuocDeXuat: ((quyenAg ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban), cap: (((chuoiAg ?? []) as any[]).find((x) => x.ma === ma)?.cap ?? []) as any[] }))}
         phongs={(roles ?? []) as any[]}

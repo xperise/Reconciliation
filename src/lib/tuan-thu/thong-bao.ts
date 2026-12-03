@@ -11,11 +11,11 @@ import { docCauHinhQuyTrinh } from './cau-hinh-db';
  * thông báo hỏng không được làm gãy luồng duyệt.
  */
 export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu_ly' | 'cho_ceo' | 'chan' | 'go_chan', ghiChu?: string) {
-  const cauHinh = await docCauHinhQuyTrinh();
   try {
     const sb = supabaseAdmin();
-    const { data: lc } = await sb.from('tt_lan_chay').select('thang, dot, tong_hop, org_id, tt_hop_dong(ma_khach)').eq('id', lanId).single();
+    const { data: lc } = await sb.from('tt_lan_chay').select('thang, dot, tong_hop, org_id, hop_dong_id, tt_hop_dong(ma_khach)').eq('id', lanId).single();
     if (!lc) return;
+    const cauHinh = await docCauHinhQuyTrinh(lc.org_id, lc.hop_dong_id);
     const ky = `${(lc as any).tt_hop_dong?.ma_khach} ${nhanThang(lc.thang, lc.dot)}`;
     const link = `/tuan-thu/chay/${lanId}`;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';

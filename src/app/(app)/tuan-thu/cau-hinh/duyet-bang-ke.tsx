@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { luuCauHinh, type BuocNhap, type RoleNhap } from './cau-hinh-actions';
+import { luuCauHinh, luuDuyetBangKeKhach, xoaDuyetBangKeKhach, type BuocNhap, type RoleNhap } from './cau-hinh-actions';
 
 type Phong = { key: string; ten: string };
 type Nguoi = { id: string; ten: string; phong: string };
@@ -27,8 +27,19 @@ function cacTuBuoc(buoc: BuocDau[]): Cap[] {
 }
 
 /** Duyệt bảng kê: tối đa 3 cấp, mỗi cấp chọn phòng hoặc người, cách đồng ý, cần duyệt hay chỉ nhận thông tin. */
-export function DuyetBangKe({ buocDau, roles, phongs, nguoi }: { buocDau: BuocDau[]; roles: RoleNhap[]; phongs: Phong[]; nguoi: Nguoi[] }) {
+export type BuocKhach = { hop_dong_id: string; buoc: BuocDau[] };
+
+export function DuyetBangKe({ buocDau, roles, phongs, nguoi, khach = [], rieng = [], thieuBang = false }: { buocDau: BuocDau[]; roles: RoleNhap[]; phongs: Phong[]; nguoi: Nguoi[]; khach?: { id: string; ma_khach: string }[]; rieng?: BuocKhach[]; thieuBang?: boolean }) {
+  // Phạm vi: '' = mặc định cho mọi khách; id hợp đồng = chuỗi riêng của khách đó (SQL 87)
+  const [phamVi, setPhamVi] = useState('');
   const [caps, setCaps] = useState<Cap[]>(() => cacTuBuoc(buocDau));
+  const coRieng = (id: string) => rieng.some((r) => r.hop_dong_id === id);
+  const doiPhamVi = (id: string) => {
+    setPhamVi(id); setMsg(null);
+    const r = rieng.find((x) => x.hop_dong_id === id);
+    setCaps(cacTuBuoc(r ? r.buoc : buocDau));
+  };
+  const tenKhach = (id: string) => khach.find((k) => k.id === id)?.ma_khach ?? id;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [dang, setDang] = useState(false);
   const sua = (i: number, p: Partial<Cap>) => setCaps(caps.map((c, j) => (j === i ? { ...c, ...p } : c)));
@@ -51,18 +62,34 @@ export function DuyetBangKe({ buocDau, roles, phongs, nguoi }: { buocDau: BuocDa
       } as BuocNhap;
     });
     setDang(true);
-    const r = await luuCauHinh({ roles, buoc });
+    const r = phamVi ? await luuDuyetBangKeKhach(phamVi, buoc) : await luuCauHinh({ roles, buoc });
     setDang(false);
-    if (r.ok) { setMsg({ ok: true, text: 'Đã lưu chính sách duyệt bảng kê.' }); location.reload(); }
+    if (r.ok) { setMsg({ ok: true, text: r.thongBao ?? 'Đã lưu chính sách duyệt bảng kê.' }); location.reload(); }
     else setMsg({ ok: false, text: r.loi.join(' ') });
+  }
+  async function boRieng() {
+    if (!phamVi || !confirm(`Bỏ chuỗi duyệt riêng của ${tenKhach(phamVi)}? Khách sẽ theo chuỗi mặc định.`)) return;
+    const r = await xoaDuyetBangKeKhach(phamVi);
+    if (r.ok) location.reload(); else setMsg({ ok: false, text: r.loi.join(' ') });
   }
 
   return (
     <section className="card card-pad flex flex-col gap-4">
       <div>
         <h2 className="card-title mb-1">Ai duyệt bảng kê trước khi gửi khách</h2>
-        <p className="text-[12px] text-[var(--ink-3)]">Mỗi cấp là một bước: duyệt theo phòng hoặc theo người cụ thể. Cấp "chỉ nhận thông tin" không chặn việc. Hiện áp dụng chung cho cả tổ chức; phạm vi riêng theo khách chưa hỗ trợ cho bước này.</p>
+        <p className="text-[12px] text-[var(--ink-3)]">Mỗi cấp là một bước: duyệt theo phòng hoặc theo người cụ thể. Cấp "chỉ nhận thông tin" không chặn việc. Chọn phạm vi: mặc định cho mọi khách, hoặc chuỗi riêng của một khách (khách riêng thắng mặc định).</p>
       </div>
+      <div className="flex flex-wrap items-end gap-3 text-[12.5px]">
+        <label className="flex flex-col gap-1 text-[12px]">Phạm vi
+          <select className="field" value={phamVi} onChange={(e) => doiPhamVi(e.target.value)}>
+            <option value="">Mặc định cho tất cả khách</option>
+            {khach.map((k) => <option key={k.id} value={k.id}>{k.ma_khach}{coRieng(k.id) ? ' (đang có chuỗi riêng)' : ''}</option>)}
+          </select></label>
+        {phamVi && !coRieng(phamVi) && <span className="text-[var(--ink-3)]">Khách này đang theo mặc định; lưu để tạo chuỗi riêng.</span>}
+        {phamVi && coRieng(phamVi) && <button className="btn btn-sm" onClick={boRieng}>Bỏ chuỗi riêng</button>}
+      </div>
+      {rieng.length > 0 && <div className="text-[12px] text-[var(--ink-3)]">Khách có chuỗi riêng: {rieng.map((r) => tenKhach(r.hop_dong_id)).join(', ')}.</div>}
+      {phamVi && thieuBang && <div className="text-[12.5px] text-[var(--red)]">Cần chạy SQL 87 (87_tuan_thu_duyet_bang_ke_theo_khach.sql) trước khi lưu chuỗi riêng.</div>}
       {caps.length === 0 && <div className="text-[12.5px] text-[var(--ink-3)]">Chưa có cấp nào. Bảng kê đi thẳng tới bước gửi.</div>}
       {caps.map((c, i) => (
         <div key={i} className="rounded-[var(--r-sm)] border border-[var(--line)] p-3 flex flex-col gap-3">
@@ -96,7 +123,7 @@ export function DuyetBangKe({ buocDau, roles, phongs, nguoi }: { buocDau: BuocDa
       ))}
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn btn-sm" disabled={caps.length >= 3} onClick={them}>+ Thêm cấp (tối đa 3)</button>
-        <button className="btn btn-sm btn-primary" disabled={dang} onClick={luu}>{dang ? 'Đang lưu…' : 'Lưu chính sách duyệt bảng kê'}</button>
+        <button className="btn btn-sm btn-primary" disabled={dang} onClick={luu}>{dang ? 'Đang lưu…' : phamVi ? `Lưu chuỗi riêng của ${tenKhach(phamVi)}` : 'Lưu chính sách duyệt bảng kê'}</button>
         {msg && <span className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</span>}
       </div>
     </section>

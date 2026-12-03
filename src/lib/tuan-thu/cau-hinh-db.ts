@@ -7,7 +7,34 @@ import { toChucHienTai } from './to-chuc-server';
  * Dự phòng: bảng chưa có, rỗng, lỗi đọc, hoặc cấu hình không hợp lệ → dùng CAU_HINH_MAC_DINH
  * (đúng hành vi VCB hiện tại), không làm hỏng luồng bảng kê.
  */
-export async function docCauHinhQuyTrinh(org?: string): Promise<QuyTrinhCauHinh> {
+export async function docCauHinhQuyTrinh(org?: string, hopDongId?: string | null): Promise<QuyTrinhCauHinh> {
+  const c = await docCauHinhMacDinh(org);
+  return hopDongId ? apChuoiKhach(c, org, hopDongId) : c;
+}
+
+/**
+ * Chuỗi duyệt bảng kê riêng của một khách (SQL 87, tt_buoc_quy_trinh_khach): thay danh sách bước, giữ các role của tổ chức.
+ * Không có dòng, chưa chạy SQL 87, hoặc chuỗi riêng không hợp lệ → dùng chuỗi mặc định.
+ */
+async function apChuoiKhach(c: QuyTrinhCauHinh, org: string | undefined, hopDongId: string): Promise<QuyTrinhCauHinh> {
+  try {
+    const o = org ?? (await toChucHienTai());
+    const { data, error } = await supabaseAdmin().from('tt_buoc_quy_trinh_khach').select('buoc').eq('org_id', o).eq('hop_dong_id', hopDongId).maybeSingle();
+    if (error || !data || !Array.isArray(data.buoc) || !data.buoc.length) return c;
+    const rieng: QuyTrinhCauHinh = { ...c, buoc: (data.buoc as any[]).map((b, i) => ({
+      key: chuanHoaMa(b.key ?? `cap_${i + 1}`), thuTu: b.thuTu ?? b.nhom ?? i + 1, roleKey: chuanHoaMa(b.roleKey), mode: b.mode ?? 'any',
+      ketQua: b.ketQua ?? ['duyet', 'tra_ve', 'chan'], nhom: b.nhom ?? i + 1, nguoi: b.nguoi ?? null, suaDoi: b.suaDoi !== false,
+      yeuCauDuyet: b.yeuCauDuyet !== false, chayKhi: b.chayKhi ?? 'luon',
+    })) };
+    const loi = kiemTraCauHinh(rieng);
+    if (loi.length) { console.warn('[tuan-thu] chuỗi duyệt riêng của khách không hợp lệ, dùng mặc định:', hopDongId, loi); return c; }
+    return rieng;
+  } catch {
+    return c;
+  }
+}
+
+async function docCauHinhMacDinh(org?: string): Promise<QuyTrinhCauHinh> {
   try {
     const sb = supabaseAdmin();
     const o = org ?? (await toChucHienTai());

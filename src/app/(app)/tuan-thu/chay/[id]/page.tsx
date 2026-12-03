@@ -59,7 +59,7 @@ export default async function Page({ params }: { params: { id: string } }) {
   const th: any = lc.tong_hop ?? {};
   const daDuyet = (b: string) => dyVong.find((d) => d.buoc === b && d.quyet_dinh === 'duyet');
   const daFormat = lc.che_do === 'da_format';
-  const cauHinh = await docCauHinhQuyTrinh();
+  const cauHinh = await docCauHinhQuyTrinh(undefined, lc.hop_dong_id);
   const dx = (b: string) => deXuatBuoc(b, canhBao, thayDoi, dyVong, laBuocCuoiDuyet(cauHinh, b) ? dangChanDs : [], { chuaChonBan: daFormat && !lc.ban_gui, banGui: lc.ban_gui }, cauHinh);
   const chuaXn = thayDoi.filter((t) => !t.xac_nhan && !t.bo_qua).length;
   const suaKeToan = duocLam(n, 'ke_toan') && lc.buoc === 'cho_ke_toan';
