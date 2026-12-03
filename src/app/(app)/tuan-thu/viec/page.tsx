@@ -74,29 +74,30 @@ export default async function Page() {
 
   // 3) Đề xuất sửa đổi đang chờ phòng mình đồng ý
   if (pb) {
-    const { data: sds } = await sb.from('tt_sua_doi').select('id, hop_dong_id, ma_quy_tac, so, trang_thai').eq('org_id', org).eq('trang_thai', 'cho_duyet');
-    const dsSd = (sds ?? []) as any[];
+    // Đề xuất có chuỗi cấp ở mục 7; ở đây chỉ đường theo phòng (quyết định tính theo vòng, SQL 95)
+    const { data: sds } = await sb.from('tt_sua_doi').select('*').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    const dsSd = ((sds ?? []) as any[]).filter((x) => !(x.tong_cap > 0));
     if (dsSd.length) {
-      const { data: dy } = await sb.from('tt_sua_doi_duyet').select('sua_doi_id, phong_ban').eq('org_id', org).eq('phong_ban', pb).in('sua_doi_id', dsSd.map((x) => x.id));
-      const daDy = new Set((dy ?? []).map((x: any) => x.sua_doi_id));
+      const { data: dy } = await sb.from('tt_sua_doi_duyet').select('*').eq('org_id', org).eq('phong_ban', pb).eq('cap', 0).in('sua_doi_id', dsSd.map((x) => x.id));
+      const vongCua = new Map(dsSd.map((x) => [x.id, x.vong ?? 1]));
+      const daDy = new Set(((dy ?? []) as any[]).filter((x) => (x.vong ?? 1) === vongCua.get(x.sua_doi_id)).map((x) => x.sua_doi_id));
       for (const sd of dsSd) if (!daDy.has(sd.id)) viec.push({ ma: 'sua_doi', tieuDe: `Đồng ý sửa đổi SĐ-${String(sd.so).padStart(2, '0')} · ${sd.ma_quy_tac}`, chiTiet: `${TEN_PHONG_BAN[pb] ?? pb} chưa đồng ý`, href: `/tuan-thu/quy-tac/${sd.hop_dong_id}?ma=${sd.ma_quy_tac}#sua-doi`, uuTien: 1 });
     }
   }
 
   // 5) Đề xuất sửa quy tắc đang chờ tôi duyệt ở cấp hiện tại
   {
-    const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
-    const { data: dxQt } = await sb.from('tt_de_xuat_quy_tac').select('id, quy_tac_id, nguoi_de_xuat_id, chinh_sach_id, cap_cho').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    const { idTheoEmail, xetNguoiDuyetCap } = await import('@/lib/tuan-thu/duyet-luong');
+    const { data: dxQt } = await sb.from('tt_de_xuat_quy_tac').select('*, tt_de_xuat_quy_tac_duyet(*)').eq('org_id', org).eq('trang_thai', 'cho_duyet');
     const csIds = [...new Set(((dxQt ?? []) as any[]).map((d) => d.chinh_sach_id).filter(Boolean))];
     const { data: css } = csIds.length ? await sb.from('tt_chinh_sach_quy_tac').select('id, cap').in('id', csIds) : { data: [] as any[] };
     const csMap = new Map(((css ?? []) as any[]).map((c) => [c.id, c]));
-    const admin = n.laAdmin || n.quyen.includes('quan_tri');
     for (const d of (dxQt ?? []) as any[]) {
-      if (d.nguoi_de_xuat_id === n.id) continue;
-      const cap = ((csMap.get(d.chinh_sach_id)?.cap ?? []) as any[]).find((c) => c.so === d.cap_cho);
-      if (!cap) continue;
-      const duoc = await nguoiDuocDuyetCap(org, cap);
-      if (duoc.includes(n.id) || admin) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: 'Đề xuất sửa quy tắc chờ bạn duyệt', chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
+      const dyAll = (d.tt_de_xuat_quy_tac_duyet ?? []) as any[];
+      if (dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email)) continue;
+      const x = await xetNguoiDuyetCap(org, n, (csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], d.cap_cho, d.nguoi_de_xuat_id,
+        (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
+      if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: 'Đề xuất sửa quy tắc chờ bạn duyệt', chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
     }
   }
 
@@ -104,27 +105,36 @@ export default async function Page() {
   {
     const { deXuatAgentChoToi } = await import('../agent/chung-actions');
     for (const d of await deXuatAgentChoToi(org, n)) viec.push({ ma: 'agent_chung', tieuDe: `Đề xuất sửa agent "${d.ma}" chờ bạn duyệt`, chiTiet: `Cấp ${d.cap} · mở Quản lý Agent để quyết định`, href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
+    const { data: traVeAg } = await sb.from('tt_agent_chung_de_xuat').select('id, ma, ly_do_duyet').eq('org_id', org).eq('trang_thai', 'tra_ve').eq('nguoi_email', n.email ?? '');
+    for (const d of (traVeAg ?? []) as any[]) viec.push({ ma: 'agent_chung', tieuDe: `Đề xuất sửa agent "${d.ma}" bị trả về`, chiTiet: d.ly_do_duyet ? `Lý do: ${d.ly_do_duyet}` : 'Sửa rồi gửi lại', href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
   }
 
-  // 7) Đề xuất đổi tham số có chuỗi cấp đang chờ tôi duyệt ở cấp hiện tại
+  // 7) Đề xuất đổi tham số có chuỗi cấp đang chờ tôi duyệt ở cấp hiện tại (không duyệt hai cấp liên tiếp, theo vòng) + đề xuất của tôi bị trả về
   {
     const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
     const { chuoiCuaDeXuat } = await import('@/lib/tuan-thu/chuoi-tham-so');
-    // select('*'): cột chuoi chỉ có sau SQL 86
-    const { data: sds } = await sb.from('tt_sua_doi').select('*').eq('org_id', org).eq('trang_thai', 'cho_duyet').gt('tong_cap', 0);
+    const { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep } = await import('@/lib/tuan-thu/quy-tac-chung');
+    // select('*'): cột chuoi chỉ có sau SQL 86, vong sau SQL 95
+    const { data: sds } = await sb.from('tt_sua_doi').select('*, tt_sua_doi_duyet(*)').eq('org_id', org).in('trang_thai', ['cho_duyet', 'tra_ve']);
     const dsSd = (sds ?? []) as any[];
-    const loais = [...new Set(dsSd.map((d) => d.loai))];
+    for (const d of dsSd.filter((x) => x.trang_thai === 'tra_ve' && x.de_xuat_boi === n.id)) {
+      const tv = ((d.tt_sua_doi_duyet ?? []) as any[]).filter((x) => x.quyet_dinh === 'tra_ve').sort((a, b) => String(b.luc).localeCompare(String(a.luc)))[0];
+      viec.push({ ma: 'doi_tham_so', tieuDe: `Đề xuất đổi tham số SĐ-${String(d.so).padStart(2, '0')} bị trả về`, chiTiet: tv?.y_kien ? `Lý do: ${tv.y_kien}` : 'Sửa rồi gửi lại', href: `/tuan-thu/quy-tac/${d.hop_dong_id}#sua-doi`, uuTien: 1 });
+    }
+    const choCap = dsSd.filter((x) => x.trang_thai === 'cho_duyet' && x.tong_cap > 0);
+    const loais = [...new Set(choCap.map((d) => d.loai))];
     const { data: lqs } = loais.length ? await sb.from('tt_quorum_loai').select('loai, cap').eq('org_id', org).in('loai', loais) : { data: [] as any[] };
     const admin = n.laAdmin || n.quyen.includes('quan_tri');
-    for (const d of dsSd) {
+    for (const d of choCap) {
       if (d.de_xuat_boi === n.id) continue;
       const chuoi = chuoiCuaDeXuat(d, (((lqs ?? []) as any[]).find((x) => x.loai === d.loai)?.cap ?? []) as any[]);
       const cap = chuoi.find((c) => c.so === d.cap_cho);
       if (!cap) continue;
-      const duoc = await nguoiDuocDuyetCap(org, cap);
-      if (!duoc.includes(n.id) && !admin) continue;
-      const { data: daQd } = await sb.from('tt_sua_doi_duyet').select('duyet_id').eq('org_id', org).eq('sua_doi_id', d.id).eq('cap', d.cap_cho).eq('nguoi', n.id).limit(1);
-      if ((daQd ?? []).length) continue;
+      const dy = quyetCuaVong((d.tt_sua_doi_duyet ?? []) as any[], d.vong);
+      if (dy.some((x) => x.cap === d.cap_cho && x.nguoi === n.id)) continue;
+      const truoc = capCanDuyetTruoc(chuoi, d.cap_cho);
+      const daTruoc = truoc ? dy.filter((x) => x.cap === truoc.so && x.quyet_dinh === 'dong_y').map((x) => x.nguoi) : [];
+      if (!xetCapLienTiep(await nguoiDuocDuyetCap(org, cap), d.de_xuat_boi, daTruoc, n.id, admin).choPhep) continue;
       viec.push({ ma: 'doi_tham_so', tieuDe: 'Đề xuất đổi tham số chờ bạn duyệt', chiTiet: `SĐ-${String(d.so).padStart(2, '0')} · ${d.ma_quy_tac} · cấp ${d.cap_cho} · mở Sửa đổi quy tắc của khách để quyết định`, href: `/tuan-thu/quy-tac/${d.hop_dong_id}#sua-doi`, uuTien: 1 });
     }
   }

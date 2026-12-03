@@ -53,7 +53,7 @@ export async function KhoiLichSu({ hd }: { hd: any }) {
     });
     for (const d of (s.tt_sua_doi_duyet ?? []) as any[]) {
       if (d.cap === 0 && d.y_kien === 'Phòng đề xuất') continue;
-      suaDoi.push({ luc: d.luc, loai: 'sua_doi', tieuDe: `${ma}: ${QD[d.quyet_dinh] ?? d.quyet_dinh}${d.cap > 0 ? ` (cấp ${d.cap})` : ` (phòng ${d.phong_ban})`}`, nguoi: ten(d.nguoi), ghiChu: d.y_kien, khac: [] });
+      suaDoi.push({ luc: d.luc, loai: 'sua_doi', tieuDe: `${ma}: ${QD[d.quyet_dinh] ?? d.quyet_dinh}${d.cap > 0 ? ` (cấp ${d.cap})` : ` (phòng ${d.phong_ban})`}${(d.vong ?? 1) > 1 ? ` · vòng ${d.vong}` : ''}`, nguoi: ten(d.nguoi), ghiChu: d.y_kien, khac: [] });
     }
   }
   const deXuat: MucLichSu[] = [];

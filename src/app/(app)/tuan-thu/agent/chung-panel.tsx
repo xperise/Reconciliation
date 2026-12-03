@@ -1,14 +1,14 @@
 'use client';
 import { useState } from 'react';
-import { deXuatAgentChung, duyetDeXuatAgentChung, suaAgentChungTrucTiep, tuChoiDeXuatAgentChung } from './chung-actions';
+import { deXuatAgentChung, guiLaiDeXuatAgentChung, quyetDinhDeXuatAgent, suaAgentChungTrucTiep } from './chung-actions';
 
 export type MucAgentChung = { ma: string; ten: string; mo_ta: string; phien_ban: number; noi_dung: string; quyen: 'admin' | 'de_xuat' | null; lichSu: { phien_ban: number; ly_do: string | null; luc: string }[] };
-export type DeXuat = { id: number; ma: string; noi_dung_moi: string; ly_do: string; phong_ban: string; nguoi_email: string | null; luc: string };
+export type DeXuat = { id: number; ma: string; noi_dung_moi: string; ly_do: string; phong_ban: string; nguoi_email: string | null; luc: string; trangThai: string; capCho: number; tongCap: number; lyDoDuyet: string; choToi: boolean; capTruoc: number | null; laCuaToi: boolean };
 
 const TEN_PHONG: Record<string, string> = { ke_toan: 'Kế toán', demand: 'Demand', supply: 'Supply', ceo: 'CEO', admin: 'Admin' };
 
 /** Agent dùng chung: xem skill, lịch sử, đề xuất sửa (nếu được phân quyền), admin sửa trực tiếp hoặc duyệt đề xuất. */
-export function AgentChungPanel({ items, dangCho, laAdmin }: { items: MucAgentChung[]; dangCho: DeXuat[]; laAdmin: boolean }) {
+export function AgentChungPanel({ items, dangCho }: { items: MucAgentChung[]; dangCho: DeXuat[] }) {
   const [thongBao, setThongBao] = useState('');
   const [loi, setLoi] = useState('');
   const bao = (kq: { ok: boolean; thongBao?: string; loi?: string }) => { if (kq.ok) { setThongBao(kq.thongBao ?? 'Xong.'); setLoi(''); location.reload(); } else { setLoi(kq.loi ?? 'Lỗi'); setThongBao(''); } };
@@ -17,9 +17,9 @@ export function AgentChungPanel({ items, dangCho, laAdmin }: { items: MucAgentCh
       {(thongBao || loi) && <div className={`callout text-[12.5px] ${loi ? 'callout-high' : ''}`}>{loi || thongBao}</div>}
       {items.map((m) => <AgentCard key={m.ma} m={m} bao={bao} />)}
       <section className="card card-pad">
-        <h2 className="card-title mb-2">Đề xuất đang chờ duyệt</h2>
+        <h2 className="card-title mb-2">Đề xuất đang chờ duyệt / trả về</h2>
         {dangCho.length === 0 ? <p className="empty">Không có đề xuất chờ duyệt.</p> : dangCho.map((d) => (
-          <DeXuatRow key={d.id} d={d} laAdmin={laAdmin} bao={bao} />))}
+          <DeXuatRow key={d.id} d={d} bao={bao} />))}
       </section>
     </div>
   );
@@ -69,17 +69,30 @@ function AgentCard({ m, bao }: { m: MucAgentChung; bao: (k: any) => void }) {
   );
 }
 
-function DeXuatRow({ d, laAdmin, bao }: { d: DeXuat; laAdmin: boolean; bao: (k: any) => void }) {
+function DeXuatRow({ d, bao }: { d: DeXuat; bao: (k: any) => void }) {
   const [lyDo, setLyDo] = useState('');
+  const [noiDung, setNoiDung] = useState(d.noi_dung_moi);
+  const [dangGui, setDangGui] = useState(false);
+  const chay = async (f: () => Promise<any>) => { setDangGui(true); try { bao(await f()); } finally { setDangGui(false); } };
+  const can = (msg: string) => { if (!lyDo.trim()) { bao({ ok: false, loi: msg }); return false; } return true; };
   return (
     <div className="border-t border-[var(--line)] py-3 flex flex-col gap-2">
-      <div className="text-[12px] text-[var(--ink-3)]">{d.ma} · {TEN_PHONG[d.phong_ban] ?? d.phong_ban} · {d.nguoi_email} · {new Date(d.luc).toLocaleString('vi-VN')}</div>
+      <div className="text-[12px] text-[var(--ink-3)]">{d.ma} · {TEN_PHONG[d.phong_ban] ?? d.phong_ban} · {d.nguoi_email} · {new Date(d.luc).toLocaleString('vi-VN')}
+        {' · '}{d.trangThai === 'tra_ve' ? <span className="pill pill-watch">Trả về người đề xuất</span> : d.tongCap > 0 ? <span className="pill pill-neutral">Chờ cấp {d.capCho}/{d.tongCap}</span> : <span className="pill pill-neutral">Chờ admin</span>}</div>
       <div className="text-[12.5px]"><b>Lý do:</b> {d.ly_do}</div>
-      <pre className="whitespace-pre-wrap text-[12px] bg-[var(--surface-2)] rounded-[var(--r-sm)] p-2">{d.noi_dung_moi}</pre>
-      {laAdmin && <div className="flex gap-2 flex-wrap items-center">
-        <input className="field" placeholder="Ghi chú khi duyệt hoặc lý do từ chối" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
-        <button className="btn btn-primary btn-sm" onClick={async () => bao(await duyetDeXuatAgentChung(d.id, lyDo))}>Duyệt thành phiên bản mới</button>
-        <button className="btn btn-sm" onClick={async () => bao(await tuChoiDeXuatAgentChung(d.id, lyDo))}>Từ chối</button>
+      {d.trangThai === 'tra_ve' && d.lyDoDuyet && <div className="callout text-[12.5px]"><b>Lý do trả về:</b> {d.lyDoDuyet}</div>}
+      {!(d.trangThai === 'tra_ve' && d.laCuaToi) && <pre className="whitespace-pre-wrap text-[12px] bg-[var(--surface-2)] rounded-[var(--r-sm)] p-2">{d.noi_dung_moi}</pre>}
+      {d.trangThai === 'tra_ve' && d.laCuaToi && <div className="flex flex-col gap-2">
+        <textarea className="field text-[12.5px]" rows={6} value={noiDung} onChange={(e) => setNoiDung(e.target.value)} />
+        <input className="field" placeholder="Ghi chú khi gửi lại (đã sửa gì)" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+        <div><button className="btn btn-primary btn-sm" disabled={dangGui} onClick={() => chay(() => guiLaiDeXuatAgentChung(d.id, noiDung, lyDo))}>Sửa và gửi lại</button></div>
+      </div>}
+      {d.choToi && <div className="flex gap-2 flex-wrap items-center">
+        <input className="field" placeholder="Ghi chú khi duyệt; bắt buộc khi từ chối / trả về" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
+        <button className="btn btn-primary btn-sm" disabled={dangGui} onClick={() => chay(() => quyetDinhDeXuatAgent(d.id, 'dong_y', lyDo))}>{d.tongCap > 0 && d.capCho < d.tongCap ? `Đồng ý cấp ${d.capCho}` : 'Duyệt thành phiên bản mới'}</button>
+        <button className="btn btn-sm" disabled={dangGui} onClick={() => can('Ghi lý do từ chối.') && chay(() => quyetDinhDeXuatAgent(d.id, 'tu_choi', lyDo))}>Từ chối</button>
+        {d.capTruoc != null && <button className="btn btn-sm" disabled={dangGui} onClick={() => can('Ghi lý do trả về.') && chay(() => quyetDinhDeXuatAgent(d.id, 'tra_ve', lyDo, 'cap_truoc'))}>Trả về cấp {d.capTruoc}</button>}
+        <button className="btn btn-sm" disabled={dangGui} onClick={() => can('Ghi lý do trả về.') && chay(() => quyetDinhDeXuatAgent(d.id, 'tra_ve', lyDo, 'nguoi_de_xuat'))}>Trả về người đề xuất</button>
       </div>}
     </div>
   );

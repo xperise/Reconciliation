@@ -1,0 +1,47 @@
+import { supabaseAdmin } from '@/lib/supabase/admin';
+
+/**
+ * Tiện ích chung cho luồng duyệt theo cấp (đề xuất sửa quy tắc, agent dùng chung, đổi tham số, quy tắc chung).
+ * Luật thuần (cấp trước, không duyệt hai cấp liên tiếp) ở `quy-tac-chung.ts`: `capCanDuyetTruoc`, `xetCapLienTiep`.
+ */
+
+/** Id người dùng từ danh sách email (bảng ghi duyệt cũ lưu email). */
+export async function idTheoEmail(emails: (string | null | undefined)[]): Promise<string[]> {
+  const ds = Array.from(new Set(emails.filter(Boolean) as string[]));
+  if (!ds.length) return [];
+  const { data } = await supabaseAdmin().from('profiles').select('id').in('email', ds);
+  return ((data ?? []) as any[]).map((p) => p.id);
+}
+
+/** Ghi một dòng; cột mới (migration chưa chạy) gây lỗi thì ghi lại không có các cột đó. */
+export async function chenCoDuPhong(bang: string, dong: Record<string, unknown>, cotMoi: string[]): Promise<{ error: { message: string } | null }> {
+  const sb = supabaseAdmin();
+  const { error } = await sb.from(bang).insert(dong);
+  if (!error || !cotMoi.some((c) => error.message.includes(c))) return { error };
+  const bot = { ...dong };
+  for (const c of cotMoi) delete bot[c];
+  return sb.from(bang).insert(bot);
+}
+
+export const CAN_SQL_95 = 'Cần chạy SQL 95 (95_tuan_thu_tra_ve_luong_chung.sql) trên Supabase.';
+
+/**
+ * Người này có duyệt được cấp hiện tại không (để hiện nút / Việc của tôi), theo cùng luật với lúc quyết định:
+ * thuộc người duyệt của cấp (hoặc admin), không phải người đề xuất, không duyệt hai cấp liên tiếp.
+ * `dongYCuaCap(so)` trả id những người đã đồng ý ở cấp `so`. Trả thêm số cấp trước để hiện nút "Trả về cấp trước".
+ */
+export async function xetNguoiDuyetCap(
+  org: string, n: { id: string; laAdmin: boolean; quyen?: string[] },
+  dsCap: { so: number; can?: boolean; loai?: string; gia_tri?: string }[], capCho: number, nguoiDeXuatId: string | null | undefined,
+  dongYCuaCap: (so: number) => Promise<string[]> | string[],
+): Promise<{ choPhep: boolean; capTruoc: number | null }> {
+  const { capCanDuyetTruoc, xetCapLienTiep } = await import('./quy-tac-chung');
+  const { nguoiCuaCap } = await import('./nguoi-ngung');
+  const cap = dsCap.find((c) => c.so === capCho);
+  if (!cap || nguoiDeXuatId === n.id) return { choPhep: false, capTruoc: null };
+  const truoc = capCanDuyetTruoc(dsCap, capCho);
+  const daTruoc = truoc ? await dongYCuaCap(truoc.so) : [];
+  const laAdmin = n.laAdmin || (n.quyen ?? []).includes('quan_tri');
+  const x = xetCapLienTiep((await nguoiCuaCap(org, cap)).ds, nguoiDeXuatId, daTruoc, n.id, laAdmin);
+  return { choPhep: x.choPhep, capTruoc: truoc?.so ?? null };
+}

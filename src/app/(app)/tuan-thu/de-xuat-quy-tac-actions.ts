@@ -5,7 +5,9 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { capDaQua } from '@/lib/tuan-thu/duyet-cap';
-import { thongBaoCap } from '@/lib/tuan-thu/thong-bao';
+import { thongBaoCap, thongBaoNguoi } from '@/lib/tuan-thu/thong-bao';
+import { capCanDuyetTruoc, xetCapLienTiep } from '@/lib/tuan-thu/quy-tac-chung';
+import { chenCoDuPhong, idTheoEmail } from '@/lib/tuan-thu/duyet-luong';
 import { writeAudit } from '@/lib/audit';
 import { nguoiCuaCap } from '@/lib/tuan-thu/nguoi-ngung';
 
@@ -32,8 +34,11 @@ export async function thongBaoCapHienTai(org: string, deXuatId: string) {
   await thongBaoCap(org, cap, viec);
 }
 
-/** Người duyệt quyết định một đề xuất ở cấp hiện tại: đồng ý, từ chối, hoặc trả về người đề xuất. */
-export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y' | 'tu_choi' | 'tra_ve', lyDo: string): Promise<KQ> {
+/**
+ * Người duyệt quyết định một đề xuất ở cấp hiện tại: đồng ý, từ chối, hoặc trả về (cấp trước / người đề xuất, có lý do).
+ * Không ai duyệt hai cấp liên tiếp.
+ */
+export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y' | 'tu_choi' | 'tra_ve', lyDo: string, traVeDen: 'cap_truoc' | 'nguoi_de_xuat' = 'nguoi_de_xuat'): Promise<KQ> {
   try {
     const n = await nguoiTT();
     if (!n) throw new Error('Chưa có quyền Tuân thủ.');
@@ -44,25 +49,38 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
     if (!dx || dx.trang_thai !== 'cho_duyet') throw new Error('Đề xuất không còn chờ duyệt.');
     if (dx.nguoi_de_xuat_id === n.id) throw new Error('Không tự duyệt đề xuất của chính mình.');
     const { data: cs } = await sb.from('tt_chinh_sach_quy_tac').select('cap').eq('id', dx.chinh_sach_id).maybeSingle();
-    const cap = ((cs?.cap ?? []) as any[]).find((c) => c.so === dx.cap_cho);
+    const dsCap = (cs?.cap ?? []) as any[];
+    const cap = dsCap.find((c) => c.so === dx.cap_cho);
     if (!cap) throw new Error('Chính sách của đề xuất không còn; chỉ admin xử lý.');
-    const duoc = await nguoiDuocDuyetCap(org, cap);
     const laAdmin = n.laAdmin || coQuyen(n, 'quan_tri');
-    if (!duoc.includes(n.id) && !laAdmin) throw new Error('Bạn không thuộc người được duyệt ở cấp này.');
-    await sb.from('tt_de_xuat_quy_tac_duyet').insert({ org_id: org, de_xuat_id: deXuatId, cap: dx.cap_cho, vong: dx.vong, nguoi_duyet: n.email, quyet_dinh: quyetDinh, ly_do: lyDo.trim() || null });
+    const { data: dyAll } = await sb.from('tt_de_xuat_quy_tac_duyet').select('*').eq('de_xuat_id', deXuatId);
+    const truoc = capCanDuyetTruoc(dsCap, dx.cap_cho);
+    const daTruoc = truoc ? await idTheoEmail(((dyAll ?? []) as any[]).filter((r) => r.cap === truoc.so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)) : [];
+    const xet = xetCapLienTiep(await nguoiDuocDuyetCap(org, cap), dx.nguoi_de_xuat_id, daTruoc, n.id, laAdmin);
+    if (!xet.choPhep) throw new Error(xet.lyDo ?? 'Bạn không duyệt được cấp này.');
+    const veCapTruoc = quyetDinh === 'tra_ve' && traVeDen === 'cap_truoc';
+    if (veCapTruoc && !truoc) throw new Error('Đang ở cấp đầu; chỉ trả về được người đề xuất.');
+    const { error: eIns } = await chenCoDuPhong('tt_de_xuat_quy_tac_duyet', { org_id: org, de_xuat_id: deXuatId, cap: dx.cap_cho, vong: dx.vong, nguoi_duyet: n.email, quyet_dinh: quyetDinh, ly_do: (lyDo.trim() + (xet.ngoaiLe ? ' [admin duyệt thay: cấp không còn người khác]' : '')) || null, tra_ve_den: quyetDinh === 'tra_ve' ? traVeDen : null }, ['tra_ve_den']);
+    if (eIns) throw new Error(eIns.message);
+    if (veCapTruoc && truoc) {
+      await sb.from('tt_de_xuat_quy_tac').update({ cap_cho: truoc.so, vong: (dx.vong ?? 1) + 1 }).eq('id', deXuatId);
+      await thongBaoCap(org, truoc, { tieuDe: 'Đề xuất sửa quy tắc được trả về cấp bạn', noiDung: `Cấp ${dx.cap_cho} trả về: ${lyDo.trim()}. Xem và duyệt lại.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
+      await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_quy_tac.tra_ve', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId, after: { ve: `cap_${truoc.so}`, ly_do: lyDo.trim() } });
+      revalidatePath('/tuan-thu/de-xuat-quy-tac');
+      return { ok: true, thongBao: `Đã trả về cấp ${truoc.so}.` };
+    }
     if (quyetDinh === 'tu_choi' || quyetDinh === 'tra_ve') {
       await sb.from('tt_de_xuat_quy_tac').update({ trang_thai: quyetDinh === 'tu_choi' ? 'tu_choi' : 'tra_ve', ly_do: lyDo.trim(), quyet_luc: new Date().toISOString() }).eq('id', deXuatId);
+      if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: quyetDinh === 'tu_choi' ? 'Đề xuất sửa quy tắc bị từ chối' : 'Đề xuất sửa quy tắc được trả về bạn', noiDung: `Lý do: ${lyDo.trim()}`, lienKet: '/tuan-thu/de-xuat-quy-tac', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: `tuan_thu.de_xuat_quy_tac.${quyetDinh}`, entity: 'tt_de_xuat_quy_tac', entityId: deXuatId, after: { ly_do: lyDo.trim() } });
       revalidatePath('/tuan-thu/de-xuat-quy-tac');
       return { ok: true, thongBao: quyetDinh === 'tu_choi' ? 'Đã từ chối đề xuất.' : 'Đã trả về người đề xuất.' };
     }
-    // Đồng ý: đếm đồng ý ở cấp này
+    // Đồng ý: đếm đồng ý ở cấp này trong vòng hiện tại (bỏ người đã duyệt cấp trước)
     const { data: dyRows } = await sb.from('tt_de_xuat_quy_tac_duyet').select('nguoi_duyet').eq('de_xuat_id', deXuatId).eq('cap', dx.cap_cho).eq('vong', dx.vong).eq('quyet_dinh', 'dong_y');
-    const emailDuocDuyet = new Set<string>(); // đồng ý được theo email người duyệt; quy đổi về id khi tính
-    const { data: pf } = await sb.from('profiles').select('id, email').in('id', duoc.length ? duoc : ['00000000-0000-0000-0000-000000000000']);
-    for (const p of (pf ?? []) as any[]) if ((dyRows ?? []).some((r: any) => r.nguoi_duyet === p.email)) emailDuocDuyet.add(p.id);
-    const kq = capDaQua(cap, duoc, dx.nguoi_de_xuat_id ?? '', Array.from(emailDuocDuyet));
-    if (!kq.qua) {
+    const dongY = await idTheoEmail(((dyRows ?? []) as any[]).map((r) => r.nguoi_duyet));
+    const kq = capDaQua(cap, xet.duoc, dx.nguoi_de_xuat_id ?? '', dongY);
+    if (!kq.qua && !xet.ngoaiLe && !(laAdmin && !xet.duoc.length)) {
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_quy_tac.dong_y', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
       return { ok: true, thongBao: 'Đã đồng ý. Còn người khác cần đồng ý ở cấp này.' };
     }

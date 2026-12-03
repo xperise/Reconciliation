@@ -6,7 +6,7 @@ Commit prefix: `Tuân thủ · …`
 - Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–94 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 95 trở đi.
+- Migration 38–95 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 96 trở đi.
 - Test: `scripts/test-*.cjs` (20 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
@@ -38,7 +38,7 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 03/12/2026 · migration mới nhất 94 (90–94 chưa chạy trên production)_
+_Cập nhật: 03/12/2026 · migration mới nhất 95 (90–95 chưa chạy trên production)_
 - **Mới 03/12/2026:**
   - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
   - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
@@ -53,6 +53,7 @@ _Cập nhật: 03/12/2026 · migration mới nhất 94 (90–94 chưa chạy tr�
   - Người đã nghỉ: Ngưng, việc chỉ định đích danh tự về admin + báo admin, nút Chuyển việc (92).
   - Quy tắc chung: Trả về cấp trước / người đề xuất + gửi lại; không duyệt hai cấp liên tiếp (93).
   - Thông tin chung + đối chiếu từng trường khi review hợp đồng mới (94).
+  - Luồng duyệt chung cho đề xuất sửa quy tắc, agent dùng chung và đổi tham số (95, `duyet-luong.ts`): Trả về cấp trước / người đề xuất (bắt buộc lý do), người đề xuất sửa và gửi lại (vòng mới, từ cấp đầu), quyết định tính theo vòng, không duyệt hai cấp liên tiếp (`xetNguoiDuyetCap` dùng chung cho nút + Việc của tôi). Agent chung: người duyệt theo chuỗi thấy tab Agent chung và nút quyết định (trước chỉ admin); `quyetDinhCapAgent` thành hàm nội bộ (trước là server action nhận `n` từ client). Code chịu được khi chưa chạy 95 (ghi lại không có cột mới; trả về báo "Cần chạy SQL 95").
   - Bỏ dự phòng tổ chức mặc định khi có từ hai tổ chức; cron Tuân thủ (tom-tat, statement-sync, khach-tu-admin) chạy trong ngữ cảnh từng tổ chức. Trước khi mở tổ chức thứ hai: mọi người phải có dòng `tt_nguoi_to_chuc`.
 - **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
   - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.

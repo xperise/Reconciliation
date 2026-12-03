@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { FormHanhDong, Nut } from '../ui';
-import { deXuatSuaDoi, duyetSuaDoi } from '../actions';
+import { deXuatSuaDoi, duyetSuaDoi, guiLaiSuaDoi } from '../actions';
 import type { PhongBan } from '@/lib/tuan-thu/types';
 
 type QT = { ma: string; noi_dung: string; gia_tri: string | null; phong_ban: string };
@@ -113,15 +113,33 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb, loaiTha
   );
 }
 
-export function DuyetSuaDoi({ id, pb }: { id: string; pb: PhongBan }) {
+/** Quyết định đề xuất đổi tham số: đồng ý / không đồng ý / trả về (cấp trước nếu có, hoặc người đề xuất; bắt buộc lý do). */
+export function DuyetSuaDoi({ id, pb, capTruoc = null }: { id: string; pb: PhongBan; capTruoc?: number | null }) {
   const [y, setY] = useState('');
   return (
     <div className="flex flex-col gap-1">
-      <input className="field !py-1 text-[12px]" placeholder="Ý kiến" value={y} onChange={(e) => setY(e.target.value)} />
-      <div className="flex gap-1">
+      <input className="field !py-1 text-[12px]" placeholder="Ý kiến (bắt buộc khi không đồng ý / trả về)" value={y} onChange={(e) => setY(e.target.value)} />
+      <div className="flex gap-1 flex-wrap">
         <Nut chay={() => duyetSuaDoi(id, pb, 'dong_y', y)} nhan="Đồng ý" kieu="btn-primary" />
         <Nut chay={() => duyetSuaDoi(id, pb, 'khong_dong_y', y)} nhan="Không đồng ý" kieu="btn-danger" />
+        {capTruoc != null && <Nut chay={() => duyetSuaDoi(id, pb, 'tra_ve', y, 'cap_truoc')} nhan={`Trả về cấp ${capTruoc}`} />}
+        <Nut chay={() => duyetSuaDoi(id, pb, 'tra_ve', y, 'nguoi_de_xuat')} nhan="Trả về người đề xuất" />
       </div>
+    </div>
+  );
+}
+
+/** Người đề xuất sửa đề xuất đổi tham số bị trả về rồi gửi lại (duyệt lại từ đầu). */
+export function GuiLaiSuaDoi({ id, noiDung, giaTri }: { id: string; noiDung: string; giaTri: string }) {
+  const [nd, setNd] = useState(noiDung);
+  const [gt, setGt] = useState(giaTri);
+  const [gc, setGc] = useState('');
+  return (
+    <div className="flex flex-col gap-1 mt-2">
+      <textarea className="field text-[12px]" rows={3} value={nd} onChange={(e) => setNd(e.target.value)} />
+      <input className="field !py-1 text-[12px]" placeholder="Giá trị mới (nếu có)" value={gt} onChange={(e) => setGt(e.target.value)} />
+      <input className="field !py-1 text-[12px]" placeholder="Ghi chú: đã sửa gì" value={gc} onChange={(e) => setGc(e.target.value)} />
+      <div><Nut chay={() => guiLaiSuaDoi(id, nd, gt, gc)} nhan="Sửa và gửi lại" kieu="btn-primary" /></div>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { guiLaiDeXuatQuyTac, quyetDinhDeXuatQuyTac } from '../de-xuat-quy-tac-actions';
 
-export type DeXuatDong = { id: string; noiDungMoiGoc: string; giaTri: string; canCu: string; ma: string; khach: string; noiDungCu: string; noiDungMoi: string; nguoiDeXuat: string; trangThai: string; capCho: number; tongCap: number; lyDo: string; choToi: boolean; laCuaToi: boolean };
+export type DeXuatDong = { id: string; noiDungMoiGoc: string; giaTri: string; canCu: string; ma: string; khach: string; noiDungCu: string; noiDungMoi: string; nguoiDeXuat: string; trangThai: string; capCho: number; tongCap: number; lyDo: string; choToi: boolean; capTruoc?: number | null; laCuaToi: boolean };
 
 const TRANG: Record<string, string> = { cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', tu_choi: 'Từ chối', tra_ve: 'Trả về' };
 
@@ -32,7 +32,8 @@ export function DeXuatBang({ ds }: { ds: DeXuatDong[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <input className="field" style={{ minWidth: 240 }} placeholder="Lý do (bắt buộc khi từ chối hoặc trả về)" value={ly[d.id] ?? ''} onChange={(e) => setLy({ ...ly, [d.id]: e.target.value })} />
               <button className="btn btn-sm btn-primary" onClick={async () => { const r = await quyetDinhDeXuatQuyTac(d.id, 'dong_y', ''); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã ghi.') : r.loi }); if (r.ok) location.reload(); }}>Đồng ý</button>
-              <button className="btn btn-sm" onClick={async () => { const r = await quyetDinhDeXuatQuyTac(d.id, 'tra_ve', ly[d.id] ?? ''); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã ghi.') : r.loi }); if (r.ok) location.reload(); }}>Trả về</button>
+              {d.capTruoc ? <button className="btn btn-sm" onClick={async () => { const r = await quyetDinhDeXuatQuyTac(d.id, 'tra_ve', ly[d.id] ?? '', 'cap_truoc'); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã ghi.') : r.loi }); if (r.ok) location.reload(); }}>Trả về cấp {d.capTruoc}</button> : null}
+              <button className="btn btn-sm" onClick={async () => { const r = await quyetDinhDeXuatQuyTac(d.id, 'tra_ve', ly[d.id] ?? '', 'nguoi_de_xuat'); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã ghi.') : r.loi }); if (r.ok) location.reload(); }}>Trả về người đề xuất</button>
               <button className="btn btn-sm" onClick={async () => { const r = await quyetDinhDeXuatQuyTac(d.id, 'tu_choi', ly[d.id] ?? ''); setMsg({ ok: r.ok, text: r.ok ? (r.thongBao ?? 'Đã ghi.') : r.loi }); if (r.ok) location.reload(); }}>Từ chối</button>
             </div>
           )}

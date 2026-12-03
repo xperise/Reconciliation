@@ -104,7 +104,7 @@ export async function chayCongCuDoc(ten: string, input: any): Promise<string> {
   }
   if (ten === 'ds_sua_doi') {
     const { data } = await sb.from('tt_sua_doi').select('id, so, ma_quy_tac, noi_dung_moi, trang_thai, hieu_luc_tu, tt_sua_doi_duyet(phong_ban, quyet_dinh)').eq('org_id', await toChucHienTai()).order('so');
-    return (data ?? []).map((x: any) => `${x.id} | SĐ-${x.so} ${x.ma_quy_tac}: ${x.noi_dung_moi} | từ ${x.hieu_luc_tu} | ${x.trang_thai} | đã ý kiến: ${(x.tt_sua_doi_duyet ?? []).map((d: any) => `${TEN_PHONG_BAN[d.phong_ban as PhongBan]} ${d.quyet_dinh === 'dong_y' ? 'đồng ý' : 'không'}`).join(', ') || 'chưa'}`).join('\n') || 'Không có đề xuất nào.';
+    return (data ?? []).map((x: any) => `${x.id} | SĐ-${x.so} ${x.ma_quy_tac}: ${x.noi_dung_moi} | từ ${x.hieu_luc_tu} | ${x.trang_thai} | đã ý kiến: ${(x.tt_sua_doi_duyet ?? []).map((d: any) => `${TEN_PHONG_BAN[d.phong_ban as PhongBan]} ${d.quyet_dinh === 'dong_y' ? 'đồng ý' : d.quyet_dinh === 'tra_ve' ? 'trả về' : 'không'}`).join(', ') || 'chưa'}`).join('\n') || 'Không có đề xuất nào.';
   }
   return `Không có công cụ ${ten}.`;
 }

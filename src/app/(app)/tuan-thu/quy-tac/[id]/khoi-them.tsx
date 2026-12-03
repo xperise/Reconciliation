@@ -2,14 +2,15 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { duocLam, NguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_PHONG_BAN, TEN_DICH_VU, LoaiDichVu } from '@/lib/tuan-thu/types';
 import { COT_RAW, CauTrucMau } from '@/lib/tuan-thu/mau-bang-ke';
-import { DuyetSuaDoi, FormDeXuat } from '../../sua-doi/client';
+import { DuyetSuaDoi, FormDeXuat, GuiLaiSuaDoi } from '../../sua-doi/client';
+import { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep } from '@/lib/tuan-thu/quy-tac-chung';
 import { PhanTichSuaDoi, VanBan } from '../../agent-ui';
 import { DuyetMau, GhepCot, HocMau } from './mau-client';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { chuoiCuaDeXuat, type CapThamSo } from '@/lib/tuan-thu/chuoi-tham-so';
 
 const PB: PhongBan[] = ['ke_toan', 'supply', 'demand', 'ceo'];
-const TT: Record<string, [string, string]> = { cho_duyet: ['Chờ duyệt', 'pill-watch'], hieu_luc: ['Có hiệu lực', 'pill-stable'], tu_choi: ['Từ chối', 'pill-critical'] };
+const TT: Record<string, [string, string]> = { cho_duyet: ['Chờ duyệt', 'pill-watch'], hieu_luc: ['Có hiệu lực', 'pill-stable'], tu_choi: ['Từ chối', 'pill-critical'], tra_ve: ['Trả về người đề xuất', 'pill-watch'] };
 const TT_MAU: Record<string, [string, string]> = { cho_duyet: ['Chờ kế toán duyệt', 'pill-watch'], hieu_luc: ['Đang dùng', 'pill-stable'], thay_the: ['Đã thay', 'pill-neutral'] };
 const tep = (p: string) => `/api/tuan-thu/tep?path=${encodeURIComponent(p)}`;
 
@@ -84,7 +85,9 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
         <div className="mt-3"><FormDeXuat hopDong={[{ id: hd.id, ten: `${hd.ma_khach} — ${hd.so_hop_dong}` }]} quyTac={{ [hd.id]: (qts ?? []) as any[] }} maChon={maChon} hdChon={hd.id} canChonPb={n.laAdmin && !n.phong_ban} loaiThayDoi={loaiThayDoi} /></div>
       </details>
       {(sds ?? []).length === 0 ? <p className="empty">Chưa có đề xuất sửa đổi.</p> : (sds ?? []).map((s: any) => {
-        const dsDuyet = s.tt_sua_doi_duyet as any[];
+        const dsTatCa = (s.tt_sua_doi_duyet ?? []) as any[];
+        const dsDuyet = quyetCuaVong(dsTatCa, s.vong);
+        const traVe = [...dsTatCa].filter((x) => x.quyet_dinh === 'tra_ve').sort((a, b) => String(b.luc).localeCompare(String(a.luc)))[0];
         return (
           <div key={s.id} className="border-t border-[var(--line)] pt-3 mt-3">
             <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -98,6 +101,8 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
               <div><p className="label">Lý do</p>{s.ly_do}</div>
               <div><p className="label">Căn cứ</p>{s.can_cu ?? <i className="text-[var(--ink-3)]">Chưa có — Điều 12 HĐ yêu cầu văn bản ký dưới dạng phụ lục</i>}</div>
             </div>
+            {traVe && (s.trang_thai === 'tra_ve' || (s.trang_thai === 'cho_duyet' && (s.vong ?? 1) > 1)) && <div className="callout text-[12px] mb-2">↩ Trả về {traVe.tra_ve_den === 'cap_truoc' ? `cấp trước (từ cấp ${traVe.cap})` : 'người đề xuất'}: {traVe.y_kien}{(s.vong ?? 1) > 1 ? ` · vòng ${s.vong}` : ''}</div>}
+            {s.trang_thai === 'tra_ve' && s.de_xuat_boi === n.id && <GuiLaiSuaDoi id={s.id} noiDung={s.noi_dung_moi} giaTri={s.gia_tri_moi ?? ''} />}
             {s.tong_cap > 0 ? (() => {
               const chuoi = chuoiCuaDeXuat(s, capMacDinh(s.loai));
               return (
@@ -106,14 +111,16 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
                     const qd = dsDuyet.filter((x) => x.cap === c.so);
                     const laHienTai = s.trang_thai === 'cho_duyet' && s.cap_cho === c.so;
                     const daQd = qd.some((x) => x.nguoi === n.id);
-                    const duoc = (duocCap(c).includes(n.id) || n.laAdmin) && s.de_xuat_boi !== n.id;
+                    const truoc = capCanDuyetTruoc(chuoi, c.so);
+                    const daTruoc = truoc ? dsDuyet.filter((x) => x.cap === truoc.so && x.quyet_dinh === 'dong_y').map((x) => x.nguoi) : [];
+                    const duoc = s.de_xuat_boi !== n.id && xetCapLienTiep(duocCap(c), s.de_xuat_boi, daTruoc, n.id, n.laAdmin || n.quyen.includes('quan_tri')).choPhep;
                     const trangThai = c.can === false ? ['Chỉ nhận thông tin', 'pill-neutral'] : c.so < s.cap_cho || s.trang_thai === 'hieu_luc' ? ['Đã qua', 'pill-stable'] : laHienTai ? ['Đang chờ', 'pill-watch'] : s.trang_thai === 'tu_choi' && qd.length ? ['Từ chối', 'pill-critical'] : ['Chưa tới', 'pill-neutral'];
                     return (
                       <div key={c.so} className="card card-pad">
                         <div className="text-[12px] font-semibold mb-1">Cấp {c.so}: {c.loai === 'nguoi' ? tenNguoi(c.gia_tri) : `${tenPhong(c.gia_tri)} (${c.cach === 'all' ? 'tất cả' : c.cach === 'majority' ? 'đa số' : 'một người'})`}</div>
                         <span className={`pill ${trangThai[1]}`}>{trangThai[0]}</span>
-                        {qd.map((d) => <div key={d.duyet_id ?? d.nguoi} className="text-[11.5px] mt-1">{tenNguoi(d.nguoi)}: {d.quyet_dinh === 'dong_y' ? 'Đồng ý' : 'Không đồng ý'}{d.y_kien ? ` — ${d.y_kien}` : ''}</div>)}
-                        {laHienTai && duoc && !daQd && <div className="mt-2"><DuyetSuaDoi id={s.id} pb={(n.phong_ban ?? 'ke_toan') as PhongBan} /></div>}
+                        {qd.map((d) => <div key={d.duyet_id ?? d.nguoi} className="text-[11.5px] mt-1">{tenNguoi(d.nguoi)}: {d.quyet_dinh === 'dong_y' ? 'Đồng ý' : d.quyet_dinh === 'tra_ve' ? '↩ Trả về' : 'Không đồng ý'}{d.y_kien ? ` — ${d.y_kien}` : ''}</div>)}
+                        {laHienTai && duoc && !daQd && <div className="mt-2"><DuyetSuaDoi id={s.id} pb={(n.phong_ban ?? 'ke_toan') as PhongBan} capTruoc={truoc?.so ?? null} /></div>}
                       </div>
                     );
                   })}
@@ -121,7 +128,7 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
                 </div>
               );
             })() : <div className="grid gap-3 md:grid-cols-4">
-              {PB.map((pb) => { const d = dsDuyet.find((x) => x.phong_ban === pb); const kq = tacDong(s.id, pb);
+              {PB.map((pb) => { const d = dsDuyet.find((x) => x.phong_ban === pb && x.cap === 0); const kq = tacDong(s.id, pb);
                 return (
                   <div key={pb} className="card card-pad">
                     <div className="text-[12px] font-semibold mb-1">{TEN_PHONG_BAN[pb]}</div>
