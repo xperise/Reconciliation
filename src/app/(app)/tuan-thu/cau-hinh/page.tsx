@@ -4,7 +4,6 @@ import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { ThuVien } from './thu-vien';
 import { AGENT_CHUNG, MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
-import { quyenCua } from '@/lib/tuan-thu/quyen-quy-tac';
 import NguoiDungPage from './nguoi-dung-page';
 import PhongBanPage from './phong-ban-page';
 import ChinhSachPage from './chinh-sach-page';
@@ -23,7 +22,6 @@ export default async function Page({ searchParams }: { searchParams: { tab?: str
   const org = await toChucHienTai();
   const cau = await docCauHinhQuyTrinh(org);
   const { data: tvRows } = await supabaseAdmin().from('tt_thanh_vien').select('user_id, phong_ban, profiles(email, full_name)').eq('org_id', org);
-  const { data: quyenRows } = await supabaseAdmin().from('tt_quyen_quy_tac').select('*').eq('org_id', org);
   const { data: quyenAgentRows } = await supabaseAdmin().from('tt_agent_chung_quyen').select('ma, phong_ban').eq('org_id', org);
   const { data: loaiRows } = await supabaseAdmin().from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet').eq('org_id', org).order('loai');
   const loai = ((loaiRows ?? []) as any[]).map((r) => ({ loai: r.loai as string, ten: r.ten as string, buocKeys: (r.buoc_keys ?? []) as string[], canDuyet: r.can_duyet !== false }));

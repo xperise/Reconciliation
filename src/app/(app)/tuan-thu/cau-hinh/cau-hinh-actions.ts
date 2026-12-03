@@ -84,23 +84,3 @@ export async function luuQuorumLoai(rows: { loai: string; buocKeys: string[]; ca
   return { ok: true, thongBao: 'Đã lưu quorum theo loại thay đổi.' };
 }
 
-/** Lưu quyền sửa/xoá quy tắc sau kích hoạt theo từng phòng (SQL 68). Chỉ admin hoặc người có quyền quản trị. */
-export async function luuQuyenQuyTac(rows: { phong_ban: string; cho_sua: boolean; cho_xoa: boolean; truong_sua: string[]; sau_kich_hoat: 'tu_do' | 'qua_duyet' | 'khong'; phong_khac_sua: string[]; admin_tat_ca: boolean }[]): Promise<KQ> {
-  const n = await nguoiTT();
-  if (!n || !coQuyen(n, 'quan_tri')) return { ok: false, loi: ['Chỉ admin hoặc người được cấp quyền quản trị mới sửa quyền quy tắc.'] };
-  const toChuc = await toChucHienTai();
-  const sb = supabaseAdmin();
-  const { data: roles } = await sb.from('tt_role').select('key').eq('org_id', toChuc);
-  const cacRole = new Set((roles ?? []).map((r: any) => r.key));
-  for (const r of rows) {
-    if (!cacRole.has(r.phong_ban)) return { ok: false, loi: [`Phòng "${r.phong_ban}" không có trong cấu hình.`] };
-    if (r.phong_khac_sua.some((x) => !cacRole.has(x))) return { ok: false, loi: [`Phòng được sửa thêm của "${r.phong_ban}" không hợp lệ.`] };
-    if (r.sau_kich_hoat !== 'khong' && !r.cho_sua && !r.cho_xoa) continue;
-  }
-  const { error } = await sb.from('tt_quyen_quy_tac').upsert(rows.map((r) => themOrg(r, toChuc)), { onConflict: 'org_id,phong_ban' });
-  if (error) return { ok: false, loi: [error.message] };
-  await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_quyen_quy_tac', entity: 'tt_quyen_quy_tac', entityId: toChuc, after: { rows } });
-  revalidatePath('/tuan-thu/cau-hinh');
-  revalidatePath('/tuan-thu/quy-tac', 'layout');
-  return { ok: true, thongBao: 'Đã lưu quyền sửa quy tắc.' };
-}

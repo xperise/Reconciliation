@@ -23,7 +23,7 @@ Commit prefix: `Tuân thủ · …`
    - `de-xuat.ts`: đề xuất cho từng bước bằng luật cố định (chưa dùng AI).
 4. **Cấu hình** (`cau-hinh.ts`, `cau-hinh-db.ts`, `tt_role`, `tt_buoc_quy_trinh`): mặc định kế toán → demand/supply (chặn, trả về) → CEO; lỗi đọc → `CAU_HINH_MAC_DINH`.
 - **Tổ chức & quyền:** `tt_to_chuc`, `tt_nguoi_to_chuc` (`toChucHienTai()` ở `to-chuc-server.ts`); `tt_thanh_vien.phong_ban` = role phòng; `tt_quyen` (quan_tri / kich_hoat / xem_bao_cao); `db.ts`: `nguoiTT`, `batBuoc`, `duocLam` (admin làm thay mọi phòng). Tệp ở `tuan-thu/<org>/…`. Mời thành viên `tt_loi_moi` (chỉ lưu băm mã).
-- **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Quyền sửa/xoá quy tắc theo cấu hình (`quyen-quy-tac.ts`, `tt_quyen_quy_tac`, 68). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
+- **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Sửa/xoá quy tắc đã kích hoạt: phòng sở hữu hoặc admin tự làm; người khác qua chính sách (quyền cũ `tt_quyen_quy_tac` đã bỏ, 85). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
 - **Agent:** `agent.ts` (agent phòng, skill có phiên bản `tt_skill`, ghim vào lần chạy — 57); `agent-chung.ts` (ghep_cot / trich_hop_dong / doc_hop_dong trong `tt_agent_chung`, phiên bản 0 = mặc định trong mã; đề xuất sửa 70, ghim phiên bản 71); `cong-cu.ts` (công cụ đọc chạy ngay, công cụ thao tác chờ người xác nhận); `ai-provider.ts` (env `AI_PROVIDER` = openai | anthropic).
 - **Khác:** thông báo chuông + email (`thong-bao.ts`); thư viện mẫu / hub (`tt_hub_mau`, 64); báo cáo CEO (`bao-cao-ceo.ts`, `tt_ban_tom_tat`); trang Việc của tôi gom việc chờ theo vai trò.
 
