@@ -1,4 +1,4 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const root=path.join(__dirname,"..");
 const tr=(f,o)=>{fs.writeFileSync(o,ts.transpileModule(fs.readFileSync(path.join(root,f),"utf8"),{compilerOptions:{module:1,target:99}}).outputText);};
 // statement-map không phụ thuộc module khác ngoài raw.ts (chỉ dùng hằng số cột) — dựng lại hằng số để kiểm thử độc lập

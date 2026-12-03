@@ -1,5 +1,5 @@
 // Kiểm thử ngày xuất bảng kê theo cấu hình admin: đọc corporate_export_configs, chọn tham số API, cột "Ngày tính kỳ"
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const tr=(code,names)=>new Function("exports",ts.transpileModule(code,{compilerOptions:{module:1,target:99}}).outputText+`; return {${names}};`)({});
 const ca=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/corporate-api.ts"),"utf8");
 const A=tr(ca.match(/export const NGAY_BANG_KE_MAC_DINH[\s\S]*?;\n/)[0]+ca.match(/export function loaiNgayTuAdmin[\s\S]*?\n}\n/)[0]+ca.match(/export function cheDoTuCauHinhXuat[\s\S]*?\n}\n/)[0],"loaiNgayTuAdmin, cheDoTuCauHinhXuat");

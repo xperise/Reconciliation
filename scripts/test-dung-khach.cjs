@@ -1,5 +1,5 @@
 // Kiểm thử quy tắc KT-08 "đúng khách hàng" (kiem.ts → dungKhach)
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/kiem.ts"),"utf8");
 const m=src.match(/const khoaTen = [\s\S]*?;\n/)[0]+src.match(/export function dungKhach[\s\S]*?\n}\n/)[0];
 const mod=new Function("exports",ts.transpileModule(m,{compilerOptions:{module:1,target:99}}).outputText+"; return {dungKhach};")({});

@@ -1,6 +1,6 @@
 // Kiểm thử chuỗi duyệt đổi tham số: khách riêng thắng mặc định, ghim chuỗi, cấp chỉ nhận thông tin (chuoi-tham-so.ts)
 const path = require("path"), fs = require("fs");
-const ts = (() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })();
+const ts = (() => { try { return require("typescript"); } catch { return (() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(); } })();
 const dir = process.env.TMPDIR || require("os").tmpdir();
 const out = path.join(dir, "chuoi-tham-so-test.js");
 const src = fs.readFileSync(path.join(__dirname, "../src/lib/tuan-thu/chuoi-tham-so.ts"), "utf8");

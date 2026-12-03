@@ -1,4 +1,4 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/duyet-cap.ts"),"utf8");
 const M=new Function("exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText+"; return {capDaQua};")({});
 let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};

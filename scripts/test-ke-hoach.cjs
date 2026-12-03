@@ -1,5 +1,5 @@
 // Kiểm thử kế hoạch cấu hình Admin + Sheet (ke-hoach-cau-hinh.ts): chỉ thêm vào chỗ trống, xung đột không ghi đè, gói dùng chung không sửa
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/ke-hoach-cau-hinh.ts"),"utf8");
 const out=ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText;
 const m={exports:{}}; new Function("module","exports","require",out)(m,m.exports,require); const K=m.exports;

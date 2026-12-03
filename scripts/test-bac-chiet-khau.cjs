@@ -1,5 +1,5 @@
 // Kiểm thử chiết khấu theo bậc và phí vé theo nhóm hành trình (tinh.ts)
-const ts = require("/tmp/node_modules/typescript"), fs = require("fs");
+const ts = (() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(), fs = require("fs");
 const dir = process.env.TMPDIR || "/tmp";
 const out = `${dir}/tinh-test.js`;
 const src = fs.readFileSync(__dirname + "/../src/lib/tuan-thu/tinh.ts", "utf8");

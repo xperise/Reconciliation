@@ -1,7 +1,8 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs");
-const tr=(f,o)=>{fs.writeFileSync(o,ts.transpileModule(fs.readFileSync(f,"utf8"),{compilerOptions:{module:1,target:99}}).outputText);};
-tr("/home/claude/Reconciliation/src/lib/tuan-thu/may-trang-thai.ts","/tmp/mt-tests/may-trang-thai.js");
-tr("/home/claude/Reconciliation/src/lib/tuan-thu/cau-hinh.ts","/tmp/mt-tests/cau-hinh.js");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs");
+require("fs").mkdirSync("/tmp/mt-tests",{recursive:true});
+const tr=(f,o)=>{fs.writeFileSync(o,ts.transpileModule(fs.readFileSync(require("path").resolve(__dirname,f),"utf8"),{compilerOptions:{module:1,target:99}}).outputText);};
+tr(__dirname + "/../src/lib/tuan-thu/may-trang-thai.ts","/tmp/mt-tests/may-trang-thai.js");
+tr(__dirname + "/../src/lib/tuan-thu/cau-hinh.ts","/tmp/mt-tests/cau-hinh.js");
 const M=require("/tmp/mt-tests/may-trang-thai.js");
 const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) process.exitCode=1;};
 const base={coCanhBaoChan:false,coNgoaiLe:false,tongTien:100,nguongTien:500};

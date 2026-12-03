@@ -1,4 +1,4 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs"),path=require("path");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/khach-tu-admin.ts"),"utf8");
 const m=src.match(/export function maKhachTuTen[\s\S]*?\n}\n/)[0];
 const maKhachTuTen=new Function("exports",ts.transpileModule(m,{compilerOptions:{module:1,target:99}}).outputText.replace("export function","function")+"; return maKhachTuTen;")({});

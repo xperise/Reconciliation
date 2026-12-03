@@ -1,5 +1,6 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs");
-const tr=(f,o)=>{const r=ts.transpileModule(fs.readFileSync(f,"utf8"),{compilerOptions:{module:1,target:99}}); fs.writeFileSync(o,r.outputText);};
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs");
+require("fs").mkdirSync("/tmp/mt-tests",{recursive:true});
+const tr=(f,o)=>{const r=ts.transpileModule(fs.readFileSync(require("path").resolve(__dirname,f),"utf8"),{compilerOptions:{module:1,target:99}}); fs.writeFileSync(o,r.outputText);};
 tr("../src/lib/tuan-thu/cau-hinh.ts","/tmp/mt-tests/cau-hinh.js");
 tr("../src/lib/tuan-thu/may-trang-thai.ts","/tmp/mt-tests/may-trang-thai.js");
 const M=require("/tmp/mt-tests/may-trang-thai.js"), C=require("/tmp/mt-tests/cau-hinh.js");

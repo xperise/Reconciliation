@@ -1,4 +1,4 @@
-const ts=require("/tmp/node_modules/typescript"),fs=require("fs");
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs");
 const src=fs.readFileSync(__dirname+"/../src/lib/tuan-thu/statement-loc.ts","utf8");
 fs.writeFileSync("/tmp/statement-loc.js",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText);
 const M=require("/tmp/statement-loc.js");
