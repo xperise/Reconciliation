@@ -18,6 +18,7 @@ import { lapKeHoach } from '@/lib/tuan-thu/ke-hoach-cau-hinh';
 import { KeHoachCauHinh } from '../ke-hoach-card';
 import { canhBaoCho, duocDeXuatChung, goiYNangChung, type CanhBaoChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { DeXuatChung, XuLyCanhBao } from '../../quy-tac-chung/client';
+import { chonChinhSach, type ChinhSachQT } from '@/lib/tuan-thu/chinh-sach-quy-tac';
 import { KhoiDoiChieuChung } from '../../quy-tac-chung/thong-tin-server';
 
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,8 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
           sb.from('tt_bo_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('phien_ban', { ascending: false }),
         ]);
         const hienHanh = (bo ?? [])[0];
+        // Chính sách sửa / xoá quy tắc: người không thuộc phòng sở hữu vẫn thấy nút khi có chính sách khớp
+        const { data: dsCS } = await sb.from('tt_chinh_sach_quy_tac').select('id, ten, nguoi_loai, nguoi_gia_tri, phong_quy_tac, hanh_dong, hop_dong_id, so_cap, created_at').eq('org_id', await toChucHienTai());
         const { data: dsPhapNhan } = await sb.from('tt_phap_nhan').select('id, ten, mst, dia_chi, ghi_chu').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('id');
         const { data: nhatThamSo } = await sb.from('tt_tham_so_nhat_ky').select('luc, duong_dan, gia_tri_cu, gia_tri_moi, nguon, ly_do, nguoi_email').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('luc', { ascending: false }).limit(60);
         // Cấu hình hiện tại trên admin để so với tham số hợp đồng. Lỗi admin không làm hỏng trang: chỉ hiện lý do ở cột Admin.
@@ -141,10 +144,10 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
               <div key={pb} className="card overflow-hidden mb-4">
                 <div className="card-hd px-4 py-2 font-semibold flex items-center gap-3 flex-wrap">{TEN_PHONG_BAN[pb]} · {ds.filter((q: any) => q.chot === 'dong_y').length}/{ds.length} đã chốt
                   {duocLam(n, pb) && ds.some((q: any) => q.chot !== 'dong_y') && <span className="ml-auto font-normal"><ChotTatCa hopDongId={hd.id} pb={pb} con={ds.filter((q: any) => q.chot !== 'dong_y').length} /></span>}</div>
-                <BangQuyTac ds={ds.filter((q: any) => !q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} />
+                <BangQuyTac ds={ds.filter((q: any) => !q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} dsCS={(dsCS ?? []) as any[]} />
                 {ds.some((q: any) => q.chung_id) && (
                   <details className="px-4 py-2 border-t border-[var(--line)]"><summary className="text-[12px] cursor-pointer">{ds.filter((q: any) => q.chung_id).length} quy tắc kế thừa từ bộ chung (không cần chốt lại) — bấm để xem</summary>
-                    <BangQuyTac ds={ds.filter((q: any) => q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} />
+                    <BangQuyTac ds={ds.filter((q: any) => q.chung_id)} pb={pb} hd={hd} n={n} chungTheoId={chungTheoId} goiY={goiY} dsCS={(dsCS ?? []) as any[]} />
                   </details>
                 )}
               </div>
@@ -159,8 +162,16 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
 }
 
 /** Bảng quy tắc của một phòng: nhãn Chung vX / Riêng, cảnh báo bản chung trùng / khác, gợi ý nâng lên chung. */
-function BangQuyTac({ ds, pb, hd, n, chungTheoId, goiY }: { ds: any[]; pb: PhongBan; hd: any; n: NguoiTT; chungTheoId: Map<string, any>; goiY: (q: any) => { goiY: boolean; khach: string[] } }) {
+function BangQuyTac({ ds, pb, hd, n, chungTheoId, goiY, dsCS }: { ds: any[]; pb: PhongBan; hd: any; n: NguoiTT; chungTheoId: Map<string, any>; goiY: (q: any) => { goiY: boolean; khach: string[] }; dsCS: ChinhSachQT[] }) {
   const TEN_CB: Record<string, string> = { trung: 'trùng', gan: 'gần giống', khac: 'khác', bo: 'đã bỏ' };
+  // Cùng luật với suaQuyTac / xoaQuyTac: admin làm thẳng; có chính sách khớp thì theo chính sách; không có thì phòng sở hữu làm thẳng
+  const quyen = (hanh: 'sua' | 'xoa') => {
+    if (n.laAdmin) return 'thang' as const;
+    const cs = chonChinhSach(dsCS, { id: n.id, phong: n.phong_ban ?? null }, { phongQuyTac: pb, hopDongId: hd.id, hanhDong: hanh });
+    if (cs) return cs.so_cap > 0 ? ('duyet' as const) : ('thang' as const);
+    return n.phong_ban === pb ? ('thang' as const) : null;
+  };
+  const qSua = quyen('sua'), qXoa = quyen('xoa');
   return (
     <table className="tbl"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Giá trị</th><th>Căn cứ</th><th>Cách kiểm</th><th>Mức độ</th><th>Head chốt</th><th style={{ minWidth: 240 }}></th></tr></thead>
       <tbody>{ds.map((q: any) => {
@@ -182,7 +193,7 @@ function BangQuyTac({ ds, pb, hd, n, chungTheoId, goiY }: { ds: any[]; pb: Phong
             <td className="text-[12px]">{TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO]}</td>
             <td><span className={`pill ${CHOT[q.chot][1]}`}>{CHOT[q.chot][0]}</span>{q.chot_y_kien && <div className="text-[11px]">{q.chot_y_kien}</div>}</td>
             <td>{duocLam(n, pb) ? <ChotQuyTac id={q.id} chot={q.chot} yKien={q.chot_y_kien ?? ''} hopDongId={hd.id} ma={q.ma} /> : null}
-              {duocLam(n, pb) && hd.trang_thai === 'hieu_luc' && <div className="mt-2"><SuaXoaQuyTac id={q.id} ma={q.ma} noiDung={q.noi_dung} giaTri={q.gia_tri} canCu={q.can_cu} /></div>}
+              {hd.trang_thai === 'hieu_luc' && (qSua || qXoa) && <div className="mt-2"><SuaXoaQuyTac id={q.id} ma={q.ma} noiDung={q.noi_dung} giaTri={q.gia_tri} canCu={q.can_cu} sua={qSua} xoa={qXoa} /></div>}
               {g.goiY && duocDeXuatChung(n, pb) && <div className="mt-2"><DeXuatChung loai="them" mau={q} phongs={[{ key: pb, ten: TEN_PHONG_BAN[pb] ?? pb }]} phongDuoc={[pb]} nhanNut="Đề xuất nâng lên chung" tuQuyTacId={q.id} khachCo={g.khach.length} /></div>}</td>
           </tr>);
       })}</tbody></table>

@@ -97,7 +97,7 @@ export default async function Page() {
       if (dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email)) continue;
       const x = await xetNguoiDuyetCap(org, n, (csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], d.cap_cho, d.nguoi_de_xuat_id,
         (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
-      if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: 'Đề xuất sửa quy tắc chờ bạn duyệt', chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
+      if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: `Đề xuất ${d.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc${d.ma_quy_tac ? ` ${d.ma_quy_tac}` : ''} chờ bạn duyệt`, chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
     }
   }
 

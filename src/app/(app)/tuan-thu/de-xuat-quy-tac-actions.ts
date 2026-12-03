@@ -24,13 +24,13 @@ export async function nguoiDuocDuyetCap(org: string, cap: any): Promise<string[]
 /** Báo người duyệt của cấp hiện tại của một đề xuất (chuông và email). */
 export async function thongBaoCapHienTai(org: string, deXuatId: string) {
   const sb = supabaseAdmin();
-  const { data: dx } = await sb.from('tt_de_xuat_quy_tac').select('chinh_sach_id, cap_cho, quy_tac_id, nguoi_de_xuat').eq('id', deXuatId).single();
+  const { data: dx } = await sb.from('tt_de_xuat_quy_tac').select('*').eq('id', deXuatId).single();
   if (!dx?.chinh_sach_id) return;
   const { data: cs } = await sb.from('tt_chinh_sach_quy_tac').select('cap').eq('id', dx.chinh_sach_id).single();
   const cap = ((cs?.cap ?? []) as any[]).find((c) => c.so === dx.cap_cho);
   if (!cap) return;
-  const { data: qt } = await sb.from('tt_quy_tac').select('ma').eq('id', dx.quy_tac_id).single();
-  const viec = { tieuDe: `Đề xuất sửa quy tắc ${qt?.ma ?? ''} chờ bạn duyệt`, noiDung: `Người đề xuất: ${dx.nguoi_de_xuat}. Mở Việc của tôi để xem và quyết định.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId };
+  const { data: qt } = dx.quy_tac_id ? await sb.from('tt_quy_tac').select('ma').eq('id', dx.quy_tac_id).maybeSingle() : { data: null };
+  const viec = { tieuDe: `Đề xuất ${dx.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc ${qt?.ma ?? dx.ma_quy_tac ?? ''} chờ bạn duyệt`, noiDung: `Người đề xuất: ${dx.nguoi_de_xuat}. Mở Việc của tôi để xem và quyết định.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId };
   await thongBaoCap(org, cap, viec);
 }
 
@@ -64,14 +64,14 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
     if (eIns) throw new Error(eIns.message);
     if (veCapTruoc && truoc) {
       await sb.from('tt_de_xuat_quy_tac').update({ cap_cho: truoc.so, vong: (dx.vong ?? 1) + 1 }).eq('id', deXuatId);
-      await thongBaoCap(org, truoc, { tieuDe: 'Đề xuất sửa quy tắc được trả về cấp bạn', noiDung: `Cấp ${dx.cap_cho} trả về: ${lyDo.trim()}. Xem và duyệt lại.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
+      await thongBaoCap(org, truoc, { tieuDe: `Đề xuất ${dx.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc ${dx.ma_quy_tac ?? ''} được trả về cấp bạn`, noiDung: `Cấp ${dx.cap_cho} trả về: ${lyDo.trim()}. Xem và duyệt lại.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_quy_tac.tra_ve', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId, after: { ve: `cap_${truoc.so}`, ly_do: lyDo.trim() } });
       revalidatePath('/tuan-thu/de-xuat-quy-tac');
       return { ok: true, thongBao: `Đã trả về cấp ${truoc.so}.` };
     }
     if (quyetDinh === 'tu_choi' || quyetDinh === 'tra_ve') {
       await sb.from('tt_de_xuat_quy_tac').update({ trang_thai: quyetDinh === 'tu_choi' ? 'tu_choi' : 'tra_ve', ly_do: lyDo.trim(), quyet_luc: new Date().toISOString() }).eq('id', deXuatId);
-      if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: quyetDinh === 'tu_choi' ? 'Đề xuất sửa quy tắc bị từ chối' : 'Đề xuất sửa quy tắc được trả về bạn', noiDung: `Lý do: ${lyDo.trim()}`, lienKet: '/tuan-thu/de-xuat-quy-tac', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
+      if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất ${dx.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc ${dx.ma_quy_tac ?? ''} ${quyetDinh === 'tu_choi' ? 'bị từ chối' : 'được trả về bạn'}`, noiDung: `Lý do: ${lyDo.trim()}`, lienKet: '/tuan-thu/de-xuat-quy-tac', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: `tuan_thu.de_xuat_quy_tac.${quyetDinh}`, entity: 'tt_de_xuat_quy_tac', entityId: deXuatId, after: { ly_do: lyDo.trim() } });
       revalidatePath('/tuan-thu/de-xuat-quy-tac');
       return { ok: true, thongBao: quyetDinh === 'tu_choi' ? 'Đã từ chối đề xuất.' : 'Đã trả về người đề xuất.' };
@@ -89,7 +89,16 @@ export async function quyetDinhDeXuatQuyTac(deXuatId: string, quyetDinh: 'dong_y
       await thongBaoCapHienTai(org, deXuatId);
       return { ok: true, thongBao: 'Đã qua cấp này, chuyển cấp tiếp theo.' };
     }
-    // Hết cấp: áp dụng thay đổi vào quy tắc
+    // Hết cấp: áp dụng thay đổi vào quy tắc (đề xuất xoá → xoá quy tắc, SQL 96)
+    if (dx.hanh_dong === 'xoa') {
+      const { xoaQuyTacThat } = await import('@/lib/tuan-thu/xoa-quy-tac');
+      const { data: qtXoa } = dx.quy_tac_id ? await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', dx.quy_tac_id).maybeSingle() : { data: null };
+      if (qtXoa) await xoaQuyTacThat(org, qtXoa, { id: n.id, email: n.email }, { de_xuat: deXuatId, nguoi_de_xuat: dx.nguoi_de_xuat });
+      await sb.from('tt_de_xuat_quy_tac').update({ trang_thai: 'da_duyet', quyet_luc: new Date().toISOString() }).eq('id', deXuatId);
+      if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất xoá quy tắc ${dx.ma_quy_tac ?? ''} đã được duyệt`, noiDung: qtXoa ? 'Quy tắc đã bị xoá.' : 'Quy tắc đã không còn từ trước.', lienKet: '/tuan-thu/de-xuat-quy-tac', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId });
+      revalidatePath('/tuan-thu/quy-tac', 'layout'); revalidatePath('/tuan-thu/de-xuat-quy-tac');
+      return { ok: true, thongBao: 'Đã duyệt đủ. Quy tắc đã bị xoá.' };
+    }
     const { error } = await sb.from('tt_quy_tac').update({ noi_dung: dx.noi_dung_moi, gia_tri: dx.gia_tri_moi, can_cu: dx.can_cu_moi }).eq('org_id', org).eq('id', dx.quy_tac_id);
     if (error) throw new Error(error.message);
     await sb.from('tt_de_xuat_quy_tac').update({ trang_thai: 'da_duyet', quyet_luc: new Date().toISOString() }).eq('id', deXuatId);
@@ -105,11 +114,12 @@ export async function guiLaiDeXuatQuyTac(deXuatId: string, noiDung: string, giaT
   try {
     const n = await nguoiTT();
     if (!n) throw new Error('Chưa có quyền Tuân thủ.');
-    if (!noiDung.trim()) throw new Error('Nội dung không được để trống.');
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
     const { data: dx } = await sb.from('tt_de_xuat_quy_tac').select('*').eq('org_id', org).eq('id', deXuatId).single();
     if (!dx || dx.trang_thai !== 'tra_ve') throw new Error('Chỉ gửi lại đề xuất đang bị trả về.');
+    if (dx.hanh_dong === 'xoa') { noiDung = dx.noi_dung_moi; giaTri = dx.gia_tri_moi ?? ''; canCu = dx.can_cu_moi ?? ''; if (!dx.quy_tac_id) throw new Error('Quy tắc không còn; không cần gửi lại.'); }
+    if (!noiDung.trim()) throw new Error('Nội dung không được để trống.');
     if (dx.nguoi_de_xuat_id !== n.id) throw new Error('Chỉ người đề xuất gửi lại.');
     const { error } = await sb.from('tt_de_xuat_quy_tac').update({ noi_dung_moi: noiDung.trim(), gia_tri_moi: giaTri.trim() || null, can_cu_moi: canCu.trim() || null, trang_thai: 'cho_duyet', cap_cho: 1, vong: (dx.vong ?? 1) + 1, ly_do: null, quyet_luc: null }).eq('id', deXuatId);
     if (error) throw new Error(error.message);

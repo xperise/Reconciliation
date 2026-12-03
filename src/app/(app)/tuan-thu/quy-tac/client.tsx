@@ -5,8 +5,10 @@ import { Nut } from '../ui';
 import { suaQuyTac, xoaQuyTac, capNhatCorporateId, capNhatHopDong, capNhatNguongTien, capNhatTuGui, chotQuyTac, chotTatCaQuyTac, kichHoatHopDong, suaThamSoNhap } from '../actions';
 import type { PhongBan } from '@/lib/tuan-thu/types';
 
-/** Sửa và xoá quy tắc sau kích hoạt: phòng sở hữu hoặc admin. Không qua đề xuất hay quorum. */
-export function SuaXoaQuyTac({ id, noiDung, giaTri, canCu, ma }: { id: string; noiDung: string; giaTri: string | null; canCu: string | null; ma: string }) {
+/**
+ * Sửa và xoá quy tắc sau kích hoạt, theo chính sách: 'thang' = làm ngay; 'duyet' = tạo đề xuất chờ duyệt theo cấp; null = không hiện nút.
+ */
+export function SuaXoaQuyTac({ id, noiDung, giaTri, canCu, ma, sua = 'thang', xoa = 'thang' }: { id: string; noiDung: string; giaTri: string | null; canCu: string | null; ma: string; sua?: 'thang' | 'duyet' | null; xoa?: 'thang' | 'duyet' | null }) {
   const [dang, setDang] = useState(false);
   const [nd, setNd] = useState(noiDung);
   const [gt, setGt] = useState(giaTri ?? '');
@@ -18,15 +20,15 @@ export function SuaXoaQuyTac({ id, noiDung, giaTri, canCu, ma }: { id: string; n
       <input className="field !py-1 text-[12px]" placeholder="Giá trị" value={gt} onChange={(e) => setGt(e.target.value)} />
       <input className="field !py-1 text-[12px]" placeholder="Căn cứ" value={cc} onChange={(e) => setCc(e.target.value)} />
       <div className="flex gap-2">
-        <button className="btn btn-sm btn-primary" onClick={async () => { const r = await suaQuyTac(id, nd, gt, cc); if (r.ok) location.reload(); else setLoi(r.loi); }}>Lưu</button>
+        <button className="btn btn-sm btn-primary" onClick={async () => { const r = await suaQuyTac(id, nd, gt, cc); if (r.ok) { if (sua === 'duyet' && r.thongBao) alert(r.thongBao); location.reload(); } else setLoi(r.loi); }}>{sua === 'duyet' ? 'Gửi đề xuất sửa' : 'Lưu'}</button>
         <button className="btn btn-sm" onClick={() => setDang(false)}>Huỷ</button>
       </div>
       {loi && <div className="text-[11px] text-[var(--red)]">{loi}</div>}
     </div>);
   return (
     <div className="flex gap-2">
-      <button className="btn btn-sm" onClick={() => setDang(true)}>Sửa</button>
-      <button className="btn btn-sm" onClick={async () => { if (!confirm(`Xoá quy tắc ${ma}? Không qua duyệt.`)) return; const r = await xoaQuyTac(id); if (r.ok) location.reload(); else alert(r.loi); }}>Xoá</button>
+      {sua && <button className="btn btn-sm" onClick={() => setDang(true)}>{sua === 'duyet' ? 'Đề xuất sửa' : 'Sửa'}</button>}
+      {xoa && <button className="btn btn-sm" onClick={async () => { if (!confirm(xoa === 'duyet' ? `Gửi đề xuất xoá quy tắc ${ma}? Quy tắc chỉ bị xoá sau khi đủ người duyệt.` : `Xoá quy tắc ${ma}? Xoá ngay, không qua duyệt.`)) return; const r = await xoaQuyTac(id); if (r.ok) { if (xoa === 'duyet' && r.thongBao) alert(r.thongBao); location.reload(); } else alert(r.loi); }}>{xoa === 'duyet' ? 'Đề xuất xoá' : 'Xoá'}</button>}
     </div>);
 }
 

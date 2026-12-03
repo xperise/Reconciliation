@@ -6,7 +6,7 @@ Commit prefix: `Tuân thủ · …`
 - Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–95 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 96 trở đi.
+- Migration 38–96 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 97 trở đi.
 - Test: `scripts/test-*.cjs` (20 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
@@ -38,7 +38,7 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 03/12/2026 · migration mới nhất 95 (90–95 chưa chạy trên production)_
+_Cập nhật: 03/12/2026 · migration mới nhất 96 (90–96 chưa chạy trên production)_
 - **Mới 03/12/2026:**
   - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
   - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
@@ -54,7 +54,8 @@ _Cập nhật: 03/12/2026 · migration mới nhất 95 (90–95 chưa chạy tr�
   - Quy tắc chung: Trả về cấp trước / người đề xuất + gửi lại; không duyệt hai cấp liên tiếp (93).
   - Thông tin chung + đối chiếu từng trường khi review hợp đồng mới (94).
   - Luồng duyệt chung cho đề xuất sửa quy tắc, agent dùng chung và đổi tham số (95, `duyet-luong.ts`): Trả về cấp trước / người đề xuất (bắt buộc lý do), người đề xuất sửa và gửi lại (vòng mới, từ cấp đầu), quyết định tính theo vòng, không duyệt hai cấp liên tiếp (`xetNguoiDuyetCap` dùng chung cho nút + Việc của tôi). Agent chung: người duyệt theo chuỗi thấy tab Agent chung và nút quyết định (trước chỉ admin); `quyetDinhCapAgent` thành hàm nội bộ (trước là server action nhận `n` từ client). Code chịu được khi chưa chạy 95 (ghi lại không có cột mới; trả về báo "Cần chạy SQL 95").
-  - Chính sách sửa quy tắc (Cấu hình → Chính sách → Quy tắc): nút Kiểm tra + cảnh báo trước khi lưu (không chặn): cấp chỉ gồm người được sửa (tự duyệt → về admin), cấp không còn ai, trùng phạm vi với chính sách khác mà kết quả duyệt khác (nói chính sách nào được áp) — `canhBaoChinhSach`. Khối Thử nghiệm chính sách (không ghi gì): chọn khách → quy tắc mẫu + người mẫu → sửa / xoá được không, chính sách thắng và chính sách bị lấn (`chinhSachKhop`), từng cấp ai duyệt (bỏ người sửa, người ngưng → admin). Lưu ý: hiện chỉ SỬA quy tắc đi theo chính sách; xoá (và thêm) vẫn theo luật cũ phòng sở hữu / admin — thử nghiệm ghi rõ điều này.
+  - Chính sách sửa quy tắc (Cấu hình → Chính sách → Quy tắc): nút Kiểm tra + cảnh báo trước khi lưu (không chặn): cấp chỉ gồm người được sửa (tự duyệt → về admin), cấp không còn ai, trùng phạm vi với chính sách khác mà kết quả duyệt khác (nói chính sách nào được áp) — `canhBaoChinhSach`. Khối Thử nghiệm chính sách (không ghi gì): chọn khách → quy tắc mẫu + người mẫu → sửa / xoá được không, chính sách thắng và chính sách bị lấn (`chinhSachKhop`), từng cấp ai duyệt (bỏ người sửa, người ngưng → admin). Thử nghiệm xét cả sửa và xoá.
+  - Xoá quy tắc đã kích hoạt đi theo cùng chính sách với sửa (96, `xoa-quy-tac.ts`): có chính sách khớp hành động Xoá → không cần duyệt thì xoá ngay, có cấp thì tạo đề xuất xoá (`tt_de_xuat_quy_tac.hanh_dong = 'xoa'`) duyệt theo cấp như đề xuất sửa (trả về / gửi lại / không duyệt hai cấp liên tiếp), đủ cấp mới xoá; không có chính sách → phòng sở hữu / admin xoá thẳng. Còn lần chạy chưa gửi thì chặn cả lúc đề xuất lẫn lúc xoá. Đề xuất giữ lại khi quy tắc đã xoá (`quy_tac_id` set null, chụp `ma_quy_tac`). Trang hợp đồng hiện nút Sửa / Xoá (hoặc Đề xuất sửa / Đề xuất xoá) cho cả người ngoài phòng sở hữu có chính sách khớp (trước chỉ phòng sở hữu thấy nút). Hành động "Thêm" trong chính sách chưa có luồng áp dụng.
   - Bỏ dự phòng tổ chức mặc định khi có từ hai tổ chức; cron Tuân thủ (tom-tat, statement-sync, khach-tu-admin) chạy trong ngữ cảnh từng tổ chức. Trước khi mở tổ chức thứ hai: mọi người phải có dòng `tt_nguoi_to_chuc`.
 - **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
   - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.

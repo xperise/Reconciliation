@@ -59,20 +59,22 @@ export async function KhoiLichSu({ hd }: { hd: any }) {
   const deXuat: MucLichSu[] = [];
   for (const d of (dxs.data ?? []) as any[]) {
     const qt = d.tt_quy_tac ?? {};
+    const xoa = d.hanh_dong === 'xoa';
+    const maQt = qt.ma ?? d.ma_quy_tac ?? '';
     deXuat.push({
-      luc: d.created_at, loai: 'de_xuat', tieuDe: `Đề xuất sửa quy tắc ${qt.ma ?? ''}`, nguoi: d.nguoi_de_xuat, ghiChu: d.trang_thai === 'cho_duyet' ? `Đang chờ cấp ${d.cap_cho}` : null,
+      luc: d.created_at, loai: 'de_xuat', tieuDe: `Đề xuất ${xoa ? 'xoá' : 'sửa'} quy tắc ${maQt}`, nguoi: d.nguoi_de_xuat, ghiChu: d.trang_thai === 'cho_duyet' ? `Đang chờ cấp ${d.cap_cho}` : null,
       khac: [
         { duong_dan: 'Nội dung', cu: qt.noi_dung ?? null, moi: d.noi_dung_moi },
         { duong_dan: 'Giá trị', cu: qt.gia_tri ?? null, moi: d.gia_tri_moi },
         { duong_dan: 'Căn cứ', cu: qt.can_cu ?? null, moi: d.can_cu_moi },
-      ].filter((k) => k.moi !== null && JSON.stringify(k.cu) !== JSON.stringify(k.moi)),
+      ].filter((k) => !xoa && k.moi !== null && JSON.stringify(k.cu) !== JSON.stringify(k.moi)),
     });
     for (const q of (d.tt_de_xuat_quy_tac_duyet ?? []) as any[]) {
-      deXuat.push({ luc: q.luc, loai: 'de_xuat', tieuDe: `Đề xuất sửa quy tắc ${qt.ma ?? ''}: ${QD[q.quyet_dinh] ?? q.quyet_dinh} (cấp ${q.cap})`, nguoi: q.nguoi_duyet, ghiChu: q.ly_do, khac: [] });
+      deXuat.push({ luc: q.luc, loai: 'de_xuat', tieuDe: `Đề xuất ${xoa ? 'xoá' : 'sửa'} quy tắc ${maQt}: ${QD[q.quyet_dinh] ?? q.quyet_dinh} (cấp ${q.cap})`, nguoi: q.nguoi_duyet, ghiChu: q.ly_do, khac: [] });
     }
   }
   // Audit: bỏ trùng (cùng thời điểm và hành động), bỏ các hành động đã có nguồn chi tiết hơn ở trên
-  const daCo = new Set(['tuan_thu.de_xuat_sua_doi', 'tuan_thu.sua_doi_dong_y', 'tuan_thu.sua_doi_khong_dong_y', 'tuan_thu.de_xuat_sua_quy_tac']);
+  const daCo = new Set(['tuan_thu.de_xuat_sua_doi', 'tuan_thu.sua_doi_dong_y', 'tuan_thu.sua_doi_khong_dong_y', 'tuan_thu.de_xuat_sua_quy_tac', 'tuan_thu.de_xuat_xoa_quy_tac']);
   const thay = new Set<string>();
   const audit: MucLichSu[] = auditQ.flatMap((q) => ((q.data ?? []) as any[]))
     .filter((a) => !daCo.has(a.action) && !thay.has(`${a.created_at}|${a.action}|${a.entity_id}`) && thay.add(`${a.created_at}|${a.action}|${a.entity_id}`))

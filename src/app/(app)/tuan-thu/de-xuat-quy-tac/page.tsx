@@ -13,9 +13,9 @@ export default async function Page() {
   if (!n) return <p className="p-6 text-[var(--ink-2)]">Hãy đăng nhập để xem.</p>;
   const sb = supabaseAdmin();
   const org = await toChucHienTai();
-  const { data: dxs } = await sb.from('tt_de_xuat_quy_tac').select('id, quy_tac_id, nguoi_de_xuat, nguoi_de_xuat_id, noi_dung_moi, gia_tri_moi, can_cu_moi, chinh_sach_id, cap_cho, tong_cap, vong, trang_thai, ly_do, created_at').eq('org_id', org).order('created_at', { ascending: false }).limit(200);
+  const { data: dxs } = await sb.from('tt_de_xuat_quy_tac').select('*').eq('org_id', org).order('created_at', { ascending: false }).limit(200);
   const list = (dxs ?? []) as any[];
-  const qtIds = [...new Set(list.map((d) => d.quy_tac_id))];
+  const qtIds = [...new Set(list.map((d) => d.quy_tac_id).filter(Boolean))];
   const { data: qts } = qtIds.length ? await sb.from('tt_quy_tac').select('id, ma, noi_dung, hop_dong_id, tt_hop_dong(ma_khach)').in('id', qtIds) : { data: [] as any[] };
   const qtMap = new Map(((qts ?? []) as any[]).map((q) => [q.id, q]));
   const csIds = [...new Set(list.map((d) => d.chinh_sach_id).filter(Boolean))];
@@ -35,11 +35,11 @@ export default async function Page() {
   async function dong_(d: any, choToi: boolean, capTruoc: number | null = null): Promise<DeXuatDong> {
     const qt: any = qtMap.get(d.quy_tac_id);
     const nguoiId = n!.id;
-    return { id: d.id, ma: qt?.ma ?? '', khach: qt?.tt_hop_dong?.ma_khach ?? '', noiDungCu: qt?.noi_dung ?? '', noiDungMoi: d.noi_dung_moi, noiDungMoiGoc: d.noi_dung_moi, giaTri: d.gia_tri_moi ?? '', canCu: d.can_cu_moi ?? '', nguoiDeXuat: d.nguoi_de_xuat, trangThai: d.trang_thai, capCho: d.cap_cho, tongCap: d.tong_cap, lyDo: d.ly_do ?? '', choToi, capTruoc, laCuaToi: d.nguoi_de_xuat_id === nguoiId };
+    return { id: d.id, hanhDong: d.hanh_dong === 'xoa' ? 'xoa' : 'sua', ma: qt?.ma ?? d.ma_quy_tac ?? '', khach: qt?.tt_hop_dong?.ma_khach ?? '', noiDungCu: qt?.noi_dung ?? '', noiDungMoi: d.noi_dung_moi, noiDungMoiGoc: d.noi_dung_moi, giaTri: d.gia_tri_moi ?? '', canCu: d.can_cu_moi ?? '', nguoiDeXuat: d.nguoi_de_xuat, trangThai: d.trang_thai, capCho: d.cap_cho, tongCap: d.tong_cap, lyDo: d.ly_do ?? '', choToi, capTruoc, laCuaToi: d.nguoi_de_xuat_id === nguoiId };
   }
   return (
     <>
-      <PageHeader eyebrow="Khách hàng & Hợp đồng" title="Đề xuất sửa quy tắc" description="Việc cần bạn duyệt và đề xuất bạn đã gửi. Đồng ý ở đủ cấp thì quy tắc được cập nhật." />
+      <PageHeader eyebrow="Khách hàng & Hợp đồng" title="Đề xuất sửa / xoá quy tắc" description="Việc cần bạn duyệt và đề xuất bạn đã gửi. Đồng ý ở đủ cấp thì quy tắc được cập nhật (hoặc bị xoá với đề xuất xoá)." />
       <DeXuatBang ds={dong} />
     </>
   );

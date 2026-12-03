@@ -223,18 +223,13 @@ export async function thuChinhSachQuyTac(quyTacId: string, nguoiId: string): Pro
       const r: KetQuaThu['hanhDong'][number] = { hanh, ketLuan: '', apDung: null, khac: khop.slice(1).map((c) => `${c.ten} (bị lấn)`), cap: [] };
       if (ngung) r.ketLuan = 'Người này đã ngưng hoạt động: không vào được Tuân thủ.';
       else if (laAdmin) r.ketLuan = 'Admin (hoặc có quyền quản trị): làm trực tiếp, không qua chính sách.';
-      else if (hanh !== 'sua') {
-        r.apDung = null;
-        r.ketLuan = `${hanh === 'xoa' ? 'Xoá' : 'Thêm'} quy tắc hiện chưa đi theo chính sách: ${laChuPhong ? 'phòng sở hữu được làm trực tiếp.' : 'chỉ phòng sở hữu hoặc admin.'}${khop[0] ? ` (Chính sách khớp: "${khop[0].ten}" — chưa áp cho hành động này.)` : ''}`;
-        r.khac = [];
-      }
       else if (!hieuLuc) r.ketLuan = laChuPhong || laAdmin ? 'Hợp đồng chưa hiệu lực: phòng sở hữu sửa bản nháp trực tiếp, không qua chính sách.' : 'Hợp đồng chưa hiệu lực: chỉ phòng sở hữu quy tắc sửa bản nháp.';
       else if (khop[0]) {
         const c = khop[0];
         r.apDung = c.ten;
-        if (!c.so_cap) r.ketLuan = `Được làm ngay, không cần duyệt (theo "${c.ten}").`;
+        if (!c.so_cap) r.ketLuan = `Được ${hanh === 'xoa' ? 'xoá' : 'sửa'} ngay, không cần duyệt (theo "${c.ten}").`;
         else {
-          r.ketLuan = `Được đề xuất; thay đổi đi qua ${c.so_cap} cấp rồi mới áp dụng (theo "${c.ten}").`;
+          r.ketLuan = `Được đề xuất ${hanh === 'xoa' ? 'xoá' : 'sửa'}; đi qua ${c.so_cap} cấp rồi mới ${hanh === 'xoa' ? 'xoá' : 'áp dụng'} (theo "${c.ten}").${hanh === 'xoa' ? ' Hợp đồng còn lần chạy chưa gửi thì không xoá được.' : ''}`;
           for (const cap of ((c.cap ?? []) as any[]).slice(0, c.so_cap)) {
             const { ds: nd, veAdmin } = await nguoiCuaCap(org, cap);
             const con = nd.filter((u) => u !== nguoiId);

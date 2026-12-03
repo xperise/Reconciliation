@@ -454,6 +454,7 @@ export async function suaQuyTac(id: string, noiDung: string, giaTri: string, can
       // Có cấp duyệt: ghi thành đề xuất, chưa đổi quy tắc
       const { data: dx, error: ex } = await sb.from('tt_de_xuat_quy_tac').insert({ org_id: org, quy_tac_id: qt.id, hop_dong_id: qt.hop_dong_id, nguoi_de_xuat: n.email, nguoi_de_xuat_id: n.id, noi_dung_moi: noiDung.trim(), gia_tri_moi: giaTri.trim() || null, can_cu_moi: canCu.trim() || null, chinh_sach_id: chinhSach.id, cap_cho: 1, tong_cap: chinhSach.so_cap }).select('id').single();
       if (ex) throw new Error(ex.message);
+      await sb.from('tt_de_xuat_quy_tac').update({ ma_quy_tac: qt.ma }).eq('id', dx.id);  // SQL 96; chưa chạy thì lỗi, bỏ qua
       await thongBaoCapHienTai(org, dx.id);
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_sua_quy_tac', entity: 'tt_quy_tac', entityId: qt.id, after: { de_xuat: dx.id } });
       revalidatePath('/tuan-thu/quy-tac', 'layout');
@@ -473,22 +474,38 @@ export async function suaQuyTac(id: string, noiDung: string, giaTri: string, can
   });
 }
 
-/** Xoá quy tắc sau khi kích hoạt. Phòng sở hữu quy tắc hoặc admin; không qua duyệt. Không xoá khi còn lần chạy chưa gửi của hợp đồng. */
+/**
+ * Xoá quy tắc. Hợp đồng đã hiệu lực: cùng chính sách với sửa (hành động "xoá") — có chính sách khớp thì theo chính sách
+ * (không cần duyệt → xoá ngay; có cấp → tạo đề xuất xoá chờ duyệt, SQL 96); không có thì phòng sở hữu hoặc admin xoá thẳng.
+ * Không xoá khi còn lần chạy chưa gửi của hợp đồng.
+ */
 export async function xoaQuyTac(id: string): Promise<KQ> {
   return lam(async () => {
+    const { chanXoaKhiConLanChay, xoaQuyTacThat, CAN_SQL_96 } = await import('@/lib/tuan-thu/xoa-quy-tac');
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
     const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', org).eq('id', id).single();
     if (!qt) throw new Error('Không tìm thấy quy tắc.');
-    const n = await batBuoc(qt.phong_ban as PhongBan).catch(async (e) => { const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('id', qt.hop_dong_id).single(); if (hd?.trang_thai === 'hieu_luc') return nguoiTT() as Promise<NguoiTT>; throw e; });
-    if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
     const { data: hdXoa } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', org).eq('id', qt.hop_dong_id).single();
-    if (hdXoa?.trang_thai === 'hieu_luc') await kiemQuyenQuyTac(qt, n);
-    const { count } = await sb.from('tt_lan_chay').select('id', { count: 'exact', head: true }).eq('org_id', org).eq('hop_dong_id', qt.hop_dong_id).neq('buoc', 'da_gui');
-    if (count) throw new Error(`Hợp đồng còn ${count} lần chạy chưa gửi; xoá quy tắc có thể làm sai kết quả kiểm tra. Hoàn tất hoặc xoá các lần chạy đó trước.`);
-    const { error } = await sb.from('tt_quy_tac').delete().eq('org_id', org).eq('id', id);
-    if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { hop_dong_id: qt.hop_dong_id, ma: qt.ma, noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu, phong_ban: qt.phong_ban } });
+    const n = await batBuoc(qt.phong_ban as PhongBan).catch(async (e) => { if (hdXoa?.trang_thai === 'hieu_luc') return nguoiTT() as Promise<NguoiTT>; throw e; });
+    if (!n) throw new Error('Tài khoản chưa được cấp quyền.');
+    let chinhSach: any = null;
+    if (hdXoa?.trang_thai === 'hieu_luc' && !n.laAdmin) {
+      chinhSach = await kiemChinhSach(sb, org, n, qt, 'xoa');
+      if (!chinhSach) await kiemQuyenQuyTac(qt, n);
+    }
+    if (chinhSach && chinhSach.so_cap > 0) {
+      await chanXoaKhiConLanChay(org, qt.hop_dong_id);
+      const { data: dangCho } = await sb.from('tt_de_xuat_quy_tac').select('id').eq('org_id', org).eq('quy_tac_id', qt.id).eq('trang_thai', 'cho_duyet').eq('hanh_dong', 'xoa').limit(1);
+      if ((dangCho ?? []).length) throw new Error('Đã có đề xuất xoá quy tắc này đang chờ duyệt.');
+      const { data: dx, error: ex } = await sb.from('tt_de_xuat_quy_tac').insert({ org_id: org, quy_tac_id: qt.id, hop_dong_id: qt.hop_dong_id, hanh_dong: 'xoa', ma_quy_tac: qt.ma, nguoi_de_xuat: n.email, nguoi_de_xuat_id: n.id, noi_dung_moi: qt.noi_dung ?? qt.ma, gia_tri_moi: qt.gia_tri, can_cu_moi: qt.can_cu, chinh_sach_id: chinhSach.id, cap_cho: 1, tong_cap: chinhSach.so_cap }).select('id').single();
+      if (ex) throw new Error(/hanh_dong|ma_quy_tac/.test(ex.message) ? CAN_SQL_96 : ex.message);
+      await thongBaoCapHienTai(org, dx.id);
+      await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_xoa_quy_tac', entity: 'tt_quy_tac', entityId: qt.id, after: { de_xuat: dx.id, hop_dong_id: qt.hop_dong_id, ma: qt.ma } });
+      revalidatePath('/tuan-thu/quy-tac', 'layout');
+      return { ok: true, thongBao: `Đã gửi đề xuất xoá quy tắc ${qt.ma}. Quy tắc chỉ bị xoá sau khi đủ người duyệt.` };
+    }
+    await xoaQuyTacThat(org, qt, n, chinhSach ? { chinh_sach: chinhSach.id } : undefined);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: `Đã xoá quy tắc ${qt.ma}.` };
   });
