@@ -78,5 +78,13 @@ ok(!T.goiYNangChung(tatCa[6], tatCa, new Set()).goiY, "quy tắc đang kế th�
 ok(T.duocDeXuatChung({ phong_ban: "supply" }, "supply") && !T.duocDeXuatChung({ phong_ban: "demand" }, "supply"), "chỉ đề xuất trong phòng của mình");
 ok(T.duocDeXuatChung({ laAdmin: true, phong_ban: null }, "supply"), "admin đề xuất cho mọi phòng");
 
+// Người được sửa trực tiếp
+const dsTT = [{ loai: "nguoi", gia_tri: "u1" }, { loai: "phong", gia_tri: "ke_toan" }];
+ok(T.duocSuaTrucTiep({ id: "u1", phong_ban: "supply" }, dsTT), "người cụ thể trong danh sách: sửa trực tiếp");
+ok(T.duocSuaTrucTiep({ id: "u9", phong_ban: "ke_toan" }, dsTT), "thuộc phòng trong danh sách: sửa trực tiếp");
+ok(!T.duocSuaTrucTiep({ id: "u9", phong_ban: "demand" }, dsTT), "không trong danh sách: qua duyệt");
+ok(!T.duocSuaTrucTiep({ id: "u1", phong_ban: null }, []) && !T.duocSuaTrucTiep({ id: "u1" }, null), "danh sách trống / chưa chạy SQL 89: qua duyệt");
+ok(!T.duocSuaTrucTiep({ id: "u9", phong_ban: null }, [{ loai: "phong", gia_tri: "" }]), "dòng chưa chọn không khớp ai");
+
 console.log(fail ? `${fail} FAIL` : "ALL PASS");
 process.exit(fail ? 1 : 0);

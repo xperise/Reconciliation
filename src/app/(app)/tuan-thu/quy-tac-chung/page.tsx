@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { coQuyen, duocLam, nguoiTT } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { TEN_MUC_DO, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
-import { canhBaoCho, duocDeXuatChung, goiYNangChung, NGUONG_GOI_Y, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
+import { canhBaoCho, duocDeXuatChung, duocSuaTrucTiep, goiYNangChung, NGUONG_GOI_Y, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { nguoiDuocDuyetCap } from '../de-xuat-quy-tac-actions';
 import { ChinhSachChung, DeXuatChung, DuyetChung, XuLyCanhBao } from './client';
 
@@ -37,6 +37,9 @@ export default async function Page() {
   const phongs = ((roles ?? []) as any[]).map((r) => ({ key: r.key as string, ten: (r.ten || TEN_PHONG_BAN[r.key] || r.key) as string }));
   const tenPhong = (k: string) => phongs.find((p) => p.key === k)?.ten ?? TEN_PHONG_BAN[k] ?? k;
   const phongDuoc = phongs.map((p) => p.key).filter((k) => duocDeXuatChung(n, k));
+  // Cột sua_truc_tiep có sau SQL 89: dò bằng một lần đọc riêng
+  const { error: e89 } = await sb.from('tt_chinh_sach_quy_tac_chung').select('sua_truc_tiep').limit(1);
+  const thieuSql89 = !!e89;
   const nguoi = ((tv ?? []) as any[]).map((t) => ({ id: t.user_id as string, ten: (t.profiles?.full_name || t.profiles?.email || t.user_id) as string }));
 
   // Quy tắc của khách (hợp đồng chờ chốt / đang hiệu lực): đếm kế thừa, cảnh báo, gợi ý nâng lên chung
@@ -92,7 +95,7 @@ export default async function Page() {
         <b>Kế thừa</b> nghĩa là quy tắc của khách dùng đúng nội dung bản chung (nhãn <span className="pill pill-stable">Chung vX</span>): không cần phòng chốt lại, và khi bản chung có phiên bản mới thì quy tắc của khách đổi theo.
         Hợp đồng mới: quy tắc trùng bản chung thì kế thừa, khác thì giữ riêng kèm cảnh báo (không chặn kích hoạt).
         Khi bản chung mới trùng hoặc khác với bản riêng của khách: <b>giữ bản riêng</b>, báo phòng sở hữu; phòng review rồi chọn gộp vào bản chung hay giữ riêng.
-        Quy tắc riêng có ở hơn {NGUONG_GOI_Y} khách thì được gợi ý nâng lên chung. Ai cũng đề xuất được quy tắc chung của phòng mình.
+        Quy tắc riêng có ở hơn {NGUONG_GOI_Y} khách thì được gợi ý nâng lên chung. Ai cũng đề xuất được quy tắc chung của phòng mình. Người được admin đặt là "sửa trực tiếp" cho một loại thay đổi thì gửi là có hiệu lực ngay (vẫn ghi phiên bản và nhật ký).
       </div>
 
       <section className="card card-pad mb-4">
@@ -184,13 +187,15 @@ export default async function Page() {
       <section className="card card-pad mb-4">
         <h2 className="card-title mb-1">Chính sách duyệt quy tắc chung</h2>
         <p className="text-[12px] text-[var(--ink-3)] mb-2">Mỗi loại thay đổi: cần duyệt hay không, và tối đa 3 cấp (phòng hoặc người cụ thể). Không chọn cấp nào thì admin duyệt. Người đề xuất không tự duyệt ở cấp.</p>
-        {admin ? <ChinhSachChung phongs={phongs} nguoi={nguoi} ds={LOAI.map((loai) => {
+        {admin ? <ChinhSachChung phongs={phongs} nguoi={nguoi} thieuSql89={thieuSql89} ds={LOAI.map((loai) => {
           const r = ((cs ?? []) as any[]).find((x) => x.loai === loai);
-          return { loai, daCauHinh: !!r, canDuyet: r ? r.can_duyet !== false : true, cap: ((r?.cap ?? []) as any[]).map((c) => ({ ...c, can: c.can !== false })) };
+          return { loai, daCauHinh: !!r, canDuyet: r ? r.can_duyet !== false : true, cap: ((r?.cap ?? []) as any[]).map((c) => ({ ...c, can: c.can !== false })), suaTrucTiep: (Array.isArray(r?.sua_truc_tiep) ? r.sua_truc_tiep : []) as any[] };
         })} /> : (
           <ul className="text-[12.5px] m-0 pl-4">{LOAI.map((loai) => {
             const r = ((cs ?? []) as any[]).find((x) => x.loai === loai);
-            return <li key={loai}>{TEN_LOAI_CHUNG[loai]}: {!r ? 'cần admin duyệt' : r.can_duyet === false ? 'không cần duyệt' : (r.cap ?? []).length ? `${r.cap.length} cấp` : 'cần admin duyệt'}</li>;
+            const tt = (Array.isArray(r?.sua_truc_tiep) ? r.sua_truc_tiep : []) as any[];
+            const toi = duocSuaTrucTiep(n, tt);
+            return <li key={loai}>{TEN_LOAI_CHUNG[loai]}: {!r ? 'cần admin duyệt' : r.can_duyet === false ? 'không cần duyệt' : (r.cap ?? []).length ? `${r.cap.length} cấp` : 'cần admin duyệt'}{tt.length ? ` · ${tt.length} người/phòng được sửa trực tiếp${toi ? ' (có bạn)' : ''}` : ''}</li>;
           })}</ul>
         )}
       </section>

@@ -155,3 +155,13 @@ export function goiYNangChung(q: QuyTacKhach, tatCa: QuyTacKhach[], maDaChung: S
 export function duocDeXuatChung(n: { laAdmin?: boolean; phong_ban?: string | null }, phongQuyTac: string): boolean {
   return !!n.laAdmin || (!!n.phong_ban && n.phong_ban === phongQuyTac);
 }
+
+export type NguoiSuaTrucTiep = { loai: 'phong' | 'nguoi'; gia_tri: string };
+
+/**
+ * Người được sửa trực tiếp một loại thay đổi (SQL 89): khớp người cụ thể hoặc phòng trong danh sách của chính sách loại đó.
+ * Vẫn phải được đề xuất trong phòng của quy tắc (`duocDeXuatChung`) — hàm này chỉ quyết định có bỏ qua chuỗi duyệt không.
+ */
+export function duocSuaTrucTiep(n: { id: string; phong_ban?: string | null }, ds: NguoiSuaTrucTiep[] | null | undefined): boolean {
+  return (ds ?? []).some((x) => !!x?.gia_tri && ((x.loai === 'nguoi' && x.gia_tri === n.id) || (x.loai === 'phong' && !!n.phong_ban && x.gia_tri === n.phong_ban)));
+}

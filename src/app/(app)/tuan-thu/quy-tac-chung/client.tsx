@@ -86,10 +86,11 @@ export function XuLyCanhBao({ quyTacId, boChung }: { quyTacId: string; boChung: 
   );
 }
 
-export type ChinhSachChungDong = { loai: LoaiThayDoiChung; daCauHinh: boolean; canDuyet: boolean; cap: Cap[] };
+type SuaTT = { loai: 'phong' | 'nguoi'; gia_tri: string };
+export type ChinhSachChungDong = { loai: LoaiThayDoiChung; daCauHinh: boolean; canDuyet: boolean; cap: Cap[]; suaTrucTiep: SuaTT[] };
 
-/** Chính sách theo loại thay đổi: cần duyệt hay không, các cấp (tối đa 3). Chưa cấu hình = cần admin duyệt. */
-export function ChinhSachChung({ ds, phongs, nguoi }: { ds: ChinhSachChungDong[]; phongs: Phong[]; nguoi: Nguoi[] }) {
+/** Chính sách theo loại thay đổi: cần duyệt hay không, các cấp (tối đa 3), người được sửa trực tiếp. Chưa cấu hình = cần admin duyệt. */
+export function ChinhSachChung({ ds, phongs, nguoi, thieuSql89 }: { ds: ChinhSachChungDong[]; phongs: Phong[]; nguoi: Nguoi[]; thieuSql89?: boolean }) {
   const [rows, setRows] = useState(ds);
   const sua = (i: number, p: Partial<ChinhSachChungDong>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const suaCap = (i: number, so: number, p: Partial<Cap> | null) => {
@@ -123,7 +124,26 @@ export function ChinhSachChung({ ds, phongs, nguoi }: { ds: ChinhSachChungDong[]
             );
           })}
           {!r.canDuyet && <p className="text-[var(--ink-3)]">Không cần duyệt: đề xuất có hiệu lực ngay, vẫn ghi phiên bản và nhật ký.</p>}
-          <div><Nut kieu="btn-primary" nhan={`Lưu "${TEN_LOAI[r.loai]}"`} chay={() => luuChinhSachQuyTacChung(r.loai, r.canDuyet, r.cap)} /></div>
+          {r.canDuyet && (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="label">Người được sửa trực tiếp (không qua duyệt, vẫn chỉ trong phòng của mình):</span>
+                {r.suaTrucTiep.map((x, k) => (
+                  <span key={`${x.loai}:${x.gia_tri}`} className="pill pill-neutral">
+                    {x.loai === 'phong' ? `Phòng ${phongs.find((p) => p.key === x.gia_tri)?.ten ?? x.gia_tri}` : nguoi.find((m) => m.id === x.gia_tri)?.ten ?? x.gia_tri}
+                    <button type="button" className="ml-1" aria-label="Bỏ" onClick={() => sua(i, { suaTrucTiep: r.suaTrucTiep.filter((_, j) => j !== k) })}>×</button>
+                  </span>
+                ))}
+                {!r.suaTrucTiep.length && <span className="text-[var(--ink-3)]">chưa có ai</span>}
+              </div>
+              <select className="field max-w-[320px]" value="" disabled={thieuSql89} onChange={(e) => { const [l, v] = e.target.value.split(':'); if (l && !r.suaTrucTiep.some((x) => x.loai === l && x.gia_tri === v)) sua(i, { suaTrucTiep: [...r.suaTrucTiep, { loai: l as SuaTT['loai'], gia_tri: v }] }); }}>
+                <option value="">{thieuSql89 ? 'Cần chạy SQL 89 để đặt người sửa trực tiếp' : '+ Thêm phòng hoặc người'}</option>
+                <optgroup label="Theo phòng">{phongs.map((p) => <option key={p.key} value={`phong:${p.key}`}>{p.ten}</option>)}</optgroup>
+                <optgroup label="Người cụ thể">{nguoi.map((m) => <option key={m.id} value={`nguoi:${m.id}`}>{m.ten}</option>)}</optgroup>
+              </select>
+            </div>
+          )}
+          <div><Nut kieu="btn-primary" nhan={`Lưu "${TEN_LOAI[r.loai]}"`} chay={() => luuChinhSachQuyTacChung(r.loai, r.canDuyet, r.cap, r.suaTrucTiep)} /></div>
         </div>
       ))}
     </div>

@@ -11,7 +11,7 @@ import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { writeAudit } from '@/lib/audit';
 import { capDaQua } from '@/lib/tuan-thu/duyet-cap';
 import { capCho, capCanDuyetTiep, chonChuoiThamSo, type CapThamSo } from '@/lib/tuan-thu/chuoi-tham-so';
-import { duocDeXuatChung, goiYNangChung, noiDungCua, viecKhiApChung, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung, type QuyTacChung } from '@/lib/tuan-thu/quy-tac-chung';
+import { duocDeXuatChung, duocSuaTrucTiep, type NguoiSuaTrucTiep, goiYNangChung, noiDungCua, viecKhiApChung, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung, type QuyTacChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { nguoiDuocDuyetCap } from '../de-xuat-quy-tac-actions';
 import { thongBaoNguoi, thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
 
@@ -19,7 +19,7 @@ type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
 type SB = ReturnType<typeof supabaseAdmin>;
 
 const CAN_SQL = 'Cần chạy SQL 88 (88_tuan_thu_quy_tac_chung.sql) trên Supabase.';
-const loiDb = (m: string) => (/tt_quy_tac_chung|tt_de_xuat_quy_tac_chung|tt_chinh_sach_quy_tac_chung|chung_id|canh_bao_chung|does not exist|schema cache/i.test(m) ? CAN_SQL : m);
+const loiDb = (m: string) => (/sua_truc_tiep/i.test(m) ? 'Cần chạy SQL 89 (89_tuan_thu_quy_tac_chung_sua_truc_tiep.sql) trên Supabase.' : /tt_quy_tac_chung|tt_de_xuat_quy_tac_chung|tt_chinh_sach_quy_tac_chung|chung_id|canh_bao_chung|does not exist|schema cache/i.test(m) ? CAN_SQL : m);
 const lam = async (fn: () => Promise<KQ>): Promise<KQ> => {
   try { return await fn(); } catch (e) { return { ok: false, loi: loiDb(e instanceof Error ? e.message : String(e)) }; }
 };
@@ -75,6 +75,10 @@ export async function deXuatQuyTacChung(x: DeXuatChungNhap): Promise<KQ> {
     if (!chuoi.canDuyet) {
       await apDung(sb, org, dx, n.email, 'Loại thay đổi này không cần duyệt');
       return { ok: true, thongBao: `${TEN_LOAI_CHUNG[x.loai]} ${ma}: không cần duyệt — đã có hiệu lực.` };
+    }
+    if (duocSuaTrucTiep(n, chuoi.suaTrucTiep)) {
+      await apDung(sb, org, dx, n.email, 'Người được sửa trực tiếp');
+      return { ok: true, thongBao: `${TEN_LOAI_CHUNG[x.loai]} ${ma}: bạn được sửa trực tiếp — đã có hiệu lực.` };
     }
     if (chuoi.cap.length) {
       const tiep = capCanDuyetTiep(chuoi.cap, 1);
@@ -175,8 +179,8 @@ export async function xuLyCanhBaoChung(quyTacId: string, chon: 'gop' | 'giu_rien
   });
 }
 
-/** Lưu chính sách cho một loại thay đổi quy tắc chung (admin). */
-export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: boolean, cap: CapThamSo[]): Promise<KQ> {
+/** Lưu chính sách cho một loại thay đổi quy tắc chung (admin): cần duyệt, các cấp, và người được sửa trực tiếp (SQL 89). */
+export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: boolean, cap: CapThamSo[], suaTrucTiep: NguoiSuaTrucTiep[] = []): Promise<KQ> {
   return lam(async () => {
     const n = await nguoiTT();
     if (!n || !laQuanTri(n)) throw new Error('Chỉ admin cấu hình chính sách quy tắc chung.');
@@ -184,9 +188,13 @@ export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: 
     const sach = cap.filter((c) => c.gia_tri).slice(0, 3).map((c, i) => ({ so: i + 1, loai: c.loai, gia_tri: c.gia_tri, cach: c.cach ?? 'any', can: c.can !== false }));
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
-    const { error } = await sb.from('tt_chinh_sach_quy_tac_chung').upsert({ org_id: org, loai, can_duyet: canDuyet, cap: sach, nguoi_luu: n.email, updated_at: new Date().toISOString() }, { onConflict: 'org_id,loai' });
+    const tt = Array.from(new Map(suaTrucTiep.filter((x) => x?.gia_tri && (x.loai === 'phong' || x.loai === 'nguoi')).map((x) => [`${x.loai}:${x.gia_tri}`, { loai: x.loai, gia_tri: x.gia_tri }])).values());
+    const dong = { org_id: org, loai, can_duyet: canDuyet, cap: sach, nguoi_luu: n.email, updated_at: new Date().toISOString() };
+    let { error } = await sb.from('tt_chinh_sach_quy_tac_chung').upsert({ ...dong, sua_truc_tiep: tt }, { onConflict: 'org_id,loai' });
+    // Chưa chạy SQL 89: không đặt người sửa trực tiếp thì vẫn lưu được phần còn lại
+    if (error && /sua_truc_tiep/i.test(error.message) && !tt.length) ({ error } = await sb.from('tt_chinh_sach_quy_tac_chung').upsert(dong, { onConflict: 'org_id,loai' }));
     if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chinh_sach_quy_tac_chung', entity: 'tt_chinh_sach_quy_tac_chung', entityId: loai, after: { can_duyet: canDuyet, cap: sach } });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chinh_sach_quy_tac_chung', entity: 'tt_chinh_sach_quy_tac_chung', entityId: loai, after: { can_duyet: canDuyet, cap: sach, sua_truc_tiep: tt } });
     revalidatePath('/tuan-thu/quy-tac-chung');
     return { ok: true, thongBao: `Đã lưu chính sách "${TEN_LOAI_CHUNG[loai]}".` };
   });
@@ -194,11 +202,11 @@ export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: 
 
 // ---------- nội bộ ----------
 
-/** Chuỗi duyệt của một loại thay đổi: chưa cấu hình thì cần duyệt, không cấp (admin duyệt). */
+/** Chuỗi duyệt của một loại thay đổi: chưa cấu hình thì cần duyệt, không cấp (admin duyệt). Kèm người được sửa trực tiếp (SQL 89; chưa chạy thì trống). */
 async function chuoiChung(sb: SB, org: string, loai: LoaiThayDoiChung) {
-  const { data, error } = await sb.from('tt_chinh_sach_quy_tac_chung').select('loai, can_duyet, cap').eq('org_id', org).eq('loai', loai).maybeSingle();
+  const { data, error } = await sb.from('tt_chinh_sach_quy_tac_chung').select('*').eq('org_id', org).eq('loai', loai).maybeSingle();
   if (error) throw new Error(error.message);
-  return chonChuoiThamSo(data as any, [], '', loai);
+  return { ...chonChuoiThamSo(data as any, [], '', loai), suaTrucTiep: (Array.isArray((data as any)?.sua_truc_tiep) ? (data as any).sua_truc_tiep : []) as NguoiSuaTrucTiep[] };
 }
 
 async function ghiQuyetDinh(sb: SB, org: string, dx: any, cap: number, n: NguoiTT, quyetDinh: string, yKien: string) {
