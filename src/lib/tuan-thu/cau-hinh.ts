@@ -1,9 +1,9 @@
 /**
- * Cấu hình quy trình (pha 1, phần khai báo dữ liệu).
+ * Cấu hình quy trình duyệt bảng kê: kiểu dữ liệu, giá trị mặc định và ràng buộc.
  *
- * File này chỉ khai báo kiểu và giá trị mặc định tương đương hành vi hiện tại
- * (4 phòng, chuỗi duyệt kế toán → demand/supply → CEO, sửa đổi quy tắc 4/4).
- * Chưa được nối vào luồng xử lý: runtime vẫn đọc hằng số cũ cho đến khi pha 1 hoàn tất.
+ * Runtime đọc cấu hình qua `docCauHinhQuyTrinh` (cau-hinh-db.ts) từ tt_role / tt_buoc_quy_trinh,
+ * chuỗi riêng theo khách ở tt_buoc_quy_trinh_khach (SQL 87). `CAU_HINH_MAC_DINH` là dự phòng khi
+ * chưa có bảng, đọc lỗi hoặc cấu hình không hợp lệ (4 phòng, kế toán → demand/supply → CEO).
  */
 
 export type CheDoDuyet = 'any' | 'all' | 'quorum';

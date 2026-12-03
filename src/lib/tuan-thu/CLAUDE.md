@@ -3,11 +3,11 @@
 Commit prefix: `Tuân thủ · …`
 
 ## File
-- Lõi (thư mục này, chỉ chạy phía server): ~29 file `.ts` — xem `README.md` (một phần đã lỗi thời).
+- Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–71 (bảng `tt_*`). Migration mới: 72 trở đi.
-- Test: `scripts/test-{may-trang-thai,tu-gui,bac-chiet-khau}.cjs` chạy bằng `node`; cần `typescript` cài ở `/tmp/node_modules`; `test-may-trang-thai` chạy từ trong `scripts/`; `test-tu-gui.cjs` đang hard-code đường dẫn `/home/claude/Reconciliation`.
+- Migration 38–87 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 88 trở đi.
+- Test: `scripts/test-*.cjs` (16 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm install`), dự phòng `/tmp/node_modules`. Chạy hết: `for t in scripts/test-*.cjs; do node "$t" | tail -1; done`.
 
 ## Logic nghiệp vụ
 1. **Hợp đồng** (`tt_hop_dong`, gắn `group_id` → `billing_groups`):
@@ -20,11 +20,13 @@ Commit prefix: `Tuân thủ · …`
    - Bước có mode any / all / quorum, người duyệt cụ thể, `chayKhi` (luon / canh_bao_chan / vuot_nguong / ngoai_le), `yeuCauDuyet`. Hàm: `buocTiep`, `coTheDuyet`, `coTheKiemSoat`, `buocBoQua`, `quorumSuaDoiDat`.
    - `duocTuGui`: thay bước CEO khi khách bật tự gửi + đã kiểm định + không cảnh báo chặn + không ngoại lệ + tổng ≤ ngưỡng.
    - Bỏ qua cảnh báo / ô app tự sửa: bắt buộc lý do, ghi nhật ký + audit; cảnh báo chặn gửi không bỏ qua được.
-   - `de-xuat.ts`: đề xuất cho từng bước bằng luật cố định (chưa dùng AI).
+   - `de-xuat.ts`: đề xuất cho từng bước bằng luật cố định (điều kiện cứng) + `ketHopDeXuat` đặt kết luận agent AI rà soát (`tt_ai_ket_qua` loại `ra_soat`, dòng đầu) cạnh luật, báo lệch; duyệt khác AI phải ghi ý kiến; `tt_duyet.de_xuat_agent` lưu cả hai.
+   - Chuỗi bước riêng theo khách (`tt_buoc_quy_trinh_khach`, 87): `docCauHinhQuyTrinh(org, hopDongId)` thay danh sách bước, giữ role của tổ chức; mọi chỗ thao tác trên một lần chạy phải truyền `hop_dong_id`. Chuỗi riêng không hợp lệ → mặc định. Lần chạy không ghim chuỗi: đổi chuỗi thì lần chạy đang chờ được đưa về nhóm phù hợp (`chuanHoaBuoc`).
 4. **Cấu hình** (`cau-hinh.ts`, `cau-hinh-db.ts`, `tt_role`, `tt_buoc_quy_trinh`): mặc định kế toán → demand/supply (chặn, trả về) → CEO; lỗi đọc → `CAU_HINH_MAC_DINH`.
 - **Tổ chức & quyền:** `tt_to_chuc`, `tt_nguoi_to_chuc` (`toChucHienTai()` ở `to-chuc-server.ts`); `tt_thanh_vien.phong_ban` = role phòng; `tt_quyen` (quan_tri / kich_hoat / xem_bao_cao); `db.ts`: `nguoiTT`, `batBuoc`, `duocLam` (admin làm thay mọi phòng). Tệp ở `tuan-thu/<org>/…`. Mời thành viên `tt_loi_moi` (chỉ lưu băm mã).
-- **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Sửa/xoá quy tắc đã kích hoạt: phòng sở hữu hoặc admin tự làm; người khác qua chính sách (quyền cũ `tt_quyen_quy_tac` đã bỏ, 85). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
+- **Sửa đổi:** `tt_sua_doi`, `tt_sua_doi_duyet`; quorum theo bước (59) và theo loại (`tt_quorum_loai`, 60); loại không cần duyệt áp dụng ngay (65). Chuỗi cấp đổi tham số (84) có thể riêng theo khách (`tt_quorum_loai_khach`, 86; `chuoi-tham-so.ts`: khách riêng thắng mặc định); chuỗi ghim vào `tt_sua_doi.chuoi` lúc tạo; cấp `can: false` = chỉ nhận thông tin (tự qua, báo tin); không tự duyệt đề xuất của mình. Sửa/xoá quy tắc đã kích hoạt: phòng sở hữu hoặc admin tự làm; người khác qua chính sách (quyền cũ `tt_quyen_quy_tac` đã bỏ, 85). Nhật ký tham số `tt_tham_so_nhat_ky` (67).
 - **Agent:** `agent.ts` (agent phòng, skill có phiên bản `tt_skill`, ghim vào lần chạy — 57); `agent-chung.ts` (ghep_cot / trich_hop_dong / doc_hop_dong trong `tt_agent_chung`, phiên bản 0 = mặc định trong mã; đề xuất sửa 70, ghim phiên bản 71); `cong-cu.ts` (công cụ đọc chạy ngay, công cụ thao tác chờ người xác nhận); `ai-provider.ts` (env `AI_PROVIDER` = openai | anthropic).
+- **Lịch sử thay đổi** (`lich-su.ts`, tab Lịch sử thay đổi ở trang hợp đồng): gom `tt_tham_so_nhat_ky`, phiên bản `tt_bo_quy_tac` (so từng trường với bản trước), `tt_sua_doi` + quyết định, `tt_de_xuat_quy_tac` + quyết định, `audit_log` (entity tt_hop_dong / tt_quy_tac / tt_sua_doi / cấu hình duyệt riêng); audit sửa/xoá quy tắc ghi `hop_dong_id` trong before_data.
 - **Khác:** thông báo chuông + email (`thong-bao.ts`); thư viện mẫu / hub (`tt_hub_mau`, 64); báo cáo CEO (`bao-cao-ceo.ts`, `tt_ban_tom_tat`); trang Việc của tôi gom việc chờ theo vai trò.
 
 ## Điểm chạm scope khác
@@ -33,7 +35,15 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 01/12/2026 · migration mới nhất 74_
+_Cập nhật: 03/12/2026 · migration mới nhất 87 (85, 86, 87 chưa chạy trên production)_
+- **Mới 03/12/2026:**
+  - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
+  - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
+  - Đổi tham số: chuỗi riêng theo khách (86), ghim chuỗi, cấp chỉ nhận thông tin chạy đúng (trước đây vẫn chặn), người duyệt đích danh ở phòng khác duyệt được, trang hợp đồng hiện chuỗi cấp.
+  - Duyệt bảng kê theo khách (87): chọn phạm vi trong Chính sách phê duyệt → Duyệt bảng kê.
+  - Tab Lịch sử thay đổi ở trang hợp đồng.
+  - Đề xuất từng bước ghép kết luận agent AI rà soát.
+  - Script test chạy được ở mọi máy (16 script qua).
 - **Lấy công ty & hợp đồng từ admin (đã đối chiếu bằng gọi thật lên production 01/12/2026):**
   - Biến môi trường production: `UTS_ACCOUNT_API_URL=https://api-prod.uts.network`, `UTS_CORPORATE_API_URL=https://api-corporate.uts.network/graphql/v1` (có gạch ngang; `apicorporate…` không tồn tại → "fetch failed"). Staging: `https://api-staging.uts.network`, `https://api-staging-corporate.uts.network/graphql/v1`. Tài khoản dịch vụ phải là admin của đúng môi trường.
   - Cấu trúc thật: `corporates(limit: Int!, last_id, search_value)` trả thẳng danh sách, trang sau dùng `last_id` = id dòng cuối; `corporate(corporate_id: String!)`. Trường: `id display_name company_name company_tax_code company_address company_email company_phone_number status corporate_contract { id effective_date monthly_limit files { url name } }`. Số hợp đồng = `corporate_contract.id`; `effective_date` là mili-giây; admin không có ngày ký (agent đọc từ PDF). Introspection bị chặn.
@@ -56,8 +66,11 @@ _Cập nhật: 01/12/2026 · migration mới nhất 74_
   - `danhSachCongTyAdmin` / `HopDongAdmin` dùng chung với MLX (`src/lib/mlx/admin-sync.ts`): giữ các trường `ten`, `mst`, `dia_chi`, `ten_hien_thi`.
 - Mới trước đó: agent dùng chung có skill + phiên bản, đề xuất sửa / duyệt, ghim phiên bản vào bản nháp HĐ và mẫu bảng kê (69–71); quyền sửa/xoá quy tắc theo cấu hình (68); tham số trước kích hoạt (67).
 - Còn dở / nợ:
-  - `README.md` ghi "chưa có bảng Supabase"; đầu `cau-hinh.ts`, `to-chuc.ts` ghi "chưa nối" — lỗi thời.
+  - Quy trình A giai đoạn 2 (ghi thật vào Admin staging + bản sao sheet, chụp giá trị cũ để hoàn tác, đọc lại xác nhận; production cần cờ riêng) — chưa làm, cần chạy thử trên staging có tài khoản dịch vụ.
+  - Quy tắc chung cho mọi khách (đặc tả hợp nhất, Phần A): chưa làm; còn chờ chốt ngưỡng gợi ý nâng lên chung và ai được đề xuất.
+  - Lần chạy bảng kê chưa ghim chuỗi duyệt lúc tạo (đặc tả: việc đang chờ giữ chính sách lúc tạo) — hiện đổi chuỗi thì lần chạy đang chờ theo chuỗi mới.
+  - Agent AI rà soát chỉ chạy khi head bấm; chưa tự chạy khi tạo lần chạy.
   - `to-chuc-server.ts`: phải bỏ dự phòng org mặc định trước khi mở tổ chức thứ hai.
-  - `de-xuat.ts`: chưa có agent AI cho đề xuất.
-  - `test-tu-gui.cjs`, `test-may-trang-thai.cjs` hard-code đường dẫn (lỗi khi chạy ở máy khác); các script test cần `/tmp/node_modules/typescript`; chưa có lệnh test trong `package.json`.
-  - `package-lock.json` lệch `package.json` (thiếu exceljs) nên `npm ci` lỗi; dùng `npm install`.
+  - Chưa có lệnh test trong `package.json` (file dùng chung).
+  - `package-lock.json` lệch `package.json` (thiếu exceljs@4.4.0) nên `npm ci` lỗi; dùng `npm install` (lockfile là file dùng chung, chưa sửa).
+  - CLAUDE.md gốc ghi "mới nhất: 71" — đã cũ (file dùng chung).

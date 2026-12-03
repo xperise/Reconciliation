@@ -1,6 +1,7 @@
 /**
- * Mã tổ chức mặc định (SQL 50). Dữ liệu hiện có thuộc tổ chức này.
- * Chưa được dùng để lọc truy vấn; bước tiếp theo sẽ lọc theo org_id ở mọi truy vấn tt_*.
+ * Mã tổ chức mặc định (SQL 50). Dữ liệu ban đầu thuộc tổ chức này.
+ * Mọi truy vấn tt_* đã lọc theo org_id của `toChucHienTai()`; người chưa có dòng trong
+ * tt_nguoi_to_chuc vẫn rơi về tổ chức này (xem to-chuc-server.ts, phải bỏ trước khi mở tổ chức thứ hai).
  */
 export const TO_CHUC_MAC_DINH_ID = '00000000-0000-0000-0000-000000000001';
 

@@ -1,14 +1,40 @@
-# Tuân thủ bảng kê — lõi xử lý (bước 1–2)
+# Tuân thủ bảng kê — lõi xử lý
 
-Chỉ chạy phía máy chủ (dùng exceljs và Buffer). Chưa nối giao diện, chưa có bảng Supabase.
+Chỉ chạy phía máy chủ (dùng exceljs và Buffer). Dữ liệu ở các bảng `tt_*` trên Supabase (migration 38 trở đi), giao diện ở `src/app/(app)/tuan-thu/**`. Tài liệu đầy đủ, trạng thái và việc còn dở: `CLAUDE.md` cùng thư mục.
 
-- `types.ts`   kiểu dữ liệu dùng chung
-- `vcb.ts`     tham số VCB theo HĐ GỐC 216.2.0.2026/VCB-UTS (chưa áp sửa đổi)
-- `raw.ts`     đọc file raw khách sạn / vé máy bay; ô gộp: chữ lấy theo ô đầu, tiền chỉ tính một lần
-- `tinh.ts`    tự sửa chiết khấu, phí, tổng thành tiền theo quy tắc + ghi nhật ký từng ô bị sửa; khoảng kỳ; tổng hợp
-- `kiem.ts`    chạy các quy tắc tự động, trả cảnh báo kèm số dòng raw
-- `bang-ke.ts` dựng bảng kê theo mẫu VCB (3 sheet, dòng tổng là công thức)
-- `bao-cao.ts` báo cáo kiểm tra cho kế toán và CEO
+## Xử lý bảng kê
+- `types.ts`: kiểu dữ liệu dùng chung
+- `raw.ts`: đọc file raw khách sạn / vé máy bay; ô gộp: chữ lấy theo ô đầu, tiền chỉ tính một lần
+- `tinh.ts`: tự sửa chiết khấu, phí, tổng theo quy tắc, ghi nhật ký từng ô bị sửa; khoảng kỳ; tổng hợp
+- `kiem.ts`, `kiem-logic.ts`: chạy quy tắc tự động, trả cảnh báo kèm số dòng raw
+- `bang-ke.ts`, `mau-bang-ke.ts`, `bang-ke-doc.ts`, `mau-ai.ts`: dựng bảng kê theo mẫu chuẩn hoặc mẫu riêng của khách; vá bảng kê đã format
+- `bao-cao.ts`: báo cáo kiểm tra cho kế toán và CEO
+- `xu-ly.ts`: `xuLyLanChay` nối các bước trên cho một lần chạy
+- `vcb.ts`: tham số mẫu VCB (dữ liệu thử ban đầu)
 
-Luồng gọi: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBangKe(...) + taoBaoCao(...)
-Đã chạy thử trên raw T10/2026 của VCB: bảng kê tổng 2.657.626.774,94đ, khớp tổng raw.
+Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBangKe(...) + taoBaoCao(...)
+
+## Hợp đồng và đồng bộ
+- `trich-hop-dong.ts`, `doc-hop-dong.ts`: đọc PDF hợp đồng, agent từng phòng ra bản nháp quy tắc và tham số
+- `corporate-api.ts`, `admin-session.ts`, `khach-tu-admin.ts`: lấy công ty và hợp đồng từ admin
+- `statement-sync.ts`, `statement-map.ts`, `statement-loc.ts`: lấy statement từ Beautiful, chia theo khách
+- `sheet-cau-hinh.ts`, `ke-hoach-cau-hinh.ts`, `ke-hoach-excel.ts`: so với Google Sheet cấu hình; Quy trình A giai đoạn 1 (chỉ xem trước)
+
+## Duyệt và chính sách
+- `cau-hinh.ts`, `cau-hinh-db.ts`: chuỗi bước duyệt bảng kê (mặc định của tổ chức, riêng theo khách — SQL 87)
+- `may-trang-thai.ts`: máy trạng thái lần chạy (lõi thuần)
+- `de-xuat.ts`: đề xuất từng bước theo luật cố định, ghép kết luận agent AI rà soát
+- `duyet-cap.ts`, `chinh-sach-quy-tac.ts`, `chuoi-tham-so.ts`: duyệt theo cấp (đề xuất sửa quy tắc, đổi tham số riêng theo khách — SQL 86)
+- `lich-su.ts`: lịch sử thay đổi của hợp đồng (so trước / sau)
+
+## Agent, tổ chức, thông báo
+- `agent.ts`, `agent-chung.ts`, `cong-cu.ts`, `ai-provider.ts`: agent phòng, agent dùng chung, công cụ, nhà cung cấp AI
+- `to-chuc.ts`, `to-chuc-server.ts`, `db.ts`, `loi-moi.ts`: tổ chức, người dùng, quyền, lời mời
+- `thong-bao.ts`, `bao-cao-ceo.ts`, `dinh-kem.ts`: chuông, email, báo cáo CEO
+
+## Kiểm thử
+`node scripts/test-<tên>.cjs` (dùng `typescript` của dự án sau `npm install`). Chạy hết:
+
+```bash
+for t in scripts/test-*.cjs; do node "$t" | tail -1; done
+```
