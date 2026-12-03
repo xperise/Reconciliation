@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { thanhVienHoatDongTheoPhong } from '@/lib/tuan-thu/nguoi-ngung';
 import { writeAudit } from '@/lib/audit';
 import { thongBaoCapHienTai } from './de-xuat-quy-tac-actions';
 import { sendMail } from '@/lib/google/gmail';
@@ -320,9 +321,7 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
     } else {
       // Máy trạng thái theo nhóm: quyết định của vòng này + thành viên từng role → trạng thái kế tiếp
       const { data: dyVong } = await sb.from('tt_duyet').select('buoc, quyet_dinh, nguoi').eq('org_id', await toChucHienTai()).eq('lan_chay_id', lanId).eq('vong', lc.vong);
-      const { data: tvRows } = await sb.from('tt_thanh_vien').select('user_id, phong_ban').eq('org_id', await toChucHienTai());
-      const thanhVien: Record<string, string[]> = {};
-      for (const t of (tvRows ?? []) as any[]) (thanhVien[t.phong_ban] ??= []).push(t.user_id);
+      const thanhVien = await thanhVienHoatDongTheoPhong(await toChucHienTai());
       const quyet = ((dyVong ?? []) as any[]).map((d) => ({ roleKey: d.buoc, quyet_dinh: d.quyet_dinh, nguoi: d.nguoi }));
       let tiep = buocTiep(cauHinh, lc.buoc, quyet, thanhVien, ngCanh);
       // Tự gửi theo khách: thay bước duyệt cuối (CEO) bằng gửi trực tiếp khi đủ điều kiện
@@ -712,13 +711,8 @@ async function apDungSuaDoi(sb: ReturnType<typeof supabaseAdmin>, id: string, sd
   await sb.from('tt_sua_doi').update({ trang_thai: 'hieu_luc' }).eq('org_id', org).eq('id', id);
 }
 
-/** Thành viên của mỗi role trong tổ chức hiện tại (cho quorum theo chế độ "tất cả" và "đa số"). */
-async function thanhVienTheoRole(sb: ReturnType<typeof supabaseAdmin>): Promise<Record<string, string[]>> {
-  const { data } = await sb.from('tt_thanh_vien').select('user_id, phong_ban').eq('org_id', await toChucHienTai());
-  const out: Record<string, string[]> = {};
-  for (const t of (data ?? []) as any[]) (out[t.phong_ban] ??= []).push(t.user_id);
-  return out;
-}
+/** Thành viên đang hoạt động của mỗi role trong tổ chức hiện tại (cho quorum theo chế độ "tất cả" và "đa số"). */
+const thanhVienTheoRole = async () => thanhVienHoatDongTheoPhong(await toChucHienTai());
 
 /** Đường duyệt theo cấp cho đổi tham số: đúng cách đề xuất sửa quy tắc (đồng ý theo người / đa số / tất cả, không tính người đề xuất). */
 async function duyetSuaDoiTheoCap(sb: ReturnType<typeof supabaseAdmin>, n: any, id: string, sd: any, pb: string, quyetDinh: 'dong_y' | 'khong_dong_y', yKien: string): Promise<KQ> {
@@ -778,16 +772,12 @@ async function chuoiCuaSuaDoi(sb: ReturnType<typeof supabaseAdmin>, org: string,
 
 /** Báo người ở một cấp đổi tham số (chuông và email): cấp cần duyệt thì mời quyết định, cấp chỉ nhận thông tin thì báo tin. */
 async function baoCapSuaDoi(org: string, id: string, c: { loai: 'phong' | 'nguoi'; gia_tri: string }, chiBaoTin: boolean) {
-  const { thongBaoNguoi, thongBaoPhong } = await import('@/lib/tuan-thu/thong-bao');
-  const sb = supabaseAdmin();
+  const { thongBaoCap } = await import('@/lib/tuan-thu/thong-bao');
   if (!c?.gia_tri) return;
   const viec = chiBaoTin
     ? { tieuDe: 'Thông tin: có đề xuất đổi tham số', noiDung: 'Bạn ở cấp chỉ nhận thông tin, không cần quyết định. Mở Sửa đổi để xem.', lienKet: '/tuan-thu/quy-tac', entity: 'tt_sua_doi', entityId: id }
     : { tieuDe: 'Đề xuất đổi tham số chờ bạn duyệt', noiDung: 'Mở Việc của tôi để xem và quyết định.', lienKet: '/tuan-thu/viec', entity: 'tt_sua_doi', entityId: id };
-  if (c.loai === 'nguoi') {
-    const { data: pf } = await sb.from('profiles').select('id, email').eq('id', c.gia_tri).maybeSingle();
-    await thongBaoNguoi([{ id: c.gia_tri, email: (pf as any)?.email ?? null }], viec);
-  } else await thongBaoPhong(org, [c.gia_tri], viec);
+  await thongBaoCap(org, c, viec);
 }
 
 export async function duyetSuaDoi(id: string, pb: PhongBan, quyetDinh: 'dong_y' | 'khong_dong_y', yKien: string): Promise<KQ> {
@@ -812,7 +802,7 @@ export async function duyetSuaDoi(id: string, pb: PhongBan, quyetDinh: 'dong_y' 
     if ((ds ?? []).some((d: any) => d.quyet_dinh === 'khong_dong_y')) {
       await sb.from('tt_sua_doi').update({ trang_thai: 'tu_choi' }).eq('org_id', await toChucHienTai()).eq('id', id);
       thongBao = 'Đề xuất bị từ chối.';
-    } else if (quorumSuaDoiDat(await docCauHinhQuyTrinh(), ((ds ?? []) as any[]).filter((d) => d.quyet_dinh === 'dong_y').map((d) => ({ roleKey: d.phong_ban, nguoi: d.nguoi })), await thanhVienTheoRole(sb), buocKeys)) {
+    } else if (quorumSuaDoiDat(await docCauHinhQuyTrinh(), ((ds ?? []) as any[]).filter((d) => d.quyet_dinh === 'dong_y').map((d) => ({ roleKey: d.phong_ban, nguoi: d.nguoi })), await thanhVienTheoRole(), buocKeys)) {
       await apDungSuaDoi(sb, id, sd);
       thongBao = 'Đủ quorum head đồng ý — sửa đổi đã có hiệu lực.';
     }

@@ -5,17 +5,18 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { capDaQua } from '@/lib/tuan-thu/duyet-cap';
-import { thongBaoNguoi, thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
+import { thongBaoCap } from '@/lib/tuan-thu/thong-bao';
 import { writeAudit } from '@/lib/audit';
+import { nguoiCuaCap } from '@/lib/tuan-thu/nguoi-ngung';
 
 type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
 
-/** Người được duyệt ở một cấp: người cụ thể, hoặc mọi thành viên của phòng. */
+/**
+ * Người được duyệt ở một cấp: người cụ thể, hoặc mọi thành viên đang hoạt động của phòng.
+ * Người đã ngưng (SQL 92) bị bỏ; cấp không còn ai → admin của tổ chức (người nghỉ thì việc về admin).
+ */
 export async function nguoiDuocDuyetCap(org: string, cap: any): Promise<string[]> {
-  const sb = supabaseAdmin();
-  if (cap.loai === 'nguoi') return [cap.gia_tri];
-  const { data } = await sb.from('tt_thanh_vien').select('user_id').eq('org_id', org).eq('phong_ban', cap.gia_tri);
-  return ((data ?? []) as any[]).map((x) => x.user_id);
+  return (await nguoiCuaCap(org, cap)).ds;
 }
 
 /** Báo người duyệt của cấp hiện tại của một đề xuất (chuông và email). */
@@ -28,11 +29,7 @@ export async function thongBaoCapHienTai(org: string, deXuatId: string) {
   if (!cap) return;
   const { data: qt } = await sb.from('tt_quy_tac').select('ma').eq('id', dx.quy_tac_id).single();
   const viec = { tieuDe: `Đề xuất sửa quy tắc ${qt?.ma ?? ''} chờ bạn duyệt`, noiDung: `Người đề xuất: ${dx.nguoi_de_xuat}. Mở Việc của tôi để xem và quyết định.`, lienKet: '/tuan-thu/viec', entity: 'tt_de_xuat_quy_tac', entityId: deXuatId };
-  if (cap.loai === 'nguoi') {
-    const { data: pf } = await sb.from('profiles').select('id, email').eq('id', cap.gia_tri).maybeSingle();
-    await thongBaoNguoi([{ id: cap.gia_tri, email: (pf as any)?.email ?? null }], viec);
-  }
-  else await thongBaoPhong(org, [cap.gia_tri], viec);
+  await thongBaoCap(org, cap, viec);
 }
 
 /** Người duyệt quyết định một đề xuất ở cấp hiện tại: đồng ý, từ chối, hoặc trả về người đề xuất. */

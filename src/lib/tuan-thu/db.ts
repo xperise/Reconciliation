@@ -27,9 +27,11 @@ export async function nguoiTT(): Promise<NguoiTT | null> {
   const org = await toChucHienTai();
   const sb = supabaseAdmin();
   const [{ data }, { data: qs }] = await Promise.all([
-    sb.from('tt_thanh_vien').select('phong_ban').eq('user_id', u.id).eq('org_id', org).maybeSingle(),
+    sb.from('tt_thanh_vien').select('*').eq('user_id', u.id).eq('org_id', org).maybeSingle(),
     sb.from('tt_quyen').select('quyen').eq('user_id', u.id).eq('org_id', org),
   ]);
+  // Người đã ngưng (SQL 92) không vào được Tuân thủ; admin của ứng dụng vẫn vào
+  if ((data as any)?.ngung === true && u.role !== 'admin') return null;
   const phong_ban = (data?.phong_ban ?? null) as PhongBan | null;
   const quyen = ((qs ?? []).map((x: any) => x.quyen) as QuyenTT[]);
   // Admin của ứng dụng, hoặc được cấp quyền quản trị trong tổ chức (ví dụ CEO được làm thay admin)

@@ -13,7 +13,7 @@ import { capDaQua } from '@/lib/tuan-thu/duyet-cap';
 import { capCho, capCanDuyetTiep, chonChuoiThamSo, type CapThamSo } from '@/lib/tuan-thu/chuoi-tham-so';
 import { duocDeXuatChung, duocSuaTrucTiep, type NguoiSuaTrucTiep, goiYNangChung, noiDungCua, viecKhiApChung, TEN_LOAI_CHUNG, type CanhBaoChung, type LoaiThayDoiChung, type QuyTacChung } from '@/lib/tuan-thu/quy-tac-chung';
 import { nguoiDuocDuyetCap } from '../de-xuat-quy-tac-actions';
-import { thongBaoNguoi, thongBaoPhong } from '@/lib/tuan-thu/thong-bao';
+import { thongBaoNguoi, thongBaoPhong, thongBaoCap } from '@/lib/tuan-thu/thong-bao';
 
 type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
 type SB = ReturnType<typeof supabaseAdmin>;
@@ -296,10 +296,7 @@ async function baoCap(org: string, id: string, c: { loai: 'phong' | 'nguoi'; gia
   const viec = chiBaoTin
     ? { tieuDe: 'Thông tin: có đề xuất quy tắc chung', noiDung: 'Bạn ở cấp chỉ nhận thông tin.', lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id }
     : { tieuDe: 'Đề xuất quy tắc chung chờ bạn duyệt', noiDung: 'Mở Quy tắc chung để xem và quyết định.', lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id };
-  if (c.loai === 'nguoi') {
-    const { data: pf } = await supabaseAdmin().from('profiles').select('email').eq('id', c.gia_tri).maybeSingle();
-    await thongBaoNguoi([{ id: c.gia_tri, email: (pf as any)?.email ?? null }], viec);
-  } else await thongBaoPhong(org, [c.gia_tri], viec);
+  await thongBaoCap(org, c, viec);
 }
 
 /** Báo admin (quyền quản trị trong tổ chức, hoặc admin ứng dụng) khi đề xuất chờ admin duyệt. */

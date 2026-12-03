@@ -5,6 +5,9 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { writeAudit } from '@/lib/audit';
+import { quetThamChieu } from '@/lib/tuan-thu/chuyen-viec-db';
+import { idAdminToChuc, laNgung } from '@/lib/tuan-thu/nguoi-ngung';
+import { thongBaoNguoi } from '@/lib/tuan-thu/thong-bao';
 
 type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
 const VAI_TRO = ['user', 'admin', 'ke_toan'] as const;
@@ -90,8 +93,9 @@ export async function goNguoiDungKhoiTuanThu(userId: string): Promise<KQ> {
     const agentCho = await deXuatAgentChoToi(org, { id: userId, email: (pf as any)?.email ?? '', laAdmin: false, quyen: [], phong_ban: null } as any);
     const { deXuatQuyTacChoNguoi } = await import('../de-xuat-quy-tac-actions');
     const quyTacCho = await deXuatQuyTacChoNguoi(org, userId);
-    const tong = agentCho.length + quyTacCho.length;
-    if (tong > 0) throw new Error(`Người này đang được chỉ định duyệt ${tong} đề xuất chờ. Chuyển các đề xuất đó cho người khác trước khi gỡ.`);
+    const tc = await quetThamChieu(org, userId, null);
+    const tong = agentCho.length + quyTacCho.length + tc.tong;
+    if (tong > 0) throw new Error(`Người này đang được chỉ định đích danh ở ${tong} chỗ (${[agentCho.length + quyTacCho.length ? `${agentCho.length + quyTacCho.length} đề xuất chờ` : '', ...tc.chiTiet.map((x) => `${x.nhan}: ${x.so}`)].filter(Boolean).join('; ')}). Bấm "Chuyển việc" để giao cho người khác trước khi gỡ, hoặc bấm "Ngưng" để việc tạm về admin.`);
     await sb.from('tt_quyen').delete().eq('user_id', userId).eq('org_id', org);
     const { error } = await sb.from('tt_thanh_vien').delete().eq('user_id', userId).eq('org_id', org);
     if (error) throw new Error(error.message);
@@ -132,5 +136,84 @@ export async function xoaPhongBan(key: string): Promise<KQ> {
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_phong_ban', entity: 'tt_role', entityId: key });
     revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: 'Đã xoá phòng ban.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+const loiSql92 = (m: string) => (/ngung/.test(m) ? 'Cần chạy SQL 92 (92_tuan_thu_nguoi_ngung.sql).' : m);
+const LIEN_KET_NGUOI_DUNG = '/tuan-thu/cau-hinh';
+
+/**
+ * Ngưng (người đã nghỉ) hoặc kích hoạt lại một người trong Tuân thủ. Người ngưng không vào được Tuân thủ,
+ * không nhận việc; cấp duyệt chỉ định họ tự chuyển về admin, bước bảng kê chỉ định họ về cả phòng.
+ * Ngưng xong báo admin số chỗ đang chỉ định đích danh người này để chuyển hẳn cho người khác.
+ */
+export async function ngungNguoiDung(userId: string, ngung: boolean): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (userId === n.id && ngung) throw new Error('Không thể ngưng chính mình.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: tv, error: e0 } = await sb.from('tt_thanh_vien').select('user_id').eq('user_id', userId).eq('org_id', org).maybeSingle();
+    if (e0) throw new Error(e0.message);
+    if (!tv) throw new Error('Người này chưa ở trong Tuân thủ.');
+    const { error } = await sb.from('tt_thanh_vien').update({ ngung, ngung_luc: ngung ? new Date().toISOString() : null }).eq('user_id', userId).eq('org_id', org);
+    if (error) throw new Error(loiSql92(error.message));
+    const { data: pf } = await sb.from('profiles').select('email, full_name').eq('id', userId).maybeSingle();
+    const ten = (pf as any)?.full_name || (pf as any)?.email || userId;
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: ngung ? 'tuan_thu.ngung_nguoi_dung' : 'tuan_thu.kich_hoat_nguoi_dung', entity: 'tt_thanh_vien', entityId: userId });
+    let thongBao = ngung ? `Đã ngưng ${ten}.` : `Đã kích hoạt lại ${ten}.`;
+    if (ngung) {
+      const tc = await quetThamChieu(org, userId, null);
+      const ids = (await idAdminToChuc(org));
+      const { data: ad } = ids.length ? await sb.from('profiles').select('id, email').in('id', ids) : { data: [] as any[] };
+      const chiTiet = tc.chiTiet.map((x) => `• ${x.nhan}: ${x.so}`).join('\n');
+      await thongBaoNguoi(((ad ?? []) as any[]).map((a) => ({ id: a.id, email: a.email ?? null })), {
+        tieuDe: `${ten} đã ngưng trong Tuân thủ${tc.tong ? ` — ${tc.tong} chỗ duyệt tạm chuyển về admin` : ''}`,
+        noiDung: tc.tong
+          ? `Các cấp duyệt chỉ định đích danh người này tạm do admin duyệt; bước bảng kê chỉ định người này về cả phòng của bước.\n${chiTiet}\nMở Cấu hình → Người dùng, bấm "Chuyển việc" để giao hẳn cho người khác.`
+          : 'Người này không còn được chỉ định đích danh ở chuỗi duyệt nào.',
+        lienKet: LIEN_KET_NGUOI_DUNG, entity: 'tt_thanh_vien', entityId: userId,
+      });
+      if (tc.tong) thongBao += ` ${tc.tong} chỗ chỉ định đích danh tạm chuyển về admin (đã báo admin).`;
+    }
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** Số chỗ đang chỉ định đích danh một người (để hiện trước khi chuyển việc). */
+export async function demViecNguoi(userId: string): Promise<{ ok: true; tong: number; chiTiet: { nhan: string; so: number }[] } | { ok: false; loi: string }> {
+  try {
+    await admin();
+    const r = await quetThamChieu(await toChucHienTai(), userId, null);
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+/**
+ * Chuyển việc: thay người `tuId` bằng `denId` ở mọi chuỗi duyệt, chính sách và bước bảng kê
+ * (đề xuất đang chờ, lần chạy chưa gửi, cấu hình mặc định và riêng theo khách). Báo người nhận.
+ */
+export async function chuyenViecNguoi(tuId: string, denId: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (!denId || tuId === denId) throw new Error('Chọn người nhận khác người cần chuyển.');
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    const { data: den } = await sb.from('tt_thanh_vien').select('*, profiles(email, full_name, is_active)').eq('user_id', denId).eq('org_id', org).maybeSingle();
+    if (!den) throw new Error('Người nhận chưa ở trong Tuân thủ.');
+    if (laNgung(den as any)) throw new Error('Người nhận đang ngưng.');
+    const r = await quetThamChieu(org, tuId, denId);
+    const { data: pf } = await sb.from('profiles').select('email, full_name').eq('id', tuId).maybeSingle();
+    const tenTu = (pf as any)?.full_name || (pf as any)?.email || tuId;
+    const tenDen = (den as any).profiles?.full_name || (den as any).profiles?.email || denId;
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.chuyen_viec_nguoi', entity: 'tt_thanh_vien', entityId: tuId, after: { den: denId, tong: r.tong, chi_tiet: r.chiTiet } });
+    if (r.tong) await thongBaoNguoi([{ id: denId, email: (den as any).profiles?.email ?? null }], {
+      tieuDe: `Bạn được giao việc duyệt của ${tenTu}`,
+      noiDung: r.chiTiet.map((x) => `• ${x.nhan}: ${x.so}`).join('\n') + '\nMở Việc của tôi để xem việc đang chờ.',
+      lienKet: '/tuan-thu/viec', entity: 'tt_thanh_vien', entityId: tuId,
+    });
+    revalidatePath('/tuan-thu', 'layout');
+    return { ok: true, thongBao: r.tong ? `Đã chuyển ${r.tong} chỗ từ ${tenTu} sang ${tenDen} (đã báo ${tenDen}).` : `${tenTu} không được chỉ định đích danh ở đâu; không có gì để chuyển.` };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }

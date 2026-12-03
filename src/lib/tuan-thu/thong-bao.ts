@@ -20,8 +20,9 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
     const link = `/tuan-thu/chay/${lanId}`;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
     const { data: cb } = await sb.from('tt_canh_bao').select('phong_ban, muc_do, noi_dung, so_tien').eq('lan_chay_id', lanId);
-    const { data: tv } = await sb.from('tt_thanh_vien').select('user_id, phong_ban, profiles(email)').eq('org_id', lc.org_id).in('phong_ban', pbs);
+    const { data: tv } = await sb.from('tt_thanh_vien').select('*, profiles(email, is_active)').eq('org_id', lc.org_id).in('phong_ban', pbs);
     for (const t of (tv ?? []) as any[]) {
+      if ((t.ngung === true || t.profiles?.is_active === false)) continue; // người đã ngưng (SQL 92) không nhận việc
       const pb = t.phong_ban as PhongBan;
       const cua = (cb ?? []).filter((c: any) => c.phong_ban === pb && c.muc_do !== 'theo_doi');
       const chan = cua.filter((c: any) => c.muc_do === 'chan_gui').length;
@@ -44,14 +45,14 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
     if (canBaoCeo) {
       const daBao = new Set((tv ?? []).map((t: any) => t.user_id));
       const [{ data: ceo }, { data: qs }] = await Promise.all([
-        sb.from('tt_thanh_vien').select('user_id, profiles(email)').eq('org_id', lc.org_id).eq('phong_ban', 'ceo'),
+        sb.from('tt_thanh_vien').select('*, profiles(email, is_active)').eq('org_id', lc.org_id).eq('phong_ban', 'ceo'),
         sb.from('tt_quyen').select('user_id').eq('org_id', lc.org_id).in('quyen', ['xem_bao_cao', 'quan_tri']),
       ]);
       const tieuDeCeo = suKien === 'xu_ly' ? `Bảng kê ${ky} có cảnh báo chặn gửi`
         : suKien === 'cho_ceo' ? `Bảng kê ${ky} chờ CEO duyệt`
         : suKien === 'chan' ? `Bảng kê ${ky} đang bị chặn` : `Bảng kê ${ky} đã gỡ chặn`;
       for (const r of [...(ceo ?? []), ...(qs ?? [])] as any[]) {
-        if (daBao.has(r.user_id)) continue;
+        if (daBao.has(r.user_id) || (r.ngung === true || r.profiles?.is_active === false)) continue;
         daBao.add(r.user_id);
         await pushNotify({ tieuDe: tieuDeCeo, noiDung: ghiChu ?? '', muc: suKien === 'xu_ly' ? 'canh_bao' : (suKien === 'chan' ? 'canh_bao' : 'info'), lienKet: link, userId: r.user_id, entity: 'tt_lan_chay', entityId: lanId });
       }
@@ -60,7 +61,7 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
         const daGuiEmail = new Set((tv ?? []).filter((t: any) => t.profiles?.email).map((t: any) => t.user_id));
         for (const r of (ceo ?? []) as any[]) {
           const email = r.profiles?.email;
-          if (!email || daGuiEmail.has(r.user_id)) continue;
+          if (!email || daGuiEmail.has(r.user_id) || (r.ngung === true || r.profiles?.is_active === false)) continue;
           await sendMail({ to: email, subject: `[Tuân thủ bảng kê] ${tieuDeCeo}`,
             html: `<p>${tieuDeCeo}</p><p><a href="${appUrl}${link}">Mở lần chạy</a></p>` }).catch(() => {});
         }
@@ -77,11 +78,11 @@ export async function thongBaoPhong(orgId: string, roles: string[], việc: { ti
   if (!roles.length) return;
   try {
     const sb = supabaseAdmin();
-    const { data: tv } = await sb.from('tt_thanh_vien').select('user_id, profiles(email)').eq('org_id', orgId).in('phong_ban', roles);
+    const { data: tv } = await sb.from('tt_thanh_vien').select('*, profiles(email, is_active)').eq('org_id', orgId).in('phong_ban', roles);
     const daGui = new Set<string>();
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
     for (const t of (tv ?? []) as any[]) {
-      if (daGui.has(t.user_id)) continue;
+      if (daGui.has(t.user_id) || (t.ngung === true || t.profiles?.is_active === false)) continue;
       daGui.add(t.user_id);
       await pushNotify({ tieuDe: việc.tieuDe, noiDung: việc.noiDung, muc: 'info', lienKet: việc.lienKet, userId: t.user_id, entity: việc.entity, entityId: việc.entityId });
       const email = t.profiles?.email;
@@ -113,4 +114,20 @@ export async function thongBaoNguoi(nguoi: { id: string; email: string | null }[
         html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<p>${việc.noiDung.replace(/</g, '&lt;')}</p>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(() => {});
     } catch (e) { console.error('[thong bao nguoi]', e); }
   }
+}
+
+/**
+ * Báo người duyệt của một cấp { loai, gia_tri }. Người đã ngưng (SQL 92) không nhận; cấp không còn ai
+ * thì báo admin của tổ chức, ghi rõ việc được chuyển về admin.
+ */
+export async function thongBaoCap(org: string, cap: { loai?: string; gia_tri?: string }, việc: { tieuDe: string; noiDung?: string; lienKet: string; entity?: string; entityId?: string }) {
+  try {
+    const { nguoiCuaCap } = await import('./nguoi-ngung');
+    const { ds, veAdmin } = await nguoiCuaCap(org, cap);
+    if (!ds.length) return;
+    const { data: pf } = await supabaseAdmin().from('profiles').select('id, email').in('id', ds);
+    const email = new Map(((pf ?? []) as any[]).map((p) => [p.id, p.email ?? null]));
+    const v = veAdmin ? { ...việc, noiDung: `${việc.noiDung ?? ''}${việc.noiDung ? '\n' : ''}Người duyệt của cấp này đã ngưng hoạt động nên việc chuyển cho admin. Có thể chuyển hẳn cho người khác ở Cấu hình → Người dùng.` } : việc;
+    await thongBaoNguoi(ds.map((id) => ({ id, email: email.get(id) ?? null })), v);
+  } catch (e) { console.error('[thong bao cap]', e); }
 }

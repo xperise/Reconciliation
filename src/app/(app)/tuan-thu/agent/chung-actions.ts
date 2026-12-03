@@ -189,8 +189,7 @@ export async function luuChuoiAgent(ma: string, cap: { so: number; loai: 'phong'
 
 /** Báo người duyệt của cấp hiện tại của đề xuất agent dùng chung (chuông và email). */
 export async function thongBaoCapAgent(org: string, id: number) {
-  const { thongBaoNguoi, thongBaoPhong } = await import('@/lib/tuan-thu/thong-bao');
-  const { nguoiDuocDuyetCap } = await import('../de-xuat-quy-tac-actions');
+  const { thongBaoCap } = await import('@/lib/tuan-thu/thong-bao');
   const sb = supabaseAdmin();
   const { data: dx } = await sb.from('tt_agent_chung_de_xuat').select('ma, cap_cho, phong_ban').eq('id', id).single();
   if (!dx) return;
@@ -198,11 +197,7 @@ export async function thongBaoCapAgent(org: string, id: number) {
   const cap = ((ch?.cap ?? []) as any[]).find((c) => c.so === dx.cap_cho);
   if (!cap) return;
   const viec = { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(dx.ma)}" chờ bạn duyệt`, noiDung: `Từ ${dx.phong_ban}. Mở Quản lý Agent để xem và quyết định.`, lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat', entityId: String(id) };
-  if (cap.loai === 'nguoi') {
-    const { data: pf } = await sb.from('profiles').select('id, email').eq('id', cap.gia_tri).maybeSingle();
-    await thongBaoNguoi([{ id: cap.gia_tri, email: (pf as any)?.email ?? null }], viec);
-  } else await thongBaoPhong(org, [cap.gia_tri], viec);
-  void nguoiDuocDuyetCap;
+  await thongBaoCap(org, cap, viec);
 }
 
 /** Đề xuất agent đang chờ người này duyệt ở cấp hiện tại (để hiện trong Việc của tôi). */

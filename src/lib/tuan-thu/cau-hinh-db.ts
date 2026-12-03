@@ -1,6 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { apDanhSachBuoc, CAU_HINH_MAC_DINH, chuanHoaMa, kiemTraCauHinh, type QuyTrinhCauHinh } from './cau-hinh';
 import { toChucHienTai } from './to-chuc-server';
+import { nguoiNgung } from './nguoi-ngung';
+import { boNguoiNgungKhoiBuoc } from './chuyen-viec';
 
 /**
  * Đọc cấu hình quy trình từ bảng tt_role và tt_buoc_quy_trinh (SQL 47).
@@ -9,7 +11,14 @@ import { toChucHienTai } from './to-chuc-server';
  */
 export async function docCauHinhQuyTrinh(org?: string, hopDongId?: string | null): Promise<QuyTrinhCauHinh> {
   const c = await docCauHinhMacDinh(org);
-  return hopDongId ? apChuoiKhach(c, org, hopDongId) : c;
+  return boNguoiNgung(hopDongId ? await apChuoiKhach(c, org, hopDongId) : c, org);
+}
+
+/** Bước chỉ định đích danh người đã ngưng (SQL 92) → về cả phòng của bước; admin vẫn làm thay. */
+async function boNguoiNgung(c: QuyTrinhCauHinh, org?: string): Promise<QuyTrinhCauHinh> {
+  if (!c.buoc.some((b) => b.nguoi)) return c;
+  const ngung = await nguoiNgung(org ?? (await toChucHienTai()));
+  return ngung.size ? { ...c, buoc: boNguoiNgungKhoiBuoc(c.buoc, ngung) } : c;
 }
 
 /**
@@ -20,7 +29,7 @@ export async function docCauHinhLanChay(lc: { org_id?: string | null; hop_dong_i
   const org = lc?.org_id ?? undefined;
   if (lc && Array.isArray(lc.chuoi_duyet) && lc.chuoi_duyet.length) {
     const ghim = apDanhSachBuoc(await docCauHinhMacDinh(org), lc.chuoi_duyet);
-    if (ghim) return ghim;
+    if (ghim) return boNguoiNgung(ghim, org);
     console.warn('[tuan-thu] chuỗi duyệt đã ghim không còn hợp lệ, dùng chuỗi hiện hành:', lc.hop_dong_id);
   }
   return docCauHinhQuyTrinh(org, lc?.hop_dong_id ?? null);
