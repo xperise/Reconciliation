@@ -457,7 +457,7 @@ export async function suaQuyTac(id: string, noiDung: string, giaTri: string, can
     }
     const { error } = await sb.from('tt_quy_tac').update(capNhat).eq('org_id', org).eq('id', id);
     if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu }, after: capNhat });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { hop_dong_id: qt.hop_dong_id, ma: qt.ma, noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu }, after: { hop_dong_id: qt.hop_dong_id, ma: qt.ma, ...capNhat } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: 'Đã lưu quy tắc.' };
   });
@@ -478,7 +478,7 @@ export async function xoaQuyTac(id: string): Promise<KQ> {
     if (count) throw new Error(`Hợp đồng còn ${count} lần chạy chưa gửi; xoá quy tắc có thể làm sai kết quả kiểm tra. Hoàn tất hoặc xoá các lần chạy đó trước.`);
     const { error } = await sb.from('tt_quy_tac').delete().eq('org_id', org).eq('id', id);
     if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { ma: qt.ma, noi_dung: qt.noi_dung, phong_ban: qt.phong_ban } });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_quy_tac', entity: 'tt_quy_tac', entityId: id, before: { hop_dong_id: qt.hop_dong_id, ma: qt.ma, noi_dung: qt.noi_dung, gia_tri: qt.gia_tri, can_cu: qt.can_cu, phong_ban: qt.phong_ban } });
     revalidatePath('/tuan-thu/quy-tac', 'layout');
     return { ok: true, thongBao: `Đã xoá quy tắc ${qt.ma}.` };
   });

@@ -10,6 +10,7 @@ import { TabKhach } from './tab-khach';
 import { DoiMaKhach } from '../doi-ma-khach';
 import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
+import { KhoiLichSu } from './lich-su';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { cauHinhAdmin, type CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
 import { cauHinhSheet, type CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
@@ -142,6 +143,7 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
             </div>) },
             { id: 'mau', nhan: 'Mẫu bảng kê', noi: (<KhoiMau hd={hd} n={n} />) },
             { id: 'sua_doi', nhan: 'Sửa đổi quy tắc', noi: (<KhoiSuaDoi hd={hd} n={n} maChon={maChon} />) },
+            { id: 'lich_su', nhan: 'Lịch sử thay đổi', noi: (<KhoiLichSu hd={hd} />) },
           ]} />
           </section>
         );
