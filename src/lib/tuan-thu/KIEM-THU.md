@@ -1,0 +1,85 @@
+# Kiểm thử tay — Tuân thủ, SQL 90–96
+
+Chạy SQL 90 → 96 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+
+## Chuẩn bị
+- 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
+  - **A** — admin;
+  - **K1**, **K2** — phòng Kế toán;
+  - **D1** — phòng Demand.
+- Một hợp đồng **đã hiệu lực** (gọi là HĐ-X), có quy tắc của phòng Demand và Kế toán, **không còn lần chạy chưa gửi**.
+- Mỗi bước nhớ kiểm tra chuông thông báo của người liên quan.
+
+## 90 · Lần chạy ghim chuỗi duyệt
+1. Tạo lần chạy mới cho HĐ-X → xong thì Admin đổi chuỗi duyệt bảng kê riêng của khách (Chính sách → Duyệt bảng kê).
+   → Lần chạy vừa tạo vẫn đi theo chuỗi cũ; lần chạy tạo sau mới theo chuỗi mới.
+
+## 91 · Agent tự rà soát mỗi vòng
+1. Kế toán tạo lần chạy → được chuyển ngay tới trang lần chạy.
+   → Agent tự rà soát các phòng có bước trong chuỗi (không cần bấm). Mở lại trang không gọi trùng.
+2. Tải lại raw → vòng mới → agent rà soát lại.
+
+## 92 · Người đã nghỉ
+1. Đặt D1 là người duyệt đích danh ở một cấp (vd. chuỗi đổi tham số). A bấm **Ngưng** D1 ở Cấu hình → Người dùng.
+   → A được báo số chỗ đang chỉ định D1. D1 đăng nhập không vào được Tuân thủ.
+2. Tạo đề xuất cần cấp có D1.
+   → Việc về admin, chuông của A ghi "người duyệt đã ngưng… chuyển cho admin".
+3. A bấm **Chuyển việc** D1 → K2.
+   → Các chỗ chỉ định D1 đổi sang K2; K2 được báo. **Kích hoạt lại** D1 hoạt động bình thường.
+
+## 93 · Quy tắc chung: trả về
+1. Đặt chính sách quy tắc chung loại "sửa" 2 cấp: cấp 1 Kế toán, cấp 2 Demand. K1 đề xuất sửa một quy tắc chung.
+2. K2 đồng ý cấp 1 → D1 bấm **Trả về cấp 1** (có lý do).
+   → Đề xuất về cấp 1, vòng 2; K2 được báo và duyệt lại.
+3. D1 bấm **Trả về người đề xuất** → K1 thấy "bị trả về" ở Việc của tôi, sửa và **Gửi lại** → duyệt lại từ cấp 1.
+4. Trả về không ghi lý do → bị chặn.
+
+## 94 · Thông tin chung + đối chiếu
+1. A đặt Thông tin chung (Quy tắc chung → Thông tin chung): tên / MST bên bán, số TK, ngân hàng.
+2. Mở một hợp đồng **nháp** có số TK khác → tab Tổng quan có bảng đối chiếu.
+   → Trường khớp ghi "kế thừa"; trường khác có 3 lựa chọn. Chưa chọn → nhãn "Chưa xử lý xung đột", **không** chặn kích hoạt.
+3. Chọn "Dùng giá trị chung" → tham số nháp đổi, có dòng trong nhật ký tham số (nguồn `doi_chieu_chung`).
+4. Hợp đồng đã hiệu lực → chỉ có "Giữ giá trị hợp đồng".
+
+## 95 · Trả về + không duyệt hai cấp liên tiếp (3 luồng)
+Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **cấp 1 = phòng Kế toán, cấp 2 = phòng Kế toán**.
+- K1 đồng ý cấp 1 → ở cấp 2 K1 **không** thấy nút / bị báo "không duyệt hai cấp liên tiếp"; K2 duyệt được.
+- Nếu cấp 2 chỉ còn K1 (K2 đã ngưng) → chỉ A duyệt thay, quyết định ghi "[admin duyệt thay…]".
+- Trả về cấp trước / người đề xuất / gửi lại như mục 93.
+
+### a. Đề xuất sửa quy tắc của khách
+- Chính sách (Chính sách → Quy tắc): D1 được **sửa** quy tắc Kế toán, 2 cấp như trên.
+- D1 mở HĐ-X → quy tắc Kế toán có nút **Đề xuất sửa** → gửi. Duyệt ở trang **Đề xuất sửa / xoá quy tắc** và Việc của tôi.
+- Đủ cấp → quy tắc đổi nội dung.
+
+### b. Agent dùng chung
+- Chính sách → Agent dùng chung: đặt chuỗi 2 cấp cho một agent; cho phòng Demand đề xuất.
+- D1 gửi đề xuất ở Quản lý Agent → Agent chung.
+  → K1, K2 (không phải admin) **thấy tab Agent chung** và nút Đồng ý / Từ chối / Trả về.
+- Đủ cấp → agent có phiên bản mới. Trả về người đề xuất → D1 thấy "Sửa và gửi lại".
+
+### c. Đổi tham số
+- Chính sách → Đổi tham số: đặt chuỗi 2 cấp cho một loại.
+- D1 đề xuất đổi tham số ở tab Sửa đổi quy tắc của HĐ-X → khối từng cấp có nút **Trả về cấp N** / **Trả về người đề xuất**.
+- Bị trả về → D1 thấy khối **Sửa và gửi lại** ngay dưới đề xuất; gửi lại → vòng 2, quyết định vòng cũ vẫn ở tab Lịch sử thay đổi.
+- Loại **không có chuỗi** (duyệt theo phòng): chỉ có Trả về người đề xuất.
+
+## 96 · Xoá quy tắc theo chính sách
+1. Chính sách: D1 được **xoá** quy tắc Kế toán, 1 cấp (Kế toán).
+   → D1 thấy nút **Đề xuất xoá** ở quy tắc Kế toán của HĐ-X (trước đây người ngoài phòng không thấy nút).
+2. D1 đề xuất xoá → K1 duyệt → quy tắc biến mất; đề xuất vẫn xem được (có mã quy tắc) ở trang đề xuất và tab Lịch sử.
+3. HĐ-X còn lần chạy chưa gửi → đề xuất xoá bị chặn với thông báo rõ.
+4. Không có chính sách: K1 (phòng sở hữu) bấm **Xoá** → xoá ngay. D1 không có nút.
+
+## Cấp "Chỉ nhận thông tin" (sửa 03/12, không cần SQL)
+1. Chính sách: **K1** được sửa quy tắc **Demand**, 2 cấp: **cấp 1 = Demand, chỉ nhận thông tin**; cấp 2 = Kế toán, cần duyệt. K1 gửi đề xuất sửa một quy tắc Demand của HĐ-X.
+   → Đề xuất bắt đầu ở **cấp 2** (K2 duyệt, K1 không tự duyệt); D1 nhận chuông "Thông tin…", không có nút quyết định.
+2. Mọi cấp đều "chỉ nhận thông tin" → sửa / xoá áp dụng ngay, các cấp được báo tin.
+
+## Chính sách sửa quy tắc: cảnh báo + thử nghiệm
+1. Tạo chính sách: người được sửa = K1, cấp 1 = người cụ thể K1 → bấm **Kiểm tra**.
+   → Cảnh báo "Cấp 1 chỉ có K1, cũng là người được sửa…". Lưu vẫn được (có hộp xác nhận).
+2. Tạo hai chính sách cùng phòng Demand sửa quy tắc Kế toán, số cấp khác nhau → cảnh báo "Trùng phạm vi…" và nói chính sách nào được áp.
+3. Khối **Thử nghiệm chính sách**: chọn HĐ-X → một quy tắc Kế toán → D1 → **Thử**.
+   → Kết luận cho Sửa và Xoá, chính sách thắng, chính sách bị lấn, bảng cấp + ai duyệt được. Không có gì bị ghi (kiểm tra audit).
+4. Ô "Thêm quy tắc" không còn trong form; chính sách cũ có "Thêm" hiện nhãn "(chưa áp dụng)".
