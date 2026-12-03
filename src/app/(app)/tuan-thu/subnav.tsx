@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 const MUC = [
   { href: '/tuan-thu/huong-dan', label: 'Hướng dẫn A→Z' },
   { href: '/tuan-thu/viec', label: 'Việc của tôi' },
-  { href: '/tuan-thu/de-xuat-quy-tac', label: 'Đề xuất quy tắc' },
   { href: '/tuan-thu/quy-tac-chung', label: 'Quy tắc chung' },
   { href: '/tuan-thu', label: 'Lần chạy bảng kê', exact: true },
   { href: '/tuan-thu/ceo', label: 'Tổng quan CEO' },
@@ -16,7 +15,7 @@ const MUC = [
 
 export function SubNav({ laAdmin, vaiTro }: { laAdmin: boolean; vaiTro: string }) {
   const p = usePathname() ?? '';
-  const on = (m: (typeof MUC)[number]) => (m.exact ? p === m.href || p.startsWith('/tuan-thu/chay') : p.startsWith(m.href));
+  const on = (m: (typeof MUC)[number]) => (m.exact ? p === m.href || p.startsWith('/tuan-thu/chay') : p.startsWith(m.href) || (m.href === '/tuan-thu/viec' && p.startsWith('/tuan-thu/de-xuat-quy-tac')));
   return (
     <nav className="tabs no-print" aria-label="Tuân thủ bảng kê">
       {MUC.map((m) => (

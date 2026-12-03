@@ -49,7 +49,7 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 
 ### a. Đề xuất sửa quy tắc của khách
 - Chính sách (Chính sách → Quy tắc): D1 được **sửa** quy tắc Kế toán, 2 cấp như trên.
-- D1 mở HĐ-X → quy tắc Kế toán có nút **Đề xuất sửa** → gửi. Duyệt ở trang **Đề xuất sửa / xoá quy tắc** và Việc của tôi.
+- D1 mở HĐ-X → quy tắc Kế toán có nút **Đề xuất sửa** → gửi. Duyệt ở **Việc của tôi → tab Đề xuất sửa / xoá quy tắc** (tab Việc cần làm cũng có dòng nhắc, lọc được theo nhóm).
 - Đủ cấp → quy tắc đổi nội dung.
 
 ### b. Agent dùng chung
@@ -67,7 +67,7 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 ## 96 · Xoá quy tắc theo chính sách
 1. Chính sách: D1 được **xoá** quy tắc Kế toán, 1 cấp (Kế toán).
    → D1 thấy nút **Đề xuất xoá** ở quy tắc Kế toán của HĐ-X (trước đây người ngoài phòng không thấy nút).
-2. D1 đề xuất xoá → K1 duyệt → quy tắc biến mất; đề xuất vẫn xem được (có mã quy tắc) ở trang đề xuất và tab Lịch sử.
+2. D1 đề xuất xoá → K1 duyệt → quy tắc biến mất; đề xuất vẫn xem được (có mã quy tắc) ở Việc của tôi → tab Đề xuất và tab Lịch sử của hợp đồng.
 3. HĐ-X còn lần chạy chưa gửi → đề xuất xoá bị chặn với thông báo rõ.
 4. Không có chính sách: K1 (phòng sở hữu) bấm **Xoá** → xoá ngay. D1 không có nút.
 
@@ -89,3 +89,9 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 3. Khối **Thử nghiệm chính sách**: chọn HĐ-X → một quy tắc Kế toán → D1 → **Thử**.
    → Kết luận cho Sửa và Xoá, chính sách thắng, chính sách bị lấn, bảng cấp + ai duyệt được. Không có gì bị ghi (kiểm tra audit).
 4. Ô "Thêm quy tắc" không còn trong form; chính sách cũ có "Thêm" hiện nhãn "(chưa áp dụng)".
+
+## Việc của tôi (gộp trang Đề xuất quy tắc, 03/12)
+1. Thanh menu Tuân thủ không còn mục "Đề xuất quy tắc". Mở Việc của tôi → hai tab **Việc cần làm** và **Đề xuất sửa / xoá quy tắc** (số trong ngoặc = việc đang chờ bạn).
+2. Tab Việc cần làm có nút lọc Bảng kê / Quy tắc / Đổi tham số / Agent (chỉ hiện nhóm đang có việc).
+3. Mở liên kết cũ `/tuan-thu/de-xuat-quy-tac` (trong chuông / email cũ) → tự chuyển sang tab Đề xuất.
+4. Admin: đề xuất agent chung có chuỗi cấp không còn hiện hai lần.

@@ -23,8 +23,8 @@ export default async function Page({ searchParams }: { searchParams: { pb?: stri
   const tabChung = searchParams.tab === 'chung' && coQuyenChung;
   const tabs = (
     <nav className="tabs mb-4">
-      <Link className={`tab ${tabChung ? '' : 'on'}`} href="/tuan-thu/agent">Agent của tôi</Link>
-      {coQuyenChung && <Link className={`tab ${tabChung ? 'on' : ''}`} href="/tuan-thu/agent?tab=chung">Agent chung</Link>}
+      <Link className="tab" data-active={!tabChung} href="/tuan-thu/agent">Agent của tôi</Link>
+      {coQuyenChung && <Link className="tab" data-active={tabChung} href="/tuan-thu/agent?tab=chung">Agent chung</Link>}
     </nav>
   );
   if (tabChung) {

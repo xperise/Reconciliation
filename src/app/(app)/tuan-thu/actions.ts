@@ -467,7 +467,7 @@ export async function suaQuyTac(id: string, noiDung: string, giaTri: string, can
       const { data: dx, error: ex } = await sb.from('tt_de_xuat_quy_tac').insert({ org_id: org, quy_tac_id: qt.id, hop_dong_id: qt.hop_dong_id, nguoi_de_xuat: n.email, nguoi_de_xuat_id: n.id, noi_dung_moi: noiDung.trim(), gia_tri_moi: giaTri.trim() || null, can_cu_moi: canCu.trim() || null, chinh_sach_id: chinhSach.id, cap_cho: batDau.cap.so, tong_cap: chinhSach.so_cap }).select('id').single();
       if (ex) throw new Error(ex.message);
       await sb.from('tt_de_xuat_quy_tac').update({ ma_quy_tac: qt.ma }).eq('id', dx.id);  // SQL 96; chưa chạy thì lỗi, bỏ qua
-      await baoTinCapChinhSach(org, batDau.chiBaoTin, `Thông tin: có đề xuất sửa quy tắc ${qt.ma}`, '/tuan-thu/de-xuat-quy-tac');
+      await baoTinCapChinhSach(org, batDau.chiBaoTin, `Thông tin: có đề xuất sửa quy tắc ${qt.ma}`, '/tuan-thu/viec?tab=de-xuat');
       await thongBaoCapHienTai(org, dx.id);
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_sua_quy_tac', entity: 'tt_quy_tac', entityId: qt.id, after: { de_xuat: dx.id } });
       revalidatePath('/tuan-thu/quy-tac', 'layout');
@@ -515,7 +515,7 @@ export async function xoaQuyTac(id: string): Promise<KQ> {
       if ((dangCho ?? []).length) throw new Error('Đã có đề xuất xoá quy tắc này đang chờ duyệt.');
       const { data: dx, error: ex } = await sb.from('tt_de_xuat_quy_tac').insert({ org_id: org, quy_tac_id: qt.id, hop_dong_id: qt.hop_dong_id, hanh_dong: 'xoa', ma_quy_tac: qt.ma, nguoi_de_xuat: n.email, nguoi_de_xuat_id: n.id, noi_dung_moi: qt.noi_dung ?? qt.ma, gia_tri_moi: qt.gia_tri, can_cu_moi: qt.can_cu, chinh_sach_id: chinhSach.id, cap_cho: batDau.cap.so, tong_cap: chinhSach.so_cap }).select('id').single();
       if (ex) throw new Error(/hanh_dong|ma_quy_tac/.test(ex.message) ? CAN_SQL_96 : ex.message);
-      await baoTinCapChinhSach(org, batDau.chiBaoTin, `Thông tin: có đề xuất xoá quy tắc ${qt.ma}`, '/tuan-thu/de-xuat-quy-tac');
+      await baoTinCapChinhSach(org, batDau.chiBaoTin, `Thông tin: có đề xuất xoá quy tắc ${qt.ma}`, '/tuan-thu/viec?tab=de-xuat');
       await thongBaoCapHienTai(org, dx.id);
       await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.de_xuat_xoa_quy_tac', entity: 'tt_quy_tac', entityId: qt.id, after: { de_xuat: dx.id, hop_dong_id: qt.hop_dong_id, ma: qt.ma } });
       revalidatePath('/tuan-thu/quy-tac', 'layout');

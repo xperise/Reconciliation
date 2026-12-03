@@ -9,16 +9,28 @@ import { apDanhSachBuoc } from '@/lib/tuan-thu/cau-hinh';
 import { coTheDuyet, coTheKiemSoat, nhomHienTai } from '@/lib/tuan-thu/may-trang-thai';
 import { TEN_PHONG_BAN, TEN_MUC_DO } from '@/lib/tuan-thu/types';
 import { MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
+import { DeXuatBang } from '../de-xuat-quy-tac/bang';
+import { dsDeXuatQuyTac } from '../de-xuat-quy-tac/du-lieu';
 
 export const dynamic = 'force-dynamic';
 
 type Viec = { ma: string; tieuDe: string; chiTiet: string; href: string; uuTien: number };
 
+/** Nhóm để lọc việc. */
+const NHOM: { key: string; ten: string; ma: string[] }[] = [
+  { key: 'bang_ke', ten: 'Bảng kê', ma: ['bang_ke', 'ceo', 'kiem_soat'] },
+  { key: 'quy_tac', ten: 'Quy tắc', ma: ['quy_tac', 'de_xuat_quy_tac', 'quy_tac_chung', 'canh_bao_chung'] },
+  { key: 'tham_so', ten: 'Đổi tham số', ma: ['sua_doi', 'doi_tham_so'] },
+  { key: 'agent', ten: 'Agent', ma: ['agent_chung', 'agent_chung_cho'] },
+];
+const nhomCua = (ma: string) => NHOM.find((g) => g.ma.includes(ma))?.key ?? 'khac';
+
 /**
- * Việc của tôi: danh sách việc đang chờ đúng người đăng nhập, theo vai trò.
- * Gom từ: bảng kê chờ phòng mình, cảnh báo chờ giải trình, quy tắc chờ chốt, đề xuất sửa đổi chờ đồng ý.
+ * Việc của tôi: nơi nhận thông tin và phê duyệt (gộp cả trang Đề xuất quy tắc cũ).
+ * Tab "Việc cần làm": việc đang chờ đúng người đăng nhập, lọc theo nhóm (bảng kê, quy tắc, đổi tham số, agent).
+ * Tab "Đề xuất sửa / xoá quy tắc": duyệt ngay tại chỗ + theo dõi đề xuất mình đã gửi.
  */
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: { tab?: string; nhom?: string } }) {
   const n = await nguoiTT();
   if (!n) return <p className="p-6 text-[var(--ink-2)]">Hãy đăng nhập để xem việc của bạn.</p>;
   const org = await toChucHienTai();
@@ -98,7 +110,7 @@ export default async function Page() {
       if (dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email)) continue;
       const x = await xetNguoiDuyetCap(org, n, chuoiChinhSach((csMap.get(d.chinh_sach_id)?.cap ?? []) as any[], csMap.get(d.chinh_sach_id)?.so_cap), d.cap_cho, d.nguoi_de_xuat_id,
         (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
-      if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: `Đề xuất ${d.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc${d.ma_quy_tac ? ` ${d.ma_quy_tac}` : ''} chờ bạn duyệt`, chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/de-xuat-quy-tac', uuTien: 1 });
+      if (x.choPhep) viec.push({ ma: 'de_xuat_quy_tac', tieuDe: `Đề xuất ${d.hanh_dong === 'xoa' ? 'xoá' : 'sửa'} quy tắc${d.ma_quy_tac ? ` ${d.ma_quy_tac}` : ''} chờ bạn duyệt`, chiTiet: `Cấp ${d.cap_cho} · mở để xem nội dung và quyết định`, href: '/tuan-thu/viec?tab=de-xuat', uuTien: 1 });
     }
   }
 
@@ -176,32 +188,52 @@ export default async function Page() {
   // 4) Đề xuất sửa agent dùng chung: admin duyệt; phòng đề xuất theo dõi việc đang chờ
   const laQuanTri = n.laAdmin || n.quyen.includes('quan_tri');
   if (laQuanTri) {
-    const { data: dxChung } = await sb.from('tt_agent_chung_de_xuat').select('id, ma, phong_ban, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet');
-    for (const d of (dxChung ?? []) as any[]) viec.push({ ma: 'agent_chung', tieuDe: `Duyệt đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}"`, chiTiet: `Từ ${TEN_PHONG_BAN[d.phong_ban] ?? d.phong_ban} · ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
+    // Đề xuất có chuỗi cấp đã nằm ở mục 6 (theo người duyệt của cấp); ở đây chỉ đề xuất chưa có chuỗi (admin quyết)
+    const { data: dxChung } = await sb.from('tt_agent_chung_de_xuat').select('*').eq('org_id', org).eq('trang_thai', 'cho_duyet');
+    for (const d of ((dxChung ?? []) as any[]).filter((x) => !(x.tong_cap > 0))) viec.push({ ma: 'agent_chung', tieuDe: `Duyệt đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}"`, chiTiet: `Từ ${TEN_PHONG_BAN[d.phong_ban] ?? d.phong_ban} · ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 1 });
   } else if (pb) {
     const { data: dxChung } = await sb.from('tt_agent_chung_de_xuat').select('id, ma, luc').eq('org_id', org).eq('trang_thai', 'cho_duyet').eq('phong_ban', pb);
-    for (const d of (dxChung ?? []) as any[]) viec.push({ ma: 'agent_chung_cho', tieuDe: `Đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}" đang chờ admin`, chiTiet: `Gửi ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 3 });
+    for (const d of (dxChung ?? []) as any[]) viec.push({ ma: 'agent_chung_cho', tieuDe: `Đề xuất sửa agent "${(MAC_DINH_CHUNG as any)[d.ma]?.ten ?? d.ma}" của phòng đang chờ duyệt`, chiTiet: `Gửi ${new Date(d.luc).toLocaleDateString('vi-VN')}`, href: '/tuan-thu/agent?tab=chung', uuTien: 3 });
   }
 
   viec.sort((a, b) => a.uuTien - b.uuTien);
+  const dxQt = await dsDeXuatQuyTac(n);
+  const soDxChoToi = dxQt.filter((d) => d.choToi || (d.laCuaToi && d.trangThai === 'tra_ve')).length;
+  const tabDx = searchParams.tab === 'de-xuat';
+  const nhom = NHOM.some((g) => g.key === searchParams.nhom) || searchParams.nhom === 'khac' ? searchParams.nhom! : '';
+  const dem = (k: string) => viec.filter((v) => nhomCua(v.ma) === k).length;
+  const hien = nhom ? viec.filter((v) => nhomCua(v.ma) === nhom) : viec;
+  const loc = [...NHOM, { key: 'khac', ten: 'Khác', ma: [] }].filter((g) => dem(g.key) > 0);
   return (
     <>
-      <PageHeader eyebrow="Tuân thủ bảng kê" title="Việc của tôi" description={`Việc đang chờ ${pb ? TEN_PHONG_BAN[pb] ?? pb : 'bạn'}. Bấm để đi thẳng tới đúng chỗ.`} />
-      {viec.length === 0 ? (
-        <div className="card card-pad text-[var(--ink-2)]">Không có việc đang chờ bạn.</div>
-      ) : (
-        <div className="card overflow-hidden">
-          <table className="tbl">
-            <thead><tr><th>Việc</th><th>Chi tiết</th><th></th></tr></thead>
-            <tbody>{viec.map((v, i) => (
-              <tr key={i}>
-                <td className="font-semibold">{v.tieuDe}</td>
-                <td className="text-[12px]">{v.chiTiet}</td>
-                <td><Link className="btn btn-sm btn-primary" href={v.href}>Mở</Link></td>
-              </tr>))}</tbody>
-          </table>
-        </div>
-      )}
+      <PageHeader eyebrow="Tuân thủ bảng kê" title="Việc của tôi" description={`Nơi nhận thông tin và phê duyệt của ${pb ? TEN_PHONG_BAN[pb] ?? pb : 'bạn'}. Bấm để đi thẳng tới đúng chỗ.`} />
+      <nav className="tabs mb-4">
+        <Link className="tab" data-active={!tabDx} href="/tuan-thu/viec">Việc cần làm ({viec.length})</Link>
+        <Link className="tab" data-active={tabDx} href="/tuan-thu/viec?tab=de-xuat">Đề xuất sửa / xoá quy tắc{soDxChoToi ? ` (${soDxChoToi})` : ''}</Link>
+      </nav>
+      {tabDx ? <DeXuatBang ds={dxQt} /> : <>
+        {loc.length > 1 && (
+          <div className="flex gap-1 flex-wrap mb-3">
+            <Link className={`btn btn-sm ${nhom ? '' : 'btn-primary'}`} href="/tuan-thu/viec">Tất cả ({viec.length})</Link>
+            {loc.map((g) => <Link key={g.key} className={`btn btn-sm ${nhom === g.key ? 'btn-primary' : ''}`} href={`/tuan-thu/viec?nhom=${g.key}`}>{g.ten} ({dem(g.key)})</Link>)}
+          </div>
+        )}
+        {hien.length === 0 ? (
+          <div className="card card-pad text-[var(--ink-2)]">Không có việc đang chờ bạn{nhom ? ' trong nhóm này' : ''}.</div>
+        ) : (
+          <div className="card overflow-hidden">
+            <table className="tbl">
+              <thead><tr><th>Việc</th><th>Chi tiết</th><th></th></tr></thead>
+              <tbody>{hien.map((v, i) => (
+                <tr key={i}>
+                  <td className="font-semibold">{v.tieuDe}</td>
+                  <td className="text-[12px]">{v.chiTiet}</td>
+                  <td><Link className="btn btn-sm btn-primary" href={v.href}>Mở</Link></td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+        )}
+      </>}
     </>
   );
 }
