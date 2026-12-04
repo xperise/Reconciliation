@@ -4,7 +4,7 @@
 - Next.js 14 (App Router, TypeScript) · React 18 · Tailwind
 - Supabase (Postgres + Auth + RLS + Storage) · Gmail API · OpenAI/Anthropic (`src/lib/tuan-thu/ai-provider.ts`) · Vercel
 - Excel: `exceljs`, `xlsx`, `jszip`
-- Migration chạy **tay** trên Supabase SQL Editor theo số thứ tự: `supabase/01–07*.sql` rồi `supabase/migrations/NN_*.sql` (mới nhất: 98). Migration mới lấy số kế tiếp.
+- Migration chạy **tay** trên Supabase SQL Editor theo số thứ tự: `supabase/01–07*.sql` rồi `supabase/migrations/NN_*.sql` (mới nhất: 99). Migration mới lấy số kế tiếp.
 - Kiểm tra bằng `npx tsc --noEmit`, `npm run build` và `npm test` (chạy mọi `scripts/test-*.cjs`, hiện là test của Tuân thủ).
 - Mã, giao diện, commit đều viết **tiếng Việt**.
 
@@ -15,7 +15,7 @@
 | **Mobility dashboard** (XPAY) | `public/dashboard/mobility.html`, `mcc.html`, `lo-trinh-ky-hop-dong.html` · `src/app/api/dashboard/mobility/**` · `src/lib/dashboard/{mobility,mobPlan,cards}.ts` · `src/components/dashboard/{MobilityFrame,MobCostConfig}.tsx` · `src/components/mlx/MobilitySync.tsx` · migration 19, 21 | `src/app/api/dashboard/mobility/CLAUDE.md` |
 | **Travel dashboard** (Tổng quan · Điều hành · Travel & SaaS · Công nợ) | `src/lib/dashboard/**` (trừ file Mobility ở trên) · `src/app/(app)/dashboard/**` · `src/app/api/dashboard/*` (trừ `mobility/`) · `src/components/dashboard/{DataTab,SourceUpload}.tsx` · `public/dashboard/templates/` · migration 14–18, 22, 30–32, 35–37 | `src/lib/dashboard/CLAUDE.md` |
 | **MLX convert bảng kê** | `src/lib/mlx/**` · `src/components/mlx/**` (trừ `MobilitySync.tsx`) · `src/app/(app)/mlx/**` · migration 11, 12, 16_mlx, 26–28 | `src/lib/mlx/CLAUDE.md` |
-| **Tuân thủ** (Tuân thủ bảng kê) | `src/lib/tuan-thu/**` · `src/app/(app)/tuan-thu/**` · `src/app/api/tuan-thu/**` · `src/app/api/cron/tuan-thu-tom-tat` · `scripts/test-*.cjs` · migration 38–98 | `src/lib/tuan-thu/CLAUDE.md` |
+| **Tuân thủ** (Tuân thủ bảng kê) | `src/lib/tuan-thu/**` · `src/app/(app)/tuan-thu/**` · `src/app/api/tuan-thu/**` · `src/app/api/cron/tuan-thu-tom-tat` · `scripts/test-*.cjs` · migration 38–99 | `src/lib/tuan-thu/CLAUDE.md` |
 | **xperise** (tab Xperise `/` + khung chung) | `src/app/(app)/` (page, layout, shell, bell, master-data, workflows, tracking, approvals, files, users, settings, audit, hstt) · `src/app/actions.ts` · `src/workflows/**` · `src/app/api/{cron/tick,workflows,google,admin}` · `src/lib/*.ts`, `src/lib/{google,supabase}/` · `src/middleware.ts` · `src/components/*.tsx` · `supabase/01–07`, migration 13, 20, 33, 34 | `src/workflows/CLAUDE.md` |
 
 Ngoài 5 scope (chỉ sửa khi được giao rõ): **Workstream** (`public/workstream/`, `/workstream`, SQL 29 — đã gỡ khỏi website: ẩn tab, `tabAccess().workstream` luôn `false` nên middleware chặn mọi đường `/workstream`; mã vẫn giữ để bật lại) và **Hướng dẫn** (`/huong-dan`, `src/components/guide`, `src/lib/guide`, `src/app/api/guides`, SQL 23–25).

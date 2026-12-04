@@ -1,6 +1,6 @@
-# Kiểm thử tay — Tuân thủ, SQL 90–98
+# Kiểm thử tay — Tuân thủ, SQL 90–99
 
-Chạy SQL 90 → 98 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+Chạy SQL 90 → 99 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
 
 ## Chuẩn bị
 - 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
@@ -108,3 +108,13 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 1. Chính sách → Duyệt bảng kê: thêm được 4 cấp (Kế toán → Demand → Supply → CEO), nút Thêm cấp tắt ở cấp 4. Tạo lần chạy → duyệt lần lượt 4 cấp → gửi được.
 2. Chính sách → Quy tắc: chọn được "4 cấp". Đổi tham số, Agent chung, Quy tắc chung: thêm được tới cấp 4.
 3. Chưa chạy SQL 98: lưu chính sách quy tắc 4 cấp / chuyển bảng kê sang cấp 3–4 → báo "Cần chạy SQL 98".
+
+## Đổi tham số: loại thay đổi (04/12, không cần SQL)
+1. Tổ chức chưa từng có loại thay đổi → mở Cấu hình → Chính sách: khung "Ai duyệt đổi tham số sau kích hoạt" có 4 loại (Điều khoản tiền, Định mức, Kỳ thanh toán, Mô tả). Đặt 2 cấp cho Điều khoản tiền → Lưu được.
+2. Khung "chuỗi duyệt riêng theo khách": ô loại thay đổi có 4 loại.
+3. Trang hợp đồng → Đề xuất sửa đổi: chọn được loại; gửi không còn báo "Loại thay đổi không có trong cấu hình".
+
+## 99 · Agent chung: sửa trực tiếp không cần duyệt
+1. Chính sách → Ai được sửa agent dùng chung → "Sửa trực tiếp, không cần duyệt": thêm phòng Demand (hoặc người D1) → Lưu.
+2. D1 mở Quản lý Agent → Agent chung: nhãn "Được sửa trực tiếp, không cần duyệt", có nút Sửa trực tiếp; lưu (bắt buộc lý do) → phiên bản mới ngay; A nhận chuông "vừa được sửa trực tiếp".
+3. Bỏ D1 khỏi danh sách → D1 chỉ còn đề xuất (nếu phòng được đề xuất).

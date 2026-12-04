@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { deXuatAgentChung, guiLaiDeXuatAgentChung, quyetDinhDeXuatAgent, suaAgentChungTrucTiep } from './chung-actions';
 
-export type MucAgentChung = { ma: string; ten: string; mo_ta: string; phien_ban: number; noi_dung: string; quyen: 'admin' | 'de_xuat' | null; lichSu: { phien_ban: number; ly_do: string | null; luc: string }[] };
+export type MucAgentChung = { ma: string; ten: string; mo_ta: string; phien_ban: number; noi_dung: string; quyen: 'admin' | 'truc_tiep' | 'de_xuat' | null; lichSu: { phien_ban: number; ly_do: string | null; luc: string }[] };
 export type DeXuat = { id: number; ma: string; noi_dung_moi: string; ly_do: string; phong_ban: string; nguoi_email: string | null; luc: string; trangThai: string; capCho: number; tongCap: number; lyDoDuyet: string; choToi: boolean; capTruoc: number | null; laCuaToi: boolean };
 
 const TEN_PHONG: Record<string, string> = { ke_toan: 'Kế toán', demand: 'Demand', supply: 'Supply', ceo: 'CEO', admin: 'Admin' };
@@ -51,13 +51,13 @@ function AgentCard({ m, bao }: { m: MucAgentChung; bao: (k: any) => void }) {
           <h2 className="card-title">{m.ten} <span className="text-[12px] text-[var(--ink-3)]">· phiên bản v{m.phien_ban}</span></h2>
           <div className="text-[12.5px] text-[var(--ink-2)]">{m.mo_ta}</div>
         </div>
-        <span className="pill pill-ink">{m.quyen === 'admin' ? 'Bạn là admin' : m.quyen === 'de_xuat' ? 'Được đề xuất sửa' : 'Chỉ xem'}</span>
+        <span className="pill pill-ink">{m.quyen === 'admin' ? 'Bạn là admin' : m.quyen === 'truc_tiep' ? 'Được sửa trực tiếp, không cần duyệt' : m.quyen === 'de_xuat' ? 'Được đề xuất sửa' : 'Chỉ xem'}</span>
       </div>
 
       {!dangSua && <pre className="mt-3 whitespace-pre-wrap text-[12.5px] bg-[var(--surface-2)] rounded-[var(--r-sm)] p-3">{m.noi_dung}</pre>}
 
-      {m.quyen === 'admin' && !dangSua && <div className="mt-2"><button className="btn btn-sm" onClick={() => setDangSua(true)}>Sửa trực tiếp (thành phiên bản mới)</button></div>}
-      {m.quyen === 'admin' && dangSua && (
+      {(m.quyen === 'admin' || m.quyen === 'truc_tiep') && !dangSua && <div className="mt-2"><button className="btn btn-sm" onClick={() => setDangSua(true)}>Sửa trực tiếp (thành phiên bản mới)</button></div>}
+      {(m.quyen === 'admin' || m.quyen === 'truc_tiep') && dangSua && (
         <div className="mt-3 flex flex-col gap-2">
           <textarea className="field text-[12.5px]" rows={8} value={sua} onChange={(e) => setSua(e.target.value)} />
           <input className="field" placeholder="Lý do thay đổi" value={lyDo} onChange={(e) => setLyDo(e.target.value)} />

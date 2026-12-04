@@ -625,6 +625,7 @@ export async function deXuatSuaDoi(fd: FormData): Promise<KQ> {
     const { count } = await sb.from('tt_sua_doi').select('id', { count: 'exact', head: true }).eq('org_id', await toChucHienTai()).eq('hop_dong_id', hopDongId);
     // Loại thay đổi: chọn trên form (loai); mặc định: có thay đổi tham số tiền → điều khoản tiền, còn lại → mô tả
     const loaiChon = String(fd.get('loai') ?? '').trim() || (vaThamSo(fd) ? 'dieu_khoan_tien' : 'mo_ta');
+    await (await import('@/lib/tuan-thu/loai-thay-doi')).damBaoLoaiThayDoi(await toChucHienTai());
     const { data: loaiTonTai } = await sb.from('tt_quorum_loai').select('loai').eq('org_id', await toChucHienTai()).eq('loai', loaiChon).maybeSingle();
     if (!loaiTonTai) throw new Error('Loại thay đổi không có trong cấu hình quorum.');
     const { data: sd, error } = await sb.from('tt_sua_doi').insert(themOrg({

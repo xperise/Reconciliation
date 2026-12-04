@@ -1,3 +1,4 @@
+import { damBaoLoaiThayDoi } from '@/lib/tuan-thu/loai-thay-doi';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { ChinhSachQuyTacBang } from './chinh-sach-quy-tac';
@@ -22,7 +23,10 @@ export default async function ChinhSachPage() {
   ]);
   const cau = await docCauHinhQuyTrinh(org);
   const { data: quyenAg } = await sb.from('tt_agent_chung_quyen').select('ma, phong_ban').eq('org_id', org);
-  const { data: chuoiAg } = await sb.from('tt_agent_chung_chuoi').select('ma, cap').eq('org_id', org);
+  // select('*'): cột sua_truc_tiep chỉ có sau SQL 99 — dò riêng để báo
+  const { data: chuoiAg } = await sb.from('tt_agent_chung_chuoi').select('*').eq('org_id', org);
+  const { error: e99 } = await sb.from('tt_agent_chung_chuoi').select('sua_truc_tiep').limit(1);
+  await damBaoLoaiThayDoi(org);
   const { data: loaiQ } = await sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet, cap').eq('org_id', org).order('loai');
   // Chuỗi duyệt bảng kê riêng theo khách (SQL 87)
   const { data: buocKhach, error: eBuocKhach } = await sb.from('tt_buoc_quy_trinh_khach').select('hop_dong_id, buoc').eq('org_id', org);
@@ -39,7 +43,8 @@ export default async function ChinhSachPage() {
       />
       <DuyetBangKe buocDau={cau.buoc as any[]} roles={cau.roles.map((r: any) => ({ key: r.key, ten: r.ten, kichHoat: !!r.kichHoat }))} phongs={(roles ?? []) as any[]} nguoi={nguoi} khach={(hds ?? []) as any[]} rieng={((buocKhach ?? []) as any[]).map((x) => ({ hop_dong_id: x.hop_dong_id, buoc: (x.buoc ?? []) as any[] }))} thieuBang={!!eBuocKhach} />
       <AgentChungChinhSach
-        ds={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten, phongDuocDeXuat: ((quyenAg ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban), cap: (((chuoiAg ?? []) as any[]).find((x) => x.ma === ma)?.cap ?? []) as any[] }))}
+        ds={AGENT_CHUNG.map((ma) => ({ ma, ten: MAC_DINH_CHUNG[ma].ten, phongDuocDeXuat: ((quyenAg ?? []) as any[]).filter((x) => x.ma === ma).map((x) => x.phong_ban), cap: (((chuoiAg ?? []) as any[]).find((x) => x.ma === ma)?.cap ?? []) as any[], suaTrucTiep: (((chuoiAg ?? []) as any[]).find((x) => x.ma === ma)?.sua_truc_tiep ?? []) as any[] }))}
+        thieuSql99={!!e99}
         phongs={(roles ?? []) as any[]}
         nguoi={nguoi}
       />

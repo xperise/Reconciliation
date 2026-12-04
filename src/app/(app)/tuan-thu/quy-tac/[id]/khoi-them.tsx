@@ -1,3 +1,4 @@
+import { damBaoLoaiThayDoi } from '@/lib/tuan-thu/loai-thay-doi';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { duocLam, NguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_PHONG_BAN, TEN_DICH_VU, LoaiDichVu } from '@/lib/tuan-thu/types';
@@ -55,6 +56,7 @@ export async function KhoiMau({ hd, n }: { hd: any; n: NguoiTT }) {
 /** Sửa đổi quy tắc của hợp đồng này (gộp từ tab Sửa đổi quy tắc). */
 export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maChon?: string }) {
   const sb = supabaseAdmin();
+  await damBaoLoaiThayDoi(await toChucHienTai());
   const [{ data: qts }, { data: sds }, { data: aiKq }, { data: loaiQt }] = await Promise.all([
     sb.from('tt_quy_tac').select('hop_dong_id, ma, noi_dung, gia_tri, phong_ban').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('ma'),
     sb.from('tt_sua_doi').select('*, tt_sua_doi_duyet(*)').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('created_at', { ascending: false }),

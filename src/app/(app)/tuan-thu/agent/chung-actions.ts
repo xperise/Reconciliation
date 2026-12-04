@@ -9,6 +9,9 @@ import { writeAudit } from '@/lib/audit';
 import { AGENT_CHUNG, MAC_DINH_CHUNG, MaAgentChung } from '@/lib/tuan-thu/agent-chung';
 import { nguoiQuanTri, thongBaoCap, thongBaoNguoi } from '@/lib/tuan-thu/thong-bao';
 import { CAN_SQL_95, chenCoDuPhong, idTheoEmail } from '@/lib/tuan-thu/duyet-luong';
+import { duocSuaTrucTiep, type NguoiSuaTrucTiep } from '@/lib/tuan-thu/quy-tac-chung';
+
+const CAN_SQL_99 = 'Cần chạy SQL 99 (99_tuan_thu_agent_chung_sua_truc_tiep.sql) trên Supabase để đặt người sửa trực tiếp.';
 
 const TEN_AGENT = (ma: string) => (MAC_DINH_CHUNG as any)[ma]?.ten ?? ma;
 
@@ -20,12 +23,19 @@ async function nguoiCuaEmail(email: string | null): Promise<{ id: string; email:
   return (data ?? []).map((p: any) => ({ id: p.id, email: p.email ?? null }));
 }
 
-/** Quyền với agent dùng chung: admin (sửa, duyệt), phòng được phân quyền (đề xuất), hoặc không. */
-export async function quyenAgentChung(n: NguoiTT | null, ma: string): Promise<'admin' | 'de_xuat' | null> {
+/**
+ * Quyền với agent dùng chung: admin (sửa, duyệt), được sửa trực tiếp không cần duyệt (SQL 99: phòng / người cụ thể),
+ * phòng được phân quyền (đề xuất), hoặc không.
+ */
+export async function quyenAgentChung(n: NguoiTT | null, ma: string): Promise<'admin' | 'truc_tiep' | 'de_xuat' | null> {
   if (!n) return null;
   if (n.laAdmin || coQuyen(n, 'quan_tri')) return 'admin';
+  const org = await toChucHienTai();
+  // select('*'): cột sua_truc_tiep chỉ có sau SQL 99
+  const { data: ch } = await supabaseAdmin().from('tt_agent_chung_chuoi').select('*').eq('org_id', org).eq('ma', ma).maybeSingle();
+  if (duocSuaTrucTiep(n, ((ch as any)?.sua_truc_tiep ?? []) as NguoiSuaTrucTiep[])) return 'truc_tiep';
   if (!n.phong_ban) return null;
-  const { data } = await supabaseAdmin().from('tt_agent_chung_quyen').select('phong_ban').eq('org_id', await toChucHienTai()).eq('ma', ma).eq('phong_ban', n.phong_ban).maybeSingle();
+  const { data } = await supabaseAdmin().from('tt_agent_chung_quyen').select('phong_ban').eq('org_id', org).eq('ma', ma).eq('phong_ban', n.phong_ban).maybeSingle();
   return data ? 'de_xuat' : null;
 }
 
@@ -49,7 +59,7 @@ export async function deXuatAgentChung(ma: string, noiDung: string, lyDo: string
     const n = await nguoiTT();
     const m = kiemMa(ma);
     const q = await quyenAgentChung(n, m);
-    if (!n || q !== 'de_xuat' && q !== 'admin') return { ok: false, loi: 'Phòng của bạn chưa được phân quyền đề xuất sửa agent này.' };
+    if (!n || !q) return { ok: false, loi: 'Phòng của bạn chưa được phân quyền đề xuất sửa agent này.' };
     if (!noiDung.trim()) return { ok: false, loi: 'Nội dung chỉ dẫn không được để trống.' };
     if (!lyDo.trim()) return { ok: false, loi: 'Ghi lý do đề xuất.' };
     const orgId = await toChucHienTai();
@@ -64,15 +74,19 @@ export async function deXuatAgentChung(ma: string, noiDung: string, lyDo: string
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
 
-/** Admin sửa trực tiếp: thành phiên bản mới ngay. */
+/** Admin, hoặc người được sửa trực tiếp (SQL 99), sửa: thành phiên bản mới ngay. Người không phải admin sửa thì báo admin. */
 export async function suaAgentChungTrucTiep(ma: string, noiDung: string, lyDo: string): Promise<KQ> {
   try {
     const n = await nguoiTT();
     const m = kiemMa(ma);
-    if (!n || (await quyenAgentChung(n, m)) !== 'admin') return { ok: false, loi: 'Chỉ admin sửa agent dùng chung.' };
+    const q = await quyenAgentChung(n, m);
+    if (!n || (q !== 'admin' && q !== 'truc_tiep')) return { ok: false, loi: 'Bạn không được sửa trực tiếp agent này; hãy gửi đề xuất.' };
     if (!noiDung.trim()) return { ok: false, loi: 'Nội dung chỉ dẫn không được để trống.' };
-    await taoPhienBan(await toChucHienTai(), m, noiDung, lyDo, n.email);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_agent_chung', entity: 'tt_agent_chung', entityId: m, after: { lyDo } });
+    if (q === 'truc_tiep' && !lyDo.trim()) return { ok: false, loi: 'Ghi lý do sửa.' };
+    const org = await toChucHienTai();
+    await taoPhienBan(org, m, noiDung, lyDo, n.email);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_agent_chung', entity: 'tt_agent_chung', entityId: m, after: { lyDo, truc_tiep: q === 'truc_tiep' } });
+    if (q === 'truc_tiep') await thongBaoNguoi(await nguoiQuanTri(org), { tieuDe: `Agent "${TEN_AGENT(m)}" vừa được sửa trực tiếp`, noiDung: `${n.full_name || n.email} (được sửa không cần duyệt) · ${lyDo.trim().slice(0, 200)}`, lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung' });
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã lưu thành phiên bản mới.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
@@ -249,17 +263,22 @@ async function quyetDinhCapAgent(n: NguoiTT, id: number, quyetDinh: 'dong_y' | '
   return { ok: true, thongBao: 'Đã duyệt đủ và tạo phiên bản mới.' };
 }
 
-/** Lưu chuỗi cấp duyệt đề xuất sửa của một agent. Mảng rỗng = admin duyệt như trước. */
-export async function luuChuoiAgent(ma: string, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[]): Promise<KQ> {
+/**
+ * Lưu chuỗi cấp duyệt đề xuất sửa của một agent (mảng rỗng = admin duyệt như trước) và người được sửa trực tiếp
+ * không cần duyệt (`suaTrucTiep`, SQL 99; không truyền = giữ nguyên).
+ */
+export async function luuChuoiAgent(ma: string, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[], suaTrucTiep?: NguoiSuaTrucTiep[]): Promise<KQ> {
   try {
     const n = await nguoiTT();
     if (!n || !(n.laAdmin || coQuyen(n, 'quan_tri'))) return { ok: false, loi: 'Chỉ admin cấu hình.' };
     const m = kiemMa(ma);
     if (cap.length > SO_CAP_TOI_DA) return { ok: false, loi: `Tối đa ${SO_CAP_TOI_DA} cấp.` };
     const org = await toChucHienTai();
-    const { error } = await supabaseAdmin().from('tt_agent_chung_chuoi').upsert({ org_id: org, ma: m, cap }, { onConflict: 'org_id,ma' });
-    if (error) throw new Error(error.message);
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chuoi_agent', entity: 'tt_agent_chung_chuoi', entityId: m, after: { so_cap: cap.length } });
+    const tt = suaTrucTiep && Array.from(new Map(suaTrucTiep.filter((x) => x?.gia_tri && (x.loai === 'phong' || x.loai === 'nguoi')).map((x) => [`${x.loai}:${x.gia_tri}`, { loai: x.loai, gia_tri: x.gia_tri }])).values());
+    const { error } = await supabaseAdmin().from('tt_agent_chung_chuoi').upsert({ org_id: org, ma: m, cap, ...(tt ? { sua_truc_tiep: tt } : {}) }, { onConflict: 'org_id,ma' });
+    if (error) throw new Error(/sua_truc_tiep/.test(error.message) ? CAN_SQL_99 : error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chuoi_agent', entity: 'tt_agent_chung_chuoi', entityId: m, after: { so_cap: cap.length, ...(tt ? { sua_truc_tiep: tt } : {}) } });
+    revalidatePath('/tuan-thu/cau-hinh');
     revalidatePath('/tuan-thu/agent');
     return { ok: true, thongBao: 'Đã lưu.' };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }

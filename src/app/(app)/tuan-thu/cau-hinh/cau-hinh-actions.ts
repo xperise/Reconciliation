@@ -72,14 +72,18 @@ export async function luuQuorumLoai(rows: { loai: string; buocKeys: string[]; ca
   if (!n || !coQuyen(n, 'quan_tri')) return { ok: false, loi: ['Chỉ admin hoặc người được cấp quyền quản trị mới sửa quorum.'] };
   const toChuc = await toChucHienTai();
   const sb = supabaseAdmin();
-  const { data: buoc } = await sb.from('tt_buoc_quy_trinh').select('key').eq('org_id', toChuc);
-  const cacBuoc = new Set((buoc ?? []).map((b: any) => b.key));
+  // Bước theo cấu hình đang dùng (tổ chức chưa lưu bước riêng thì là bước mặc định trong mã)
+  const { docCauHinhQuyTrinh } = await import('@/lib/tuan-thu/cau-hinh-db');
+  const cacBuoc = new Set((await docCauHinhQuyTrinh(toChuc)).buoc.map((b) => b.key));
   for (const r of rows) {
     if (r.canDuyet && !r.buocKeys.length) return { ok: false, loi: [`Loại "${r.loai}" chưa chọn bước nào tham gia quorum. Không ai có thể thông qua đề xuất loại này.`] };
     for (const k of r.buocKeys) if (!cacBuoc.has(k)) return { ok: false, loi: [`Bước "${k}" không còn trong cấu hình.`] };
   }
-  const { error } = await sb.from('tt_quorum_loai').upsert(rows.map((r) => themOrg({ loai: r.loai, buoc_keys: r.buocKeys, can_duyet: r.canDuyet }, toChuc)), { onConflict: 'org_id,loai' });
-  if (error) return { ok: false, loi: [error.message] };
+  // Cập nhật từng loại đã có (upsert cần cột ten not null; loại mặc định được tạo sẵn bởi damBaoLoaiThayDoi)
+  for (const r of rows) {
+    const { error } = await sb.from('tt_quorum_loai').update({ buoc_keys: r.buocKeys, can_duyet: r.canDuyet }).eq('org_id', toChuc).eq('loai', r.loai);
+    if (error) return { ok: false, loi: [error.message] };
+  }
   await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_quorum_loai', entity: 'tt_quorum_loai', entityId: toChuc, after: { rows } });
   revalidatePath('/tuan-thu/cau-hinh');
   return { ok: true, thongBao: 'Đã lưu quorum theo loại thay đổi.' };

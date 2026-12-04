@@ -9,13 +9,14 @@ import { luuChuoiLoaiThamSo, luuChuoiThamSoKhach, xoaChuoiThamSoKhach } from './
 type Phong = { key: string; ten: string };
 type Nguoi = { id: string; ten: string; phong: string };
 type Cap = { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean };
-export type AgentDong = { ma: string; ten: string; phongDuocDeXuat: string[]; cap: Cap[] };
+type TrucTiep = { loai: 'phong' | 'nguoi'; gia_tri: string };
+export type AgentDong = { ma: string; ten: string; phongDuocDeXuat: string[]; cap: Cap[]; suaTrucTiep: TrucTiep[] };
 export 
 
 const CACH: [Cap['cach'], string][] = [['any', 'Một người bất kỳ'], ['majority', 'Đa số'], ['all', 'Tất cả']];
 
-/** Chính sách sửa agent dùng chung: ai được đề xuất, và chuỗi cấp duyệt đề xuất. */
-export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; phongs: Phong[]; nguoi: Nguoi[] }) {
+/** Chính sách sửa agent dùng chung: ai được sửa trực tiếp (không cần duyệt), ai được đề xuất, và chuỗi cấp duyệt đề xuất. */
+export function AgentChungChinhSach({ ds, phongs, nguoi, thieuSql99 = false }: { ds: AgentDong[]; phongs: Phong[]; nguoi: Nguoi[]; thieuSql99?: boolean }) {
   const [rows, setRows] = useState<AgentDong[]>(ds);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const sua = (i: number, p: Partial<AgentDong>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -28,7 +29,7 @@ export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; ph
     const r = rows[i];
     if (r.cap.some((c) => !c.gia_tri)) { setMsg({ ok: false, text: 'Mỗi cấp cần chọn phòng hoặc người.' }); return; }
     const a = await luuQuyenAgentChung(r.ma, r.phongDuocDeXuat);
-    const b = await luuChuoiAgent(r.ma, r.cap.sort((x, y) => x.so - y.so).map((c, k) => ({ ...c, so: k + 1 })));
+    const b = await luuChuoiAgent(r.ma, r.cap.sort((x, y) => x.so - y.so).map((c, k) => ({ ...c, so: k + 1 })), thieuSql99 ? undefined : r.suaTrucTiep);
     setMsg(a.ok && b.ok ? { ok: true, text: `Đã lưu ${r.ten}.` } : { ok: false, text: (!a.ok ? a.loi : '') + (!b.ok ? b.loi : '') });
     if (a.ok && b.ok) location.reload();
   }
@@ -36,12 +37,14 @@ export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; ph
     <section className="card card-pad flex flex-col gap-4">
       <div>
         <h2 className="card-title mb-1">Ai được sửa agent dùng chung</h2>
-        <p className="text-[12px] text-[var(--ink-3)]">Chọn phòng được đề xuất sửa, rồi chọn cấp duyệt đề xuất. Không chọn cấp nào thì admin duyệt như cũ. Admin luôn sửa trực tiếp được.</p>
+        <p className="text-[12px] text-[var(--ink-3)]">Người được sửa trực tiếp: sửa là thành phiên bản mới ngay, không cần duyệt (admin được báo). Phòng được đề xuất: đề xuất đi qua các cấp duyệt bên dưới; không chọn cấp nào thì admin duyệt. Admin luôn sửa trực tiếp được.</p>
+        {thieuSql99 && <div className="callout callout-high text-[12px] mt-2">Cần chạy SQL 99 (99_tuan_thu_agent_chung_sua_truc_tiep.sql) trên Supabase để đặt người sửa trực tiếp.</div>}
       </div>
       {msg && <div className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</div>}
       {rows.map((r, i) => (
         <div key={r.ma} className="rounded-[var(--r-sm)] border border-[var(--line)] p-3 flex flex-col gap-3">
           <div className="font-semibold text-[12.5px]">{r.ten}</div>
+          {!thieuSql99 && <TrucTiepChon ds={r.suaTrucTiep} phongs={phongs} nguoi={nguoi} doi={(suaTrucTiep) => sua(i, { suaTrucTiep })} />}
           <div className="flex flex-wrap gap-3 text-[12.5px]">
             <span className="text-[var(--ink-3)]">Phòng được đề xuất:</span>
             {phongs.map((p) => (
@@ -72,6 +75,25 @@ export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; ph
         </div>
       ))}
     </section>
+  );
+}
+
+/** Chọn phòng / người được sửa trực tiếp không cần duyệt. */
+function TrucTiepChon({ ds, phongs, nguoi, doi }: { ds: TrucTiep[]; phongs: Phong[]; nguoi: Nguoi[]; doi: (d: TrucTiep[]) => void }) {
+  const ten = (x: TrucTiep) => (x.loai === 'phong' ? `Phòng ${phongs.find((p) => p.key === x.gia_tri)?.ten ?? x.gia_tri}` : nguoi.find((n) => n.id === x.gia_tri)?.ten ?? 'Người dùng');
+  return (
+    <div className="flex flex-wrap gap-2 items-center text-[12.5px]">
+      <span className="text-[var(--ink-3)]">Sửa trực tiếp, không cần duyệt:</span>
+      {ds.length === 0 && <span className="text-[var(--ink-3)]">chưa có</span>}
+      {ds.map((x) => (
+        <span key={`${x.loai}:${x.gia_tri}`} className="pill pill-neutral">{ten(x)} <button type="button" className="ml-1" aria-label="Bỏ" onClick={() => doi(ds.filter((y) => !(y.loai === x.loai && y.gia_tri === x.gia_tri)))}>×</button></span>
+      ))}
+      <select className="field !py-1 text-[12px] max-w-[220px]" value="" onChange={(e) => { const [l, v] = e.target.value.split(':'); if (l && v && !ds.some((y) => y.loai === l && y.gia_tri === v)) doi([...ds, { loai: l as TrucTiep['loai'], gia_tri: v }]); }}>
+        <option value="">+ Thêm phòng / người</option>
+        <optgroup label="Theo phòng">{phongs.map((p) => <option key={p.key} value={`phong:${p.key}`}>{p.ten}</option>)}</optgroup>
+        <optgroup label="Người cụ thể">{nguoi.map((n) => <option key={n.id} value={`nguoi:${n.id}`}>{n.ten}</option>)}</optgroup>
+      </select>
+    </div>
   );
 }
 
