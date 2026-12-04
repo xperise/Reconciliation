@@ -91,7 +91,7 @@ async function viecCanhBaoChung(org: string, n: NguoiTT, pb: string): Promise<Vi
   const { data: cbs, error } = await q;
   if (error) return [];
   const soCho = ((cbs ?? []) as any[]).filter((x) => x.canh_bao_chung && !x.canh_bao_chung.da_xu_ly).length;
-  return soCho ? [{ ma: 'canh_bao_chung', tieuDe: `${soCho} quy tắc của khách trùng / khác bản chung`, chiTiet: 'Đang dùng bản riêng · chọn gộp vào bản chung hoặc giữ riêng', href: '/tuan-thu/quy-tac-chung#canh-bao', uuTien: 2 }] : [];
+  return soCho ? [{ ma: 'canh_bao_chung', tieuDe: `${soCho} quy tắc của khách trùng / khác bản chung`, chiTiet: 'Đang dùng bản riêng · chọn gộp vào bản chung hoặc giữ riêng', href: '/tuan-thu/cau-hinh?tab=quy-tac-chung#canh-bao', uuTien: 2 }] : [];
 }
 
 const TAB = [

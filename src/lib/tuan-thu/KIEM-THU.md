@@ -35,7 +35,7 @@ Chạy SQL 90 → 97 theo thứ tự trên Supabase trước. Mỗi mục: **là
 4. Trả về không ghi lý do → bị chặn.
 
 ## 94 · Thông tin chung + đối chiếu
-1. A đặt Thông tin chung (Quy tắc chung → Thông tin chung): tên / MST bên bán, số TK, ngân hàng.
+1. A đặt Thông tin chung (Cấu hình → Quy tắc chung → Thông tin chung): tên / MST bên bán, số TK, ngân hàng.
 2. Mở một hợp đồng **nháp** có số TK khác → tab Tổng quan có bảng đối chiếu.
    → Trường khớp ghi "kế thừa"; trường khác có 3 lựa chọn. Chưa chọn → nhãn "Chưa xử lý xung đột", **không** chặn kích hoạt.
 3. Chọn "Dùng giá trị chung" → tham số nháp đổi, có dòng trong nhật ký tham số (nguồn `doi_chieu_chung`).
@@ -101,4 +101,5 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 2. Trong tab: Đồng ý / Không đồng ý / Trả về cấp N / Trả về người đề xuất chạy như ở trang gốc; trang tự tải lại, việc biến mất khỏi danh sách.
 3. D1 bị trả về → tab tương ứng có **Sửa và gửi lại**.
 4. Tab Việc cần làm: dòng đề xuất có nút **Duyệt** dẫn tới đúng tab; đổi tham số không chuỗi (duyệt theo phòng) cũng hiện và duyệt được.
-5. Tốc độ: với ~20 đề xuất đang chờ, trang mở nhanh hơn rõ (trước đây mỗi đề xuất vài truy vấn).
+5. Thanh menu không còn mục "Quy tắc chung": nằm ở **Cấu hình → Quy tắc chung**. K1 (không phải admin) mở Cấu hình → chỉ thấy tab Quy tắc chung và đề xuất được; liên kết cũ `/tuan-thu/quy-tac-chung` tự chuyển sang tab này.
+6. Tốc độ: với ~20 đề xuất đang chờ, trang mở nhanh hơn rõ (trước đây mỗi đề xuất vài truy vấn).

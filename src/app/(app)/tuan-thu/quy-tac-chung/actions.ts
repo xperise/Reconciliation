@@ -89,11 +89,11 @@ export async function deXuatQuyTacChung(x: DeXuatChungNhap): Promise<KQ> {
       }
       await sb.from('tt_de_xuat_quy_tac_chung').update({ cap_cho: tiep.cap.so }).eq('id', dx.id);
       await baoCap(org, dx.id, tiep.cap, false);
-      revalidatePath('/tuan-thu/quy-tac-chung');
+      revalidatePath('/tuan-thu/cau-hinh');
       return { ok: true, thongBao: `Đã gửi đề xuất, chờ cấp ${tiep.cap.so} duyệt.` };
     }
     await baoAdmin(org, dx.id);
-    revalidatePath('/tuan-thu/quy-tac-chung');
+    revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: 'Đã gửi đề xuất, chờ admin duyệt (loại này chưa cấu hình chuỗi duyệt).' };
   });
 }
@@ -139,13 +139,13 @@ export async function duyetQuyTacChung(id: string, quyetDinh: 'dong_y' | 'khong_
     const dongY = quyetCuaVong((dy ?? []) as any[], dx.vong).map((r) => r.nguoi_id).filter(Boolean);
     const kq = capDaQua(capCho(cap), xet.duoc, dx.nguoi_de_xuat_id ?? '', dongY);
     const quaNho = !kq.qua && admin && (!xet.duoc.length || xet.ngoaiLe);
-    if (!kq.qua && !quaNho) { revalidatePath('/tuan-thu/quy-tac-chung'); return { ok: true, thongBao: 'Đã đồng ý. Còn người khác cần đồng ý ở cấp này.' }; }
+    if (!kq.qua && !quaNho) { revalidatePath('/tuan-thu/cau-hinh'); return { ok: true, thongBao: 'Đã đồng ý. Còn người khác cần đồng ý ở cấp này.' }; }
     const tiep = capCanDuyetTiep(chuoi, dx.cap_cho + 1);
     for (const c of tiep.chiBaoTin) await baoCap(org, id, c, true);
     if (tiep.cap) {
       await sb.from('tt_de_xuat_quy_tac_chung').update({ cap_cho: tiep.cap.so }).eq('id', id);
       await baoCap(org, id, tiep.cap, false);
-      revalidatePath('/tuan-thu/quy-tac-chung');
+      revalidatePath('/tuan-thu/cau-hinh');
       return { ok: true, thongBao: `Đã qua cấp ${dx.cap_cho}, chuyển cấp ${tiep.cap.so}.` };
     }
     await apDung(sb, org, dx, n.email, null);
@@ -163,14 +163,14 @@ async function traVe(sb: SB, org: string, dx: any, n: NguoiTT, yKien: string, ca
   if (capVe) {
     const { error } = await sb.from('tt_de_xuat_quy_tac_chung').update({ cap_cho: capVe.so, vong }).eq('org_id', org).eq('id', dx.id);
     if (error) throw new Error(error.message);
-    await thongBaoCap(org, capVe, { tieuDe: `Đề xuất quy tắc chung ${dx.ma} được trả về cấp bạn`, noiDung: `Cấp ${dx.cap_cho} trả về: ${lyDo}. Xem và duyệt lại.`, lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
+    await thongBaoCap(org, capVe, { tieuDe: `Đề xuất quy tắc chung ${dx.ma} được trả về cấp bạn`, noiDung: `Cấp ${dx.cap_cho} trả về: ${lyDo}. Xem và duyệt lại.`, lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
   } else {
     const { error } = await sb.from('tt_de_xuat_quy_tac_chung').update({ trang_thai: 'tra_ve', ly_do_quyet: lyDo, vong }).eq('org_id', org).eq('id', dx.id);
     if (error) throw new Error(error.message);
-    if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất quy tắc chung ${dx.ma} được trả về bạn`, noiDung: `Lý do: ${lyDo}. Sửa rồi gửi lại ở trang Quy tắc chung.`, lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
+    if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất quy tắc chung ${dx.ma} được trả về bạn`, noiDung: `Lý do: ${lyDo}. Sửa rồi gửi lại ở Cấu hình → Quy tắc chung (hoặc Việc của tôi).`, lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
   }
   await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tra_ve_quy_tac_chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id, after: { ma: dx.ma, cap: dx.cap_cho, ve: capVe ? `cap_${capVe.so}` : 'nguoi_de_xuat', ly_do: lyDo } });
-  revalidatePath('/tuan-thu/quy-tac-chung');
+  revalidatePath('/tuan-thu/cau-hinh');
   return { ok: true, thongBao: capVe ? `Đã trả về cấp ${capVe.so}.` : 'Đã trả về người đề xuất.' };
 }
 
@@ -200,7 +200,7 @@ export async function guiLaiQuyTacChung(id: string, x: { noi_dung?: string; gia_
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.gui_lai_quy_tac_chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id, after: { ma: dx.ma, ...p } });
     if (tiep?.cap) await baoCap(org, id, tiep.cap, false);
     else await baoAdmin(org, id);
-    revalidatePath('/tuan-thu/quy-tac-chung');
+    revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: 'Đã gửi lại đề xuất.' };
   });
 }
@@ -256,7 +256,7 @@ export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: 
     if (error && /sua_truc_tiep/i.test(error.message) && !tt.length) ({ error } = await sb.from('tt_chinh_sach_quy_tac_chung').upsert(dong, { onConflict: 'org_id,loai' }));
     if (error) throw new Error(error.message);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_chinh_sach_quy_tac_chung', entity: 'tt_chinh_sach_quy_tac_chung', entityId: loai, after: { can_duyet: canDuyet, cap: sach, sua_truc_tiep: tt } });
-    revalidatePath('/tuan-thu/quy-tac-chung');
+    revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: `Đã lưu chính sách "${TEN_LOAI_CHUNG[loai]}".` };
   });
 }
@@ -280,8 +280,8 @@ async function ghiQuyetDinh(sb: SB, org: string, dx: any, cap: number, n: NguoiT
 async function tuChoi(sb: SB, org: string, dx: any, n: NguoiTT, yKien: string): Promise<KQ> {
   await sb.from('tt_de_xuat_quy_tac_chung').update({ trang_thai: 'tu_choi', ly_do_quyet: yKien.trim() || null, quyet_luc: new Date().toISOString() }).eq('org_id', org).eq('id', dx.id);
   await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tu_choi_quy_tac_chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id, after: { ma: dx.ma, ly_do: yKien.trim() } });
-  if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất quy tắc chung ${dx.ma} không được đồng ý`, noiDung: yKien.trim(), lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
-  revalidatePath('/tuan-thu/quy-tac-chung');
+  if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Đề xuất quy tắc chung ${dx.ma} không được đồng ý`, noiDung: yKien.trim(), lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: dx.id });
+  revalidatePath('/tuan-thu/cau-hinh');
   return { ok: true, thongBao: 'Đề xuất bị từ chối.' };
 }
 
@@ -345,20 +345,20 @@ async function apDung(sb: SB, org: string, dx: any, nguoi: string | null, ghiChu
   for (const [phong, so] of Array.from(baoPhong)) {
     await thongBaoPhong(org, [phong], {
       tieuDe: loai === 'bo' ? `Quy tắc chung ${c.ma} đã bỏ — ${so} khách chuyển thành quy tắc riêng` : `Quy tắc chung ${c.ma} v${c.phien_ban}: ${so} khách đang có bản riêng cùng mã`,
-      noiDung: 'Bản riêng của khách được giữ. Khi review, chọn gộp vào bản chung hoặc giữ riêng.', lienKet: '/tuan-thu/quy-tac-chung#canh-bao', entity: 'tt_quy_tac_chung', entityId: c.id,
+      noiDung: 'Bản riêng của khách được giữ. Khi review, chọn gộp vào bản chung hoặc giữ riêng.', lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung#canh-bao', entity: 'tt_quy_tac_chung', entityId: c.id,
     });
   }
-  if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Quy tắc chung ${c.ma} đã có hiệu lực (v${c.phien_ban})`, lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_quy_tac_chung', entityId: c.id });
+  if (dx.nguoi_de_xuat_id) await thongBaoNguoi([{ id: dx.nguoi_de_xuat_id, email: dx.nguoi_de_xuat }], { tieuDe: `Quy tắc chung ${c.ma} đã có hiệu lực (v${c.phien_ban})`, lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_quy_tac_chung', entityId: c.id });
   await writeAudit({ actorId: dx.nguoi_de_xuat_id ?? null, actorEmail: nguoi, action: 'tuan_thu.ap_dung_quy_tac_chung', entity: 'tt_quy_tac_chung', entityId: c.ma,
     before: cu ? noiDungCua(cu as any) : null, after: loai === 'bo' ? null : { ...ndMoi, phien_ban: c.phien_ban }, note: `${TEN_LOAI_CHUNG[loai]} · ${viec.length} quy tắc khách bị ảnh hưởng` });
-  revalidatePath('/tuan-thu/quy-tac-chung'); revalidatePath('/tuan-thu/quy-tac', 'layout');
+  revalidatePath('/tuan-thu/cau-hinh'); revalidatePath('/tuan-thu/quy-tac', 'layout');
 }
 
 async function baoCap(org: string, id: string, c: { loai: 'phong' | 'nguoi'; gia_tri: string }, chiBaoTin: boolean) {
   if (!c?.gia_tri) return;
   const viec = chiBaoTin
-    ? { tieuDe: 'Thông tin: có đề xuất quy tắc chung', noiDung: 'Bạn ở cấp chỉ nhận thông tin.', lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id }
-    : { tieuDe: 'Đề xuất quy tắc chung chờ bạn duyệt', noiDung: 'Mở Quy tắc chung để xem và quyết định.', lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id };
+    ? { tieuDe: 'Thông tin: có đề xuất quy tắc chung', noiDung: 'Bạn ở cấp chỉ nhận thông tin.', lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id }
+    : { tieuDe: 'Đề xuất quy tắc chung chờ bạn duyệt', noiDung: 'Mở Quy tắc chung để xem và quyết định.', lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id };
   await thongBaoCap(org, c, viec);
 }
 
@@ -369,5 +369,5 @@ async function baoAdmin(org: string, id: string) {
   const ids = ((q ?? []) as any[]).map((x) => x.user_id as string);
   const { data: pf } = await sb.from('profiles').select('id, email, role').or(`role.eq.admin${ids.length ? `,id.in.(${ids.join(',')})` : ''}`);
   const ds = ((pf ?? []) as any[]).map((x) => ({ id: x.id as string, email: (x.email ?? null) as string | null }));
-  if (ds.length) await thongBaoNguoi(ds, { tieuDe: 'Đề xuất quy tắc chung chờ admin duyệt', lienKet: '/tuan-thu/quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id });
+  if (ds.length) await thongBaoNguoi(ds, { tieuDe: 'Đề xuất quy tắc chung chờ admin duyệt', lienKet: '/tuan-thu/cau-hinh?tab=quy-tac-chung', entity: 'tt_de_xuat_quy_tac_chung', entityId: id });
 }
