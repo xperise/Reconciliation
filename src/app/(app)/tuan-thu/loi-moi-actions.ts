@@ -10,8 +10,10 @@ import { themOrg } from '@/lib/tuan-thu/to-chuc';
 import { docCauHinhQuyTrinh } from '@/lib/tuan-thu/cau-hinh-db';
 import { bamMa, hetHan, taoMaMoi } from '@/lib/tuan-thu/loi-moi';
 import { writeAudit } from '@/lib/audit';
+import { diaChiApp } from '@/lib/tuan-thu/dia-chi-app';
 
-type KQ = { ok: true; thongBao?: string } | { ok: false; loi: string };
+/** `duongDan`: có khi email không gửi được — admin chép gửi tay cho người được mời. */
+type KQ = { ok: true; thongBao?: string; canhBao?: boolean; duongDan?: string } | { ok: false; loi: string };
 const QUYEN_HOP_LE: QuyenTT[] = ['quan_tri', 'kich_hoat', 'xem_bao_cao'];
 
 /** Admin mời một người qua email: gửi đường dẫn nhận lời mời, hết hạn sau 7 ngày. */
@@ -34,18 +36,33 @@ export async function moiThanhVien(email: string, phongBan: string, quyen: Quyen
       email: e, phong_ban: phongBan, quyen: quyenHopLe, ma_bam: bam, het_han: hetHan(), moi_boi: n.id,
     }, toChuc));
     if (error) throw new Error(error.message);
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
-    const link = `${appUrl}/tuan-thu/moi?ma=${ma}`;
+    const link = `${diaChiApp()}/tuan-thu/moi?ma=${ma}`;
     const role = cau.roles.find((r) => r.key === phongBan)?.ten ?? phongBan;
+    let loiEmail = '';
     await sendMail({
       to: e,
       subject: '[Tuân thủ bảng kê] Lời mời tham gia',
       html: `<p>${n.full_name || n.email} mời bạn tham gia Tuân thủ bảng kê với vai trò <b>${role}</b>.</p>` +
         `<p><a href="${link}">Nhận lời mời</a> (hết hạn sau 7 ngày). Bạn cần đăng nhập bằng đúng email này.</p>`,
-    }).catch(() => {});
-    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.moi_thanh_vien', entity: 'tt_loi_moi', entityId: e, after: { phongBan, quyen: quyenHopLe } });
+    }).catch((err) => { loiEmail = err instanceof Error ? err.message : String(err); console.error('[tuan-thu email] lời mời:', loiEmail); });
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.moi_thanh_vien', entity: 'tt_loi_moi', entityId: e, after: { phongBan, quyen: quyenHopLe, ...(loiEmail ? { loi_email: loiEmail } : {}) } });
     revalidatePath('/tuan-thu/thanh-vien');
-    return { ok: true, thongBao: `Đã gửi lời mời tới ${e}.` };
+    revalidatePath('/tuan-thu/cau-hinh');
+    // Lỗi gửi email không làm hỏng lời mời: báo rõ lý do và đưa đường dẫn để admin gửi tay
+    if (loiEmail) return { ok: true, canhBao: true, duongDan: link, thongBao: `Đã tạo lời mời cho ${e} nhưng KHÔNG gửi được email: ${loiEmail}${/kết nối|refresh|invalid_grant|token/i.test(loiEmail) ? ' — kiểm tra Cài đặt → Kết nối Google của Xperise.' : ''} Chép đường dẫn bên dưới gửi cho người được mời (hết hạn sau 7 ngày).` };
+    return { ok: true, thongBao: `Đã gửi email lời mời tới ${e}. Nếu không thấy, nhờ họ xem thư mục Spam / Quảng cáo.` };
+  } catch (err) {
+    return { ok: false, loi: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Gửi lại lời mời đang chờ: tạo mã mới (mã cũ chỉ lưu băm nên không gửi lại được), thu hồi lời mời cũ, gửi email mới. */
+export async function guiLaiLoiMoi(id: string): Promise<KQ> {
+  try {
+    const toChuc = await toChucHienTai();
+    const { data: li } = await supabaseAdmin().from('tt_loi_moi').select('email, phong_ban, quyen, trang_thai').eq('id', id).eq('org_id', toChuc).maybeSingle();
+    if (!li || li.trang_thai !== 'dang_cho') return { ok: false, loi: 'Lời mời không còn chờ.' };
+    return moiThanhVien(li.email, li.phong_ban, (li.quyen ?? []) as QuyenTT[]);
   } catch (err) {
     return { ok: false, loi: err instanceof Error ? err.message : String(err) };
   }
@@ -60,6 +77,7 @@ export async function thuHoiLoiMoi(id: string): Promise<KQ> {
       .eq('id', id).eq('org_id', toChuc).eq('trang_thai', 'dang_cho');
     if (error) throw new Error(error.message);
     revalidatePath('/tuan-thu/thanh-vien');
+    revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: 'Đã thu hồi lời mời.' };
   } catch (err) {
     return { ok: false, loi: err instanceof Error ? err.message : String(err) };

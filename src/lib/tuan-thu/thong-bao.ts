@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { diaChiApp, ghiLoiEmail } from './dia-chi-app';
 import { pushNotify } from '@/lib/notify';
 import { sendMail } from '@/lib/google/gmail';
 import { fmtVnd, nhanThang } from './db';
@@ -18,7 +19,7 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
     const cauHinh = await docCauHinhLanChay(lc);
     const ky = `${(lc as any).tt_hop_dong?.ma_khach} ${nhanThang(lc.thang, lc.dot)}`;
     const link = `/tuan-thu/chay/${lanId}`;
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
+    const appUrl = diaChiApp();
     const { data: cb } = await sb.from('tt_canh_bao').select('phong_ban, muc_do, noi_dung, so_tien').eq('lan_chay_id', lanId);
     const { data: tv } = await sb.from('tt_thanh_vien').select('*, profiles(email, is_active)').eq('org_id', lc.org_id).in('phong_ban', pbs);
     for (const t of (tv ?? []) as any[]) {
@@ -36,7 +37,7 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
       const email = t.profiles?.email;
       if (email && (suKien !== 'xu_ly' || cua.length)) {
         await sendMail({ to: email, subject: `[Tuân thủ bảng kê] ${tieuDe}`,
-          html: `<p>${tieuDe}</p>${noiDung ? `<pre style="font-family:Arial;white-space:pre-wrap">${noiDung.replace(/</g, '&lt;')}</pre>` : ''}<p><a href="${appUrl}${link}">Mở lần chạy</a></p>` }).catch(() => {});
+          html: `<p>${tieuDe}</p>${noiDung ? `<pre style="font-family:Arial;white-space:pre-wrap">${noiDung.replace(/</g, '&lt;')}</pre>` : ''}<p><a href="${appUrl}${link}">Mở lần chạy</a></p>` }).catch(ghiLoiEmail('thông báo'));
       }
     }
     // CEO (chức vụ) và người được cấp quyền xem báo cáo: nhận việc cần quyết
@@ -63,7 +64,7 @@ export async function baoChoPhongBan(lanId: string, pbs: PhongBan[], suKien: 'xu
           const email = r.profiles?.email;
           if (!email || daGuiEmail.has(r.user_id) || (r.ngung === true || r.profiles?.is_active === false)) continue;
           await sendMail({ to: email, subject: `[Tuân thủ bảng kê] ${tieuDeCeo}`,
-            html: `<p>${tieuDeCeo}</p><p><a href="${appUrl}${link}">Mở lần chạy</a></p>` }).catch(() => {});
+            html: `<p>${tieuDeCeo}</p><p><a href="${appUrl}${link}">Mở lần chạy</a></p>` }).catch(ghiLoiEmail('thông báo'));
         }
       }
     }
@@ -80,14 +81,14 @@ export async function thongBaoPhong(orgId: string, roles: string[], việc: { ti
     const sb = supabaseAdmin();
     const { data: tv } = await sb.from('tt_thanh_vien').select('*, profiles(email, is_active)').eq('org_id', orgId).in('phong_ban', roles);
     const daGui = new Set<string>();
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
+    const appUrl = diaChiApp();
     for (const t of (tv ?? []) as any[]) {
       if (daGui.has(t.user_id) || (t.ngung === true || t.profiles?.is_active === false)) continue;
       daGui.add(t.user_id);
       await pushNotify({ tieuDe: việc.tieuDe, noiDung: việc.noiDung, muc: 'info', lienKet: việc.lienKet, userId: t.user_id, entity: việc.entity, entityId: việc.entityId });
       const email = t.profiles?.email;
       if (email) await sendMail({ to: email, subject: `[Tuân thủ bảng kê] ${việc.tieuDe}`,
-        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<pre style="font-family:Arial;white-space:pre-wrap">${việc.noiDung.replace(/</g, '&lt;')}</pre>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(() => {});
+        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<pre style="font-family:Arial;white-space:pre-wrap">${việc.noiDung.replace(/</g, '&lt;')}</pre>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(ghiLoiEmail('thông báo'));
     }
   } catch (e) { console.error('[thong bao phong]', e); }
 }
@@ -106,12 +107,12 @@ export async function nguoiQuanTri(orgId: string): Promise<{ id: string; email: 
 
 /** Gửi một việc cho những người cụ thể (chuông + email). */
 export async function thongBaoNguoi(nguoi: { id: string; email: string | null }[], việc: { tieuDe: string; noiDung?: string; lienKet: string; entity?: string; entityId?: string }) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? '';
+  const appUrl = diaChiApp();
   for (const u of nguoi) {
     try {
       await pushNotify({ tieuDe: việc.tieuDe, noiDung: việc.noiDung, muc: 'info', lienKet: việc.lienKet, userId: u.id, entity: việc.entity, entityId: việc.entityId });
       if (u.email) await sendMail({ to: u.email, subject: `[Tuân thủ bảng kê] ${việc.tieuDe}`,
-        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<p>${việc.noiDung.replace(/</g, '&lt;')}</p>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(() => {});
+        html: `<p>${việc.tieuDe}</p>${việc.noiDung ? `<p>${việc.noiDung.replace(/</g, '&lt;')}</p>` : ''}<p><a href="${appUrl}${việc.lienKet}">Mở việc</a></p>` }).catch(ghiLoiEmail('thông báo'));
     } catch (e) { console.error('[thong bao nguoi]', e); }
   }
 }
