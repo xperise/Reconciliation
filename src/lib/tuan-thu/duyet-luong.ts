@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 /**
@@ -9,9 +10,32 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 export async function idTheoEmail(emails: (string | null | undefined)[]): Promise<string[]> {
   const ds = Array.from(new Set(emails.filter(Boolean) as string[]));
   if (!ds.length) return [];
-  const { data } = await supabaseAdmin().from('profiles').select('id').in('email', ds);
-  return ((data ?? []) as any[]).map((p) => p.id);
+  const nho = await napEmail(ds);
+  return ds.map((e) => nho.get(e)).filter(Boolean) as string[];
 }
+
+/** Email → id (email không có tài khoản thì không có trong Map), một truy vấn cho cả danh sách. */
+export async function mapIdTheoEmail(emails: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const ds = Array.from(new Set(emails.filter(Boolean) as string[]));
+  const nho = await napEmail(ds);
+  const out = new Map<string, string>();
+  for (const e of ds) { const id = nho.get(e); if (id) out.set(e, id); }
+  return out;
+}
+
+async function napEmail(ds: string[]): Promise<Map<string, string | null>> {
+  const nho = boNhoEmail();
+  const thieu = ds.filter((e) => !nho.has(e));
+  if (thieu.length) {
+    const { data } = await supabaseAdmin().from('profiles').select('id, email').in('email', thieu);
+    for (const e of thieu) nho.set(e, null);
+    for (const p of (data ?? []) as any[]) if (p.email) nho.set(p.email, p.id);
+  }
+  return nho;
+}
+
+/** Bộ nhớ email → id cho một lượt dựng trang (React `cache`); ngoài lượt dựng trang mỗi lần gọi là bộ nhớ mới. */
+const boNhoEmail = cache(() => new Map<string, string | null>());
 
 /** Ghi một dòng; cột mới (migration chưa chạy) gây lỗi thì ghi lại không có các cột đó. */
 export async function chenCoDuPhong(bang: string, dong: Record<string, unknown>, cotMoi: string[]): Promise<{ error: { message: string } | null }> {

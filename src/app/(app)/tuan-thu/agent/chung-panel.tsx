@@ -25,6 +25,19 @@ export function AgentChungPanel({ items, dangCho }: { items: MucAgentChung[]; da
   );
 }
 
+/** Danh sách đề xuất agent chung kèm nút quyết định / gửi lại — dùng ở Việc của tôi. */
+export function DsDeXuatAgent({ ds }: { ds: DeXuat[] }) {
+  const [thongBao, setThongBao] = useState('');
+  const [loi, setLoi] = useState('');
+  const bao = (kq: { ok: boolean; thongBao?: string; loi?: string }) => { if (kq.ok) { setThongBao(kq.thongBao ?? 'Xong.'); setLoi(''); location.reload(); } else { setLoi(kq.loi ?? 'Lỗi'); setThongBao(''); } };
+  return (
+    <div>
+      {(thongBao || loi) && <div className={`callout text-[12.5px] mb-2 ${loi ? 'callout-high' : ''}`}>{loi || thongBao}</div>}
+      {ds.map((d) => <DeXuatRow key={d.id} d={d} bao={bao} />)}
+    </div>
+  );
+}
+
 function AgentCard({ m, bao }: { m: MucAgentChung; bao: (k: any) => void }) {
   const [sua, setSua] = useState(m.noi_dung);
   const [lyDo, setLyDo] = useState('');

@@ -88,7 +88,7 @@ export async function goNguoiDungKhoiTuanThu(userId: string): Promise<KQ> {
     const org = await toChucHienTai();
     if (userId === n.id) throw new Error('Không thể gỡ chính mình.');
     // Không gỡ người đang được chỉ định duyệt việc chờ: phải chuyển việc trước
-    const { deXuatAgentChoToi } = await import('../agent/chung-actions');
+    const { deXuatAgentChoToi } = await import('../agent/du-lieu');
     const { data: pf } = await sb.from('profiles').select('email').eq('id', userId).maybeSingle();
     const agentCho = await deXuatAgentChoToi(org, { id: userId, email: (pf as any)?.email ?? '', laAdmin: false, quyen: [], phong_ban: null } as any);
     const { deXuatQuyTacChoNguoi } = await import('../de-xuat-quy-tac-actions');

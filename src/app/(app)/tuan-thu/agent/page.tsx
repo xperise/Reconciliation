@@ -5,7 +5,8 @@ import { PhongBan, TEN_PHONG_BAN } from '@/lib/tuan-thu/types';
 import { GoiYSkill, KiemTraClaude, SuaSkill } from '../agent-ui';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { AGENT_CHUNG, MAC_DINH_CHUNG } from '@/lib/tuan-thu/agent-chung';
-import { deXuatAgentChoToi, quyenAgentChung } from './chung-actions';
+import { quyenAgentChung } from './chung-actions';
+import { deXuatAgentChoToi, dsDeXuatAgent } from './du-lieu';
 import { AgentChungPanel, type MucAgentChung, type DeXuat } from './chung-panel';
 import Link from 'next/link';
 
@@ -34,19 +35,7 @@ export default async function Page({ searchParams }: { searchParams: { pb?: stri
       const quyen = quyenMoi.find((x) => x.ma === ma)!.quyen;
       return { ma, ten: v0?.ten ?? MAC_DINH_CHUNG[ma].ten, mo_ta: v0?.mo_ta ?? MAC_DINH_CHUNG[ma].mo_ta, phien_ban: v0?.phien_ban ?? 0, noi_dung: v0?.noi_dung ?? MAC_DINH_CHUNG[ma].noi_dung, quyen, lichSu: ((vs ?? []) as any[]).map((x) => ({ phien_ban: x.phien_ban, ly_do: x.ly_do, luc: x.luc })) };
     }));
-    const laAdminChung = !!(n.laAdmin || n.quyen?.includes('quan_tri'));
-    const mapCho = new Map(choToiChuoi.map((x) => [x.id, x]));
-    const { data: tatCa } = await sbChung.from('tt_agent_chung_de_xuat').select('*').eq('org_id', org).in('trang_thai', ['cho_duyet', 'tra_ve']).order('luc', { ascending: false });
-    const dsDx: DeXuat[] = [];
-    for (const d of (tatCa ?? []) as any[]) {
-      const laCuaToi = d.nguoi_email === n.email;
-      const theoChuoi = (d.tong_cap ?? 0) > 0;
-      const cho = mapCho.get(d.id);
-      const choToi = d.trang_thai === 'cho_duyet' && !laCuaToi && (theoChuoi ? !!cho : laAdminChung);
-      const xem = laCuaToi || choToi || (d.trang_thai === 'cho_duyet' && (laAdminChung || (!!n.phong_ban && d.phong_ban === n.phong_ban)));
-      if (!xem) continue;
-      dsDx.push({ id: d.id, ma: d.ma, noi_dung_moi: d.noi_dung_moi, ly_do: d.ly_do, phong_ban: d.phong_ban, nguoi_email: d.nguoi_email, luc: d.luc, trangThai: d.trang_thai, capCho: d.cap_cho ?? 0, tongCap: d.tong_cap ?? 0, lyDoDuyet: d.ly_do_duyet ?? '', choToi, capTruoc: cho?.capTruoc ?? null, laCuaToi });
-    }
+    const dsDx: DeXuat[] = await dsDeXuatAgent(org, n);
     return (
       <>
         <PageHeader eyebrow="Tuân thủ bảng kê" title="Quản lý Agent" description="Agent chung dùng cho mọi phòng: ghép cột mẫu, trích hợp đồng, đọc hợp đồng. Phòng được phân quyền đề xuất sửa; đề xuất qua chuỗi cấp duyệt (hoặc admin khi chưa có chuỗi) rồi mới thành phiên bản mới." />

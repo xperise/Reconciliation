@@ -10,15 +10,28 @@ export const laNgung = (t: { ngung?: boolean | null; profiles?: { is_active?: bo
  * (hành vi như cũ). Chỉ chạy phía server.
  */
 export const nguoiNgung = cache(async (org: string): Promise<Set<string>> => {
+  const ds = await thanhVienToChuc(org);
+  return new Set((ds ?? []).filter(laNgung).map((t) => t.user_id));
+});
+
+/**
+ * Mọi dòng `tt_thanh_vien` của tổ chức (kèm `profiles.is_active`), đọc một lần cho mỗi lượt dựng trang
+ * (React `cache`): Việc của tôi xét hàng chục đề xuất, mỗi đề xuất trước đây đọc lại thành viên của phòng.
+ * Lỗi đọc → null. Ngoài lượt dựng trang (server action) `cache` không nhớ, mỗi lần gọi đọc mới.
+ */
+const thanhVienToChuc = cache(async (org: string): Promise<any[] | null> => {
   try {
     const { data, error } = await supabaseAdmin().from('tt_thanh_vien').select('*, profiles(is_active)').eq('org_id', org);
-    if (error) return new Set();
-    return new Set(((data ?? []) as any[]).filter(laNgung).map((t) => t.user_id));
-  } catch { return new Set(); }
+    return error ? null : ((data ?? []) as any[]);
+  } catch { return null; }
 });
 
 /** Id admin của tổ chức: vai trò admin của ứng dụng (thành viên tổ chức) hoặc có quyền quản trị Tuân thủ. */
 export async function idAdminToChuc(org: string): Promise<string[]> {
+  return [...await idAdminCache(org)];
+}
+
+const idAdminCache = cache(async (org: string): Promise<string[]> => {
   const sb = supabaseAdmin();
   const [{ data: q }, { data: mem }] = await Promise.all([
     sb.from('tt_quyen').select('user_id').eq('org_id', org).eq('quyen', 'quan_tri'),
@@ -33,13 +46,12 @@ export async function idAdminToChuc(org: string): Promise<string[]> {
   return ((pf ?? []) as any[])
     .filter((p) => p.is_active !== false && !ngung.has(p.id) && (quanTri.has(p.id) || (p.role === 'admin' && thanhVien.has(p.id))))
     .map((p) => p.id);
-}
+});
 
 /** Thành viên đang hoạt động của từng phòng (bỏ người ngưng) — dùng cho chế độ "tất cả" / "đa số". */
 export async function thanhVienHoatDongTheoPhong(org: string): Promise<Record<string, string[]>> {
-  const { data } = await supabaseAdmin().from('tt_thanh_vien').select('*, profiles(is_active)').eq('org_id', org);
   const out: Record<string, string[]> = {};
-  for (const t of (data ?? []) as any[]) if (!laNgung(t)) (out[t.phong_ban] ??= []).push(t.user_id);
+  for (const t of (await thanhVienToChuc(org)) ?? []) if (!laNgung(t)) (out[t.phong_ban] ??= []).push(t.user_id);
   return out;
 }
 
@@ -51,8 +63,7 @@ export async function nguoiCuaCap(org: string, cap: { loai?: string; gia_tri?: s
   let duoc: string[] = [];
   if (cap.loai === 'nguoi') duoc = cap.gia_tri ? [cap.gia_tri] : [];
   else if (cap.gia_tri) {
-    const { data } = await supabaseAdmin().from('tt_thanh_vien').select('*, profiles(is_active)').eq('org_id', org).eq('phong_ban', cap.gia_tri);
-    duoc = ((data ?? []) as any[]).filter((x) => !laNgung(x)).map((x) => x.user_id);
+    duoc = ((await thanhVienToChuc(org)) ?? []).filter((x) => x.phong_ban === cap.gia_tri && !laNgung(x)).map((x) => x.user_id);
   }
   const ngung = await nguoiNgung(org);
   if (duoc.length && duoc.every((u) => !ngung.has(u))) return { ds: duoc, veAdmin: false };

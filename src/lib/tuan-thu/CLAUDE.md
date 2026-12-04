@@ -38,8 +38,11 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 03/12/2026 · migration mới nhất 97 (90–97 chưa chạy trên production)_
-- **Mới 03/12/2026:**
+_Cập nhật: 04/12/2026 · migration mới nhất 97 (90–97 chưa chạy trên production)_
+- **Mới 04/12/2026:**
+  - Việc của tôi nhanh hơn: các nhóm việc đọc song song; đề xuất sửa quy tắc / agent chung / đổi tham số / quy tắc chung đọc quyết định kèm đề xuất (một truy vấn), thành viên phòng, admin và email → id nhớ trong lượt dựng trang (`nguoi-ngung.ts`, `duyet-luong.ts`) thay vì truy vấn cho từng đề xuất; chuỗi duyệt riêng của khách đọc song song.
+  - Gom duyệt về Việc của tôi: thêm tab Quy tắc chung, Agent chung, Đổi tham số (chỉ hiện khi có đề xuất liên quan) với nút Đồng ý / Không đồng ý / Trả về / Sửa và gửi lại ngay tại chỗ (dùng lại `DuyetChung`, `DeXuatRow`, `DuyetSuaDoi` / `GuiLaiSuaDoi`). Việc trong tab Việc cần làm trỏ thẳng vào tab đó (nút Duyệt). Đổi tham số duyệt theo phòng (không chuỗi) cũng duyệt được ở đây. `deXuatAgentChoToi` chuyển khỏi file 'use server' sang `agent/du-lieu.ts`. Không có migration mới.
+- **03/12/2026:**
   - Bỏ quyền sửa quy tắc cũ (85, drop `tt_quyen_quy_tac`): quy tắc đã kích hoạt chỉ phòng sở hữu hoặc admin tự sửa/xoá, người khác qua chính sách phê duyệt.
   - Việc của tôi có đề xuất đổi tham số chờ duyệt theo cấp (đọc chuỗi ghim, bỏ đề xuất của chính mình).
   - Đổi tham số: chuỗi riêng theo khách (86), ghim chuỗi, cấp chỉ nhận thông tin chạy đúng (trước đây vẫn chặn), người duyệt đích danh ở phòng khác duyệt được, trang hợp đồng hiện chuỗi cấp.

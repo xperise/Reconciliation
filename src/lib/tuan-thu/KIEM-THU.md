@@ -95,3 +95,10 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 2. Tab Việc cần làm có nút lọc Bảng kê / Quy tắc / Đổi tham số / Agent (chỉ hiện nhóm đang có việc).
 3. Mở liên kết cũ `/tuan-thu/de-xuat-quy-tac` (trong chuông / email cũ) → tự chuyển sang tab Đề xuất.
 4. Admin: đề xuất agent chung có chuỗi cấp không còn hiện hai lần.
+
+## Việc của tôi: duyệt tại chỗ (04/12, không cần SQL)
+1. Có đề xuất quy tắc chung / agent chung / đổi tham số chờ K2 (dùng kịch bản mục 93, 95b, 95c) → K2 mở Việc của tôi: có tab **Quy tắc chung**, **Agent chung**, **Đổi tham số** với số việc chờ; tab không có đề xuất liên quan thì ẩn.
+2. Trong tab: Đồng ý / Không đồng ý / Trả về cấp N / Trả về người đề xuất chạy như ở trang gốc; trang tự tải lại, việc biến mất khỏi danh sách.
+3. D1 bị trả về → tab tương ứng có **Sửa và gửi lại**.
+4. Tab Việc cần làm: dòng đề xuất có nút **Duyệt** dẫn tới đúng tab; đổi tham số không chuỗi (duyệt theo phòng) cũng hiện và duyệt được.
+5. Tốc độ: với ~20 đề xuất đang chờ, trang mở nhanh hơn rõ (trước đây mỗi đề xuất vài truy vấn).

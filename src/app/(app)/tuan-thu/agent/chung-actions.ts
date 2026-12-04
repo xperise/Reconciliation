@@ -276,23 +276,3 @@ export async function thongBaoCapAgent(org: string, id: number) {
   const viec = { tieuDe: `Đề xuất sửa agent "${TEN_AGENT(dx.ma)}" chờ bạn duyệt`, noiDung: `Từ ${dx.phong_ban}. Mở Quản lý Agent để xem và quyết định.`, lienKet: '/tuan-thu/agent?tab=chung', entity: 'tt_agent_chung_de_xuat', entityId: String(id) };
   await thongBaoCap(org, cap, viec);
 }
-
-/** Đề xuất agent đang chờ người này duyệt ở cấp hiện tại (Việc của tôi, tab Agent chung): cùng luật với lúc quyết định, bỏ đề xuất đã quyết trong vòng này. */
-export async function deXuatAgentChoToi(org: string, n: NguoiTT): Promise<{ id: number; ma: string; cap: number; capTruoc: number | null }[]> {
-  const { xetNguoiDuyetCap } = await import('@/lib/tuan-thu/duyet-luong');
-  const sb = supabaseAdmin();
-  const { data: dxs } = await sb.from('tt_agent_chung_de_xuat').select('*').eq('org_id', org).eq('trang_thai', 'cho_duyet').gt('tong_cap', 0);
-  const out: { id: number; ma: string; cap: number; capTruoc: number | null }[] = [];
-  for (const d of (dxs ?? []) as any[]) {
-    if (d.nguoi_email === n.email) continue;
-    const { data: ch } = await sb.from('tt_agent_chung_chuoi').select('cap').eq('org_id', org).eq('ma', d.ma).maybeSingle();
-    const { data: dy } = await sb.from('tt_agent_chung_duyet').select('*').eq('de_xuat_id', d.id);
-    const dyAll = (dy ?? []) as any[];
-    if (dyAll.some((r) => r.cap === d.cap_cho && (r.vong ?? 1) === (d.vong ?? 1) && r.nguoi_duyet === n.email)) continue;
-    const { data: pdx } = await sb.from('profiles').select('id').eq('email', d.nguoi_email ?? '').maybeSingle();
-    const x = await xetNguoiDuyetCap(org, n, (ch?.cap ?? []) as any[], d.cap_cho, (pdx as any)?.id ?? null,
-      (so) => idTheoEmail(dyAll.filter((r) => r.cap === so && r.quyet_dinh === 'dong_y').map((r) => r.nguoi_duyet)));
-    if (x.choPhep) out.push({ id: d.id, ma: d.ma, cap: d.cap_cho, capTruoc: x.capTruoc });
-  }
-  return out;
-}
