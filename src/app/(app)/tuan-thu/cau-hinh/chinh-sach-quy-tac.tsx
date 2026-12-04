@@ -1,4 +1,5 @@
 'use client';
+import { DS_CAP } from '@/lib/tuan-thu/so-cap';
 import { useState } from 'react';
 import { dsQuyTacThu, kiemTraChinhSachQuyTac, taoChinhSachQuyTac, suaChinhSachQuyTac, thuChinhSachQuyTac, xoaChinhSachQuyTac, type CapDuyet, type ChinhSachNhap, type KetQuaThu } from './chinh-sach-actions';
 
@@ -113,7 +114,7 @@ export function ChinhSachQuyTacBang({ dsChinhSach, phongs, nguoi, khach }: { dsC
           <div className="flex flex-col gap-3">
             <div className="text-[12.5px] font-semibold">Bước 3. Cần duyệt bao nhiêu cấp</div>
             <div className="flex gap-2">
-              {[0, 1, 2, 3].map((n) => (
+              {[0, ...DS_CAP].map((n) => (
                 <button key={n} className={`btn btn-sm ${dang.nhap.so_cap === n ? 'btn-primary' : ''}`} onClick={() => set({ so_cap: n, cap: dang.nhap.cap.filter((c) => c.so <= n) })}>{n === 0 ? 'Không cần duyệt' : `${n} cấp`}</button>
               ))}
             </div>

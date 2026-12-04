@@ -90,3 +90,19 @@ console.log(fails?`\n${fails} FAIL`:"\nALL PASS");
   // Mặc định (không có ctx) vẫn như cũ
   q("không truyền điều kiện: mọi bước chạy như trước", M.trangThaiBatDau(base)==="cho_ke_toan");
 }
+
+// --- Chuỗi duyệt bảng kê 4 cấp (SQL 98) ---
+{
+  const q=(n,c)=>{ if(!c){console.log("FAIL",n); process.exitCode=1;} else console.log("OK  ",n); };
+  const c=JSON.parse(JSON.stringify(C.CAU_HINH_MAC_DINH));
+  c.buoc=["ke_toan","demand","supply","ceo"].map((r,i)=>({key:`cap_${i+1}`,thuTu:i+1,nhom:i+1,roleKey:r,mode:"any",ketQua:["duyet","tra_ve","chan"]}));
+  const tv={ke_toan:["u1"],demand:["u2"],supply:["u3"],ceo:["u4"]};
+  q("4 cấp: bốn nhóm chờ", M.nhomCho(c).join()==="1,2,3,4");
+  let s=M.trangThaiBatDau(c); q("4 cấp: bắt đầu ở cho_nhom_1", s==="cho_nhom_1");
+  const d=(r,u)=>[{roleKey:r,quyet_dinh:"duyet",nguoi:u}];
+  s=M.buocTiep(c,s,d("ke_toan","u1"),tv); q("4 cấp: → cho_nhom_2", s==="cho_nhom_2");
+  s=M.buocTiep(c,s,d("demand","u2"),tv); q("4 cấp: → cho_nhom_3", s==="cho_nhom_3");
+  s=M.buocTiep(c,s,d("supply","u3"),tv); q("4 cấp: → cho_nhom_4", s==="cho_nhom_4" && M.coTheDuyet(c,s,"ceo"));
+  s=M.buocTiep(c,s,d("ceo","u4"),tv); q("4 cấp: CEO duyệt cấp 4 → đã gửi", s==="da_gui");
+  q("kiểm tra cấu hình 4 cấp không báo lỗi", C.kiemTraCauHinh(c).length===0);
+}

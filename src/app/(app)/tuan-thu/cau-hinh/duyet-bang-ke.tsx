@@ -1,4 +1,5 @@
 'use client';
+import { SO_CAP_TOI_DA } from '@/lib/tuan-thu/so-cap';
 import { useState } from 'react';
 import { luuCauHinh, luuDuyetBangKeKhach, xoaDuyetBangKeKhach, type BuocNhap, type RoleNhap } from './cau-hinh-actions';
 
@@ -10,9 +11,9 @@ type Cap = { cap: number; loai: 'phong' | 'nguoi'; gia: string; cach: 'any' | 'a
 const CACH: [Cap['cach'], string][] = [['any', 'Một người bất kỳ'], ['quorum', 'Đa số'], ['all', 'Tất cả']];
 const CHAY_KHI: [NonNullable<BuocNhap['chayKhi']>, string][] = [['luon', 'Luôn chạy'], ['canh_bao_chan', 'Khi có cảnh báo chặn gửi'], ['vuot_nguong', 'Khi tổng tiền vượt ngưỡng'], ['ngoai_le', 'Khi có ngoại lệ']];
 
-/** Đổi các bước duyệt cũ thành cấp 1–3 để hiển thị theo ba bước. */
+/** Đổi các bước duyệt cũ thành cấp 1–4 để hiển thị theo từng cấp. */
 function cacTuBuoc(buoc: BuocDau[]): Cap[] {
-  const nhoms = Array.from(new Set(buoc.map((b) => b.nhom))).sort((a, b) => a - b).slice(0, 3);
+  const nhoms = Array.from(new Set(buoc.map((b) => b.nhom))).sort((a, b) => a - b).slice(0, SO_CAP_TOI_DA);
   return nhoms.map((nh, i) => {
     const b = buoc.find((x) => x.nhom === nh)!;
     return {
@@ -26,7 +27,7 @@ function cacTuBuoc(buoc: BuocDau[]): Cap[] {
   });
 }
 
-/** Duyệt bảng kê: tối đa 3 cấp, mỗi cấp chọn phòng hoặc người, cách đồng ý, cần duyệt hay chỉ nhận thông tin. */
+/** Duyệt bảng kê: tối đa 4 cấp, mỗi cấp chọn phòng hoặc người, cách đồng ý, cần duyệt hay chỉ nhận thông tin. */
 export type BuocKhach = { hop_dong_id: string; buoc: BuocDau[] };
 
 export function DuyetBangKe({ buocDau, roles, phongs, nguoi, khach = [], rieng = [], thieuBang = false }: { buocDau: BuocDau[]; roles: RoleNhap[]; phongs: Phong[]; nguoi: Nguoi[]; khach?: { id: string; ma_khach: string }[]; rieng?: BuocKhach[]; thieuBang?: boolean }) {
@@ -43,7 +44,7 @@ export function DuyetBangKe({ buocDau, roles, phongs, nguoi, khach = [], rieng =
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [dang, setDang] = useState(false);
   const sua = (i: number, p: Partial<Cap>) => setCaps(caps.map((c, j) => (j === i ? { ...c, ...p } : c)));
-  const them = () => caps.length < 3 && setCaps([...caps, { cap: caps.length + 1, loai: 'phong', gia: '', cach: 'any', can: true, chayKhi: 'luon' }]);
+  const them = () => caps.length < SO_CAP_TOI_DA && setCaps([...caps, { cap: caps.length + 1, loai: 'phong', gia: '', cach: 'any', can: true, chayKhi: 'luon' }]);
   const bo = (i: number) => setCaps(caps.filter((_, j) => j !== i).map((c, j) => ({ ...c, cap: j + 1 })));
 
   async function luu() {
@@ -122,7 +123,7 @@ export function DuyetBangKe({ buocDau, roles, phongs, nguoi, khach = [], rieng =
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn btn-sm" disabled={caps.length >= 3} onClick={them}>+ Thêm cấp (tối đa 3)</button>
+        <button className="btn btn-sm" disabled={caps.length >= SO_CAP_TOI_DA} onClick={them}>+ Thêm cấp (tối đa {SO_CAP_TOI_DA})</button>
         <button className="btn btn-sm btn-primary" disabled={dang} onClick={luu}>{dang ? 'Đang lưu…' : phamVi ? `Lưu chuỗi riêng của ${tenKhach(phamVi)}` : 'Lưu chính sách duyệt bảng kê'}</button>
         {msg && <span className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</span>}
       </div>

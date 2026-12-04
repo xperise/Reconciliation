@@ -1,4 +1,5 @@
 'use client';
+import { DS_CAP } from '@/lib/tuan-thu/so-cap';
 import { useState } from 'react';
 import { Nut } from '../ui';
 import { deXuatQuyTacChung, duyetQuyTacChung, guiLaiQuyTacChung, luuChinhSachQuyTacChung, xuLyCanhBaoChung } from './actions';
@@ -112,7 +113,7 @@ export function XuLyCanhBao({ quyTacId, boChung }: { quyTacId: string; boChung: 
 type SuaTT = { loai: 'phong' | 'nguoi'; gia_tri: string };
 export type ChinhSachChungDong = { loai: LoaiThayDoiChung; daCauHinh: boolean; canDuyet: boolean; cap: Cap[]; suaTrucTiep: SuaTT[] };
 
-/** Chính sách theo loại thay đổi: cần duyệt hay không, các cấp (tối đa 3), người được sửa trực tiếp. Chưa cấu hình = cần admin duyệt. */
+/** Chính sách theo loại thay đổi: cần duyệt hay không, các cấp (tối đa 4), người được sửa trực tiếp. Chưa cấu hình = cần admin duyệt. */
 export function ChinhSachChung({ ds, phongs, nguoi, thieuSql89 }: { ds: ChinhSachChungDong[]; phongs: Phong[]; nguoi: Nguoi[]; thieuSql89?: boolean }) {
   const [rows, setRows] = useState(ds);
   const sua = (i: number, p: Partial<ChinhSachChungDong>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -131,7 +132,7 @@ export function ChinhSachChung({ ds, phongs, nguoi, thieuSql89 }: { ds: ChinhSac
             {!r.daCauHinh && <span className="pill pill-neutral">Chưa cấu hình: cần admin duyệt</span>}
             <label className="flex items-center gap-2 ml-auto"><input type="checkbox" checked={r.canDuyet} onChange={(e) => sua(i, { canDuyet: e.target.checked })} /> Cần duyệt</label>
           </div>
-          {r.canDuyet && [1, 2, 3].slice(0, Math.min(3, r.cap.length + 1)).map((so) => {
+          {r.canDuyet && DS_CAP.slice(0, r.cap.length + 1).map((so) => {
             const c = r.cap.find((x) => x.so === so);
             return (
               <div key={so} className="grid gap-2 md:grid-cols-4 items-center">

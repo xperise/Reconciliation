@@ -1,6 +1,6 @@
-# Kiểm thử tay — Tuân thủ, SQL 90–97
+# Kiểm thử tay — Tuân thủ, SQL 90–98
 
-Chạy SQL 90 → 97 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+Chạy SQL 90 → 98 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
 
 ## Chuẩn bị
 - 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
@@ -103,3 +103,8 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 4. Tab Việc cần làm: dòng đề xuất có nút **Duyệt** dẫn tới đúng tab; đổi tham số không chuỗi (duyệt theo phòng) cũng hiện và duyệt được.
 5. Thanh menu không còn mục "Quy tắc chung": nằm ở **Cấu hình → Quy tắc chung**. K1 (không phải admin) mở Cấu hình → chỉ thấy tab Quy tắc chung và đề xuất được; liên kết cũ `/tuan-thu/quy-tac-chung` tự chuyển sang tab này.
 6. Tốc độ: với ~20 đề xuất đang chờ, trang mở nhanh hơn rõ (trước đây mỗi đề xuất vài truy vấn).
+
+## 98 · Chuỗi duyệt tối đa 4 cấp
+1. Chính sách → Duyệt bảng kê: thêm được 4 cấp (Kế toán → Demand → Supply → CEO), nút Thêm cấp tắt ở cấp 4. Tạo lần chạy → duyệt lần lượt 4 cấp → gửi được.
+2. Chính sách → Quy tắc: chọn được "4 cấp". Đổi tham số, Agent chung, Quy tắc chung: thêm được tới cấp 4.
+3. Chưa chạy SQL 98: lưu chính sách quy tắc 4 cấp / chuyển bảng kê sang cấp 3–4 → báo "Cần chạy SQL 98".

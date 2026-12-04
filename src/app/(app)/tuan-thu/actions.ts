@@ -1,5 +1,6 @@
 'use server';
 
+import { nemLoiGhi } from '@/lib/tuan-thu/so-cap';
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { thanhVienHoatDongTheoPhong } from '@/lib/tuan-thu/nguoi-ngung';
@@ -256,7 +257,7 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
     // Đưa về nhóm đang chạy (nhóm không còn bước nào chạy thì bỏ qua)
     const buocDung = chuanHoaBuoc(cauHinh, lc.buoc, ngCanh);
     if (buocDung !== lc.buoc) {
-      await sb.from('tt_lan_chay').update({ buoc: buocDung }).eq('org_id', await toChucHienTai()).eq('id', lanId);
+      nemLoiGhi((await sb.from('tt_lan_chay').update({ buoc: buocDung }).eq('org_id', await toChucHienTai()).eq('id', lanId)).error);
       const tuN = nhomHienTai(cauHinh, lc.buoc) ?? 0;
       const denN = nhomHienTai(cauHinh, buocDung);
       for (const t of buocBoQua(cauHinh, tuN, denN, ngCanh)) await ghiNhatKy(sb, lanId, lc.vong, 'bo_qua', `Bỏ qua bước ${t}`, n.email);
@@ -309,7 +310,7 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
 
     let daGui = false;
     if (quyetDinh === 'tra_ve') {
-      await sb.from('tt_lan_chay').update({ buoc: trangThaiBatDau(cauHinh, ngCanh), vong: lc.vong + 1 }).eq('org_id', await toChucHienTai()).eq('id', lanId);
+      nemLoiGhi((await sb.from('tt_lan_chay').update({ buoc: trangThaiBatDau(cauHinh, ngCanh), vong: lc.vong + 1 }).eq('org_id', await toChucHienTai()).eq('id', lanId)).error);
     } else {
       // Máy trạng thái theo nhóm: quyết định của vòng này + thành viên từng role → trạng thái kế tiếp
       const { data: dyVong } = await sb.from('tt_duyet').select('buoc, quyet_dinh, nguoi').eq('org_id', await toChucHienTai()).eq('lan_chay_id', lanId).eq('vong', lc.vong);
@@ -336,7 +337,7 @@ export async function duyetBuoc(lanId: string, buoc: BuocDuyet, quyetDinh: 'duye
         throw new Error(`Chưa gửi được bảng kê: ${m}. Bảng kê vẫn đang chờ CEO.`);
       }
       else {
-        await sb.from('tt_lan_chay').update({ buoc: tiep }).eq('org_id', await toChucHienTai()).eq('id', lanId);
+        nemLoiGhi((await sb.from('tt_lan_chay').update({ buoc: tiep }).eq('org_id', await toChucHienTai()).eq('id', lanId)).error);
         const nhomMoi = nhomHienTai(cauHinh, tiep);
         const vai = [...new Set(cauHinh.buoc.filter((b) => (b.nhom ?? b.thuTu) === nhomMoi || b.ketQua.some((k) => k !== 'duyet')).map((b) => b.roleKey))];
         const laCuoi = tiep === trangThaiNhom(cauHinh, nhomCho(cauHinh)[nhomCho(cauHinh).length - 1]);

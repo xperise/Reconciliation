@@ -32,6 +32,7 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `ghim-lan-chay.ts`: ghim chuỗi duyệt, skill từng phòng, phiên bản quy tắc chung vào lần chạy lúc tạo (tải tay và đồng bộ tự động; SQL 90 / 57 / 97)
 - `xoa-quy-tac.ts`: xoá quy tắc + chặn khi còn lần chạy chưa gửi (dùng cho xoá thẳng và đề xuất xoá đã duyệt; SQL 96)
 - `dia-chi-app.ts`: địa chỉ gốc cho đường dẫn trong email (`NEXT_PUBLIC_APP_URL` hoặc request), `ghiLoiEmail`
+- `so-cap.ts` (thuần): `SO_CAP_TOI_DA` = 4 cấp cho mọi chuỗi chính sách, `nemLoiGhi` (báo cần SQL 98)
 - `duyet-luong.ts`: tiện ích luồng duyệt theo cấp dùng chung (đề xuất sửa quy tắc, agent dùng chung, đổi tham số; SQL 95) — `xetNguoiDuyetCap`, `chenCoDuPhong`, `idTheoEmail` / `mapIdTheoEmail` (nhớ email → id trong lượt dựng trang)
 - Dữ liệu Việc của tôi (phía UI, chỉ chạy server, đọc gộp): `de-xuat-quy-tac/du-lieu.ts`, `quy-tac-chung/du-lieu.ts` + `bang-de-xuat.tsx`, `agent/du-lieu.ts` (`deXuatAgentChoToi`, `dsDeXuatAgent`), `sua-doi/du-lieu.ts` + `bang-viec.tsx`
 

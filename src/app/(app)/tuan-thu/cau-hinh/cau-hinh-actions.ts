@@ -1,5 +1,6 @@
 'use server';
 
+import { SO_CAP_TOI_DA } from '@/lib/tuan-thu/so-cap';
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
@@ -99,7 +100,7 @@ export async function luuDuyetBangKeKhach(hopDongId: string, nhapBuoc: BuocNhap[
   if (!hd) return { ok: false, loi: ['Không tìm thấy khách trong tổ chức.'] };
   const { docCauHinhQuyTrinh } = await import('@/lib/tuan-thu/cau-hinh-db');
   const macDinh = await docCauHinhQuyTrinh(toChuc);
-  const buoc = nhapBuoc.slice(0, 3).map((b) => ({ key: chuanHoaMa(b.key), thuTu: Number(b.nhom), nhom: Number(b.nhom), roleKey: chuanHoaMa(b.roleKey), mode: b.che_do, ketQua: b.ketQua.filter((k) => KET_QUA_HOP_LE.includes(k)), nguoi: b.nguoi || null, suaDoi: b.suaDoi !== false, yeuCauDuyet: b.yeuCauDuyet !== false, chayKhi: b.chayKhi ?? 'luon' }));
+  const buoc = nhapBuoc.slice(0, SO_CAP_TOI_DA).map((b) => ({ key: chuanHoaMa(b.key), thuTu: Number(b.nhom), nhom: Number(b.nhom), roleKey: chuanHoaMa(b.roleKey), mode: b.che_do, ketQua: b.ketQua.filter((k) => KET_QUA_HOP_LE.includes(k)), nguoi: b.nguoi || null, suaDoi: b.suaDoi !== false, yeuCauDuyet: b.yeuCauDuyet !== false, chayKhi: b.chayKhi ?? 'luon' }));
   const loi = kiemTraCauHinh({ ...macDinh, buoc });
   for (const b of buoc) if (!Number.isInteger(b.thuTu) || b.thuTu < 1) loi.push(`Bước "${b.key}": nhóm phải là số nguyên từ 1 trở lên.`);
   if (loi.length) return { ok: false, loi };

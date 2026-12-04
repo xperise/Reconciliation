@@ -1,5 +1,6 @@
 'use server';
 
+import { SO_CAP_TOI_DA, nemLoiGhi } from '@/lib/tuan-thu/so-cap';
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen } from '@/lib/tuan-thu/db';
@@ -23,7 +24,7 @@ function kiem(nhap: ChinhSachNhap) {
   // "them" chưa có luồng áp dụng → không lưu nữa (chính sách cũ có "them" được bỏ khi sửa)
   const hd = (nhap.hanh_dong ?? []).filter((h) => ['sua', 'xoa'].includes(h));
   if (!hd.length) throw new Error('Chọn ít nhất một hành động (sửa, xoá).');
-  if (!(nhap.so_cap >= 0 && nhap.so_cap <= 3)) throw new Error('Số cấp duyệt từ 0 đến 3.');
+  if (!(nhap.so_cap >= 0 && nhap.so_cap <= SO_CAP_TOI_DA)) throw new Error(`Số cấp duyệt từ 0 đến ${SO_CAP_TOI_DA}.`);
   const cap = (nhap.cap ?? []).slice(0, nhap.so_cap);
   if (nhap.so_cap > 0 && cap.length !== nhap.so_cap) throw new Error('Mỗi cấp cần chọn người duyệt.');
   for (const c of cap) if (!c.gia_tri) throw new Error(`Cấp ${c.so}: chọn người duyệt.`);
@@ -62,7 +63,7 @@ export async function taoChinhSachQuyTac(nhap: ChinhSachNhap): Promise<KQ> {
     const k = kiem(nhap);
     const org = await toChucHienTai();
     const { error } = await supabaseAdmin().from('tt_chinh_sach_quy_tac').insert({ org_id: org, ten: k.ten.trim(), hop_dong_id: k.hop_dong_id || null, nguoi_loai: k.nguoi_loai, nguoi_gia_tri: k.nguoi_gia_tri, phong_quy_tac: k.phong_quy_tac, hanh_dong: k.hanh_dong, so_cap: k.so_cap, cap: k.cap, nguoi_tao: n.email });
-    if (error) throw new Error(error.message);
+    nemLoiGhi(error);
     const cb = await canhBao(org, null, k).catch(() => []);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.tao_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: k.ten, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap, canh_bao: cb } });
     revalidatePath('/tuan-thu/cau-hinh');
@@ -78,7 +79,7 @@ export async function suaChinhSachQuyTac(id: string, nhap: ChinhSachNhap): Promi
     const org = await toChucHienTai();
     const cb = await canhBao(org, id, k).catch(() => []);
     const { error } = await supabaseAdmin().from('tt_chinh_sach_quy_tac').update({ ten: k.ten.trim(), hop_dong_id: k.hop_dong_id || null, nguoi_loai: k.nguoi_loai, nguoi_gia_tri: k.nguoi_gia_tri, phong_quy_tac: k.phong_quy_tac, hanh_dong: k.hanh_dong, so_cap: k.so_cap, cap: k.cap, updated_at: new Date().toISOString() }).eq('org_id', org).eq('id', id);
-    if (error) throw new Error(error.message);
+    nemLoiGhi(error);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_chinh_sach_quy_tac', entity: 'tt_chinh_sach_quy_tac', entityId: id, after: { hanh_dong: k.hanh_dong, so_cap: k.so_cap, canh_bao: cb } });
     revalidatePath('/tuan-thu/cau-hinh');
     return { ok: true, thongBao: cb.length ? `Đã lưu chính sách. Lưu ý: ${cb.join(' ')}` : 'Đã lưu chính sách.' };
@@ -127,7 +128,7 @@ export async function xoaChinhSachKichHoat(id: string): Promise<KQ> {
 export async function luuChuoiLoaiThamSo(loai: string, cap: { so: number; loai: 'phong' | 'nguoi'; gia_tri: string; cach: 'any' | 'majority' | 'all'; can: boolean }[]): Promise<KQ> {
   try {
     const n = await admin();
-    if (cap.length > 3) throw new Error('Tối đa 3 cấp.');
+    if (cap.length > SO_CAP_TOI_DA) throw new Error(`Tối đa ${SO_CAP_TOI_DA} cấp.`);
     if (cap.some((c) => !c.gia_tri)) throw new Error('Mỗi cấp cần chọn phòng hoặc người.');
     const org = await toChucHienTai();
     const { error } = await supabaseAdmin().from('tt_quorum_loai').update({ cap }).eq('org_id', org).eq('loai', loai);
@@ -147,7 +148,7 @@ export async function luuChuoiThamSoKhach(hopDongId: string, loai: string, canDu
     const n = await admin();
     if (!hopDongId) throw new Error('Chọn khách.');
     if (!loai) throw new Error('Chọn loại thay đổi.');
-    if (cap.length > 3) throw new Error('Tối đa 3 cấp.');
+    if (cap.length > SO_CAP_TOI_DA) throw new Error(`Tối đa ${SO_CAP_TOI_DA} cấp.`);
     if (cap.some((c) => !c.gia_tri)) throw new Error('Mỗi cấp cần chọn phòng hoặc người.');
     const org = await toChucHienTai();
     const sb = supabaseAdmin();

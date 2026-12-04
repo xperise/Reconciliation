@@ -1,5 +1,6 @@
 'use server';
 
+import { SO_CAP_TOI_DA } from '@/lib/tuan-thu/so-cap';
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, NguoiTT, coQuyen } from '@/lib/tuan-thu/db';
@@ -254,7 +255,7 @@ export async function luuChuoiAgent(ma: string, cap: { so: number; loai: 'phong'
     const n = await nguoiTT();
     if (!n || !(n.laAdmin || coQuyen(n, 'quan_tri'))) return { ok: false, loi: 'Chỉ admin cấu hình.' };
     const m = kiemMa(ma);
-    if (cap.length > 3) return { ok: false, loi: 'Tối đa 3 cấp.' };
+    if (cap.length > SO_CAP_TOI_DA) return { ok: false, loi: `Tối đa ${SO_CAP_TOI_DA} cấp.` };
     const org = await toChucHienTai();
     const { error } = await supabaseAdmin().from('tt_agent_chung_chuoi').upsert({ org_id: org, ma: m, cap }, { onConflict: 'org_id,ma' });
     if (error) throw new Error(error.message);

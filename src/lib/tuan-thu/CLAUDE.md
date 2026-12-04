@@ -6,7 +6,7 @@ Commit prefix: `Tuân thủ · …`
 - Lõi (thư mục này, chỉ chạy phía server): ~44 file `.ts` — danh sách theo nhóm ở `README.md`.
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
-- Migration 38–97 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 98 trở đi.
+- Migration 38–98 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 99 trở đi.
 - Test: `scripts/test-*.cjs` (20 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
@@ -38,10 +38,11 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 04/12/2026 · migration mới nhất 97 (90–97 chưa chạy trên production)_
+_Cập nhật: 04/12/2026 · migration mới nhất 98 (90–98 chưa chạy trên production)_
 - **Mới 04/12/2026:**
   - Việc của tôi nhanh hơn: các nhóm việc đọc song song; đề xuất sửa quy tắc / agent chung / đổi tham số / quy tắc chung đọc quyết định kèm đề xuất (một truy vấn), thành viên phòng, admin và email → id nhớ trong lượt dựng trang (`nguoi-ngung.ts`, `duyet-luong.ts`) thay vì truy vấn cho từng đề xuất; chuỗi duyệt riêng của khách đọc song song.
   - Gom duyệt về Việc của tôi: thêm tab Quy tắc chung, Agent chung, Đổi tham số (chỉ hiện khi có đề xuất liên quan) với nút Đồng ý / Không đồng ý / Trả về / Sửa và gửi lại ngay tại chỗ (dùng lại `DuyetChung`, `DeXuatRow`, `DuyetSuaDoi` / `GuiLaiSuaDoi`). Việc trong tab Việc cần làm trỏ thẳng vào tab đó (nút Duyệt). Đổi tham số duyệt theo phòng (không chuỗi) cũng duyệt được ở đây. `deXuatAgentChoToi` chuyển khỏi file 'use server' sang `agent/du-lieu.ts`. Không có migration mới.
+  - Chuỗi duyệt của mọi chính sách tối đa 4 cấp (trước 3): duyệt bảng kê (mặc định + theo khách), sửa / xoá quy tắc, đổi tham số (mặc định + theo khách), agent chung, quy tắc chung. Giới hạn ở một chỗ `so-cap.ts` (`SO_CAP_TOI_DA`). SQL 98: `so_cap` 0–4 và `tt_lan_chay.buoc` nhận `cho_nhom_<k>` — ràng buộc gốc (SQL 38) chỉ có cho_ke_toan / cho_ceo nên chuỗi bảng kê 3 cấp trở lên trước đây bị DB chặn khi chuyển bước (lỗi bị bỏ qua, lần chạy đứng yên); nay báo "Cần chạy SQL 98".
   - Lời mời thành viên: trước đây lỗi gửi email bị nuốt nên luôn báo "Đã gửi". Nay lỗi Gmail (chưa kết nối Google / token hết hạn…) được báo rõ, kèm đường dẫn mời để admin chép gửi tay; thêm nút Gửi lại (tạo mã mới, thu hồi mã cũ). Đường dẫn trong email lấy `NEXT_PUBLIC_APP_URL`, chưa đặt thì lấy từ request (`dia-chi-app.ts`). Email thông báo khác (`thong-bao.ts`) ghi lỗi ra log thay vì im lặng.
   - Quy tắc chung chuyển thành tab trong Cấu hình (bỏ mục riêng trên thanh menu). Người không có quyền quản trị vào Cấu hình chỉ thấy tab này (xem + đề xuất cho phòng mình); các tab khác vẫn chỉ admin. Liên kết thông báo trỏ tới tab mới; đường cũ chuyển hướng. Cấu hình bỏ các truy vấn không dùng (chỉ đọc thư viện mẫu khi mở tab đó).
 - **03/12/2026:**

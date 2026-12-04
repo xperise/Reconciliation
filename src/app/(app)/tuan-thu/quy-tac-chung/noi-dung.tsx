@@ -1,3 +1,4 @@
+import { SO_CAP_TOI_DA } from '@/lib/tuan-thu/so-cap';
 import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { coQuyen, duocLam, nguoiTT } from '@/lib/tuan-thu/db';
@@ -176,7 +177,7 @@ export default async function QuyTacChungNoiDung() {
 
       <section className="card card-pad mb-4">
         <h2 className="card-title mb-1">Chính sách duyệt quy tắc chung</h2>
-        <p className="text-[12px] text-[var(--ink-3)] mb-2">Mỗi loại thay đổi: cần duyệt hay không, và tối đa 3 cấp (phòng hoặc người cụ thể). Không chọn cấp nào thì admin duyệt. Người đề xuất không tự duyệt ở cấp.</p>
+        <p className="text-[12px] text-[var(--ink-3)] mb-2">Mỗi loại thay đổi: cần duyệt hay không, và tối đa {SO_CAP_TOI_DA} cấp (phòng hoặc người cụ thể). Không chọn cấp nào thì admin duyệt. Người đề xuất không tự duyệt ở cấp.</p>
         {admin ? <ChinhSachChung phongs={phongs} nguoi={nguoi} thieuSql89={thieuSql89} ds={LOAI.map((loai) => {
           const r = ((cs ?? []) as any[]).find((x) => x.loai === loai);
           return { loai, daCauHinh: !!r, canDuyet: r ? r.can_duyet !== false : true, cap: ((r?.cap ?? []) as any[]).map((c) => ({ ...c, can: c.can !== false })), suaTrucTiep: (Array.isArray(r?.sua_truc_tiep) ? r.sua_truc_tiep : []) as any[] };

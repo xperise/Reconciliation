@@ -4,6 +4,7 @@
  * Quy tắc chung cho mọi khách (SQL 88). Đề xuất → duyệt theo cấp (chính sách theo loại thay đổi; chưa cấu hình thì admin duyệt)
  * → áp dụng: ghi phiên bản, khách đang kế thừa theo bản mới, khách có bản riêng cùng mã thì giữ riêng và được cảnh báo.
  */
+import { SO_CAP_TOI_DA } from '@/lib/tuan-thu/so-cap';
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { nguoiTT, coQuyen, duocLam, type NguoiTT } from '@/lib/tuan-thu/db';
@@ -246,7 +247,7 @@ export async function luuChinhSachQuyTacChung(loai: LoaiThayDoiChung, canDuyet: 
     const n = await nguoiTT();
     if (!n || !laQuanTri(n)) throw new Error('Chỉ admin cấu hình chính sách quy tắc chung.');
     if (!LOAI.includes(loai)) throw new Error('Loại thay đổi không hợp lệ.');
-    const sach = cap.filter((c) => c.gia_tri).slice(0, 3).map((c, i) => ({ so: i + 1, loai: c.loai, gia_tri: c.gia_tri, cach: c.cach ?? 'any', can: c.can !== false }));
+    const sach = cap.filter((c) => c.gia_tri).slice(0, SO_CAP_TOI_DA).map((c, i) => ({ so: i + 1, loai: c.loai, gia_tri: c.gia_tri, cach: c.cach ?? 'any', can: c.can !== false }));
     const sb = supabaseAdmin();
     const org = await toChucHienTai();
     const tt = Array.from(new Map(suaTrucTiep.filter((x) => x?.gia_tri && (x.loai === 'phong' || x.loai === 'nguoi')).map((x) => [`${x.loai}:${x.gia_tri}`, { loai: x.loai, gia_tri: x.gia_tri }])).values());

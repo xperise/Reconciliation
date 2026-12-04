@@ -1,4 +1,5 @@
 'use client';
+import { SO_CAP_TOI_DA, DS_CAP } from '@/lib/tuan-thu/so-cap';
 import { useState } from 'react';
 import { luuChuoiAgent } from '../agent/chung-actions';
 import { luuQuyenAgentChung } from '../agent/chung-actions';
@@ -47,7 +48,7 @@ export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; ph
               <label key={p.key}><input type="checkbox" checked={r.phongDuocDeXuat.includes(p.key)} onChange={(e) => sua(i, { phongDuocDeXuat: e.target.checked ? [...r.phongDuocDeXuat, p.key] : r.phongDuocDeXuat.filter((x) => x !== p.key) })} /> {p.ten}</label>
             ))}
           </div>
-          {[1, 2, 3].slice(0, Math.max(1, r.cap.length + 1)).map((so) => {
+          {DS_CAP.slice(0, Math.max(1, r.cap.length + 1)).map((so) => {
             const c = r.cap.find((x) => x.so === so);
             if (!c && so > r.cap.length + 1) return null;
             return (
@@ -74,7 +75,7 @@ export function AgentChungChinhSach({ ds, phongs, nguoi }: { ds: AgentDong[]; ph
   );
 }
 
-/** Đổi tham số sau kích hoạt: loại thay đổi nào cần duyệt, và các cấp duyệt (tối đa 3). */
+/** Đổi tham số sau kích hoạt: loại thay đổi nào cần duyệt, và các cấp duyệt (tối đa 4, `SO_CAP_TOI_DA`). */
 type LoaiDong = { loai: string; ten: string; buocKeys: string[]; canDuyet: boolean };
 
 export function ThamSoChinhSach({ loai, buoc, phongs, nguoi }: { loai: (LoaiDong & { cap: Cap[] })[]; buoc: { key: string; nhom: number; roleKey: string }[]; phongs: Phong[]; nguoi: Nguoi[] }) {
@@ -102,7 +103,7 @@ export function ThamSoChinhSach({ loai, buoc, phongs, nguoi }: { loai: (LoaiDong
     <section className="card card-pad flex flex-col gap-4">
       <div>
         <h2 className="card-title mb-1">Ai duyệt đổi tham số sau kích hoạt</h2>
-        <p className="text-[12px] text-[var(--ink-3)]">Mỗi loại thay đổi: có cần duyệt không, và các cấp duyệt (tối đa 3). Không cần duyệt thì áp dụng ngay. Không chọn cấp nào nhưng vẫn cần duyệt thì theo quy định cũ.</p>
+        <p className="text-[12px] text-[var(--ink-3)]">Mỗi loại thay đổi: có cần duyệt không, và các cấp duyệt (tối đa {SO_CAP_TOI_DA}). Không cần duyệt thì áp dụng ngay. Không chọn cấp nào nhưng vẫn cần duyệt thì theo quy định cũ.</p>
       </div>
       {msg && <div className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</div>}
       {rows.map((r, i) => (
@@ -111,7 +112,7 @@ export function ThamSoChinhSach({ loai, buoc, phongs, nguoi }: { loai: (LoaiDong
             <b>{r.ten}</b>
             <label><input type="checkbox" checked={r.canDuyet} onChange={(e) => suaRow(i, { canDuyet: e.target.checked })} /> Cần duyệt</label>
           </div>
-          {r.canDuyet && [1, 2, 3].slice(0, Math.max(1, r.cap.length + 1)).map((so) => {
+          {r.canDuyet && DS_CAP.slice(0, Math.max(1, r.cap.length + 1)).map((so) => {
             const c = r.cap.find((x) => x.so === so);
             return (
               <div key={so} className="grid gap-2 md:grid-cols-4 items-end text-[12px]">
@@ -195,7 +196,7 @@ export function ThamSoTheoKhach({ ds, loai, khach, phongs, nguoi, thieuBang }: {
           </select>
           <label className="flex items-center gap-2"><input type="checkbox" checked={moi.can_duyet} onChange={(e) => setMoi({ ...moi, can_duyet: e.target.checked })} /> Cần duyệt</label>
         </div>
-        {moi.can_duyet && [1, 2, 3].slice(0, Math.min(3, Math.max(1, moi.cap.length + 1))).map((so) => {
+        {moi.can_duyet && DS_CAP.slice(0, Math.max(1, moi.cap.length + 1)).map((so) => {
           const c = moi.cap.find((x) => x.so === so);
           return (
             <div key={so} className="grid gap-2 md:grid-cols-4 items-end text-[12px]">
