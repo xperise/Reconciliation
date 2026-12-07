@@ -1422,7 +1422,7 @@ function w7Host() {
   h.style.display = '';
 }
 function render() {
-  try { renderInner(); } finally { try { w7Host(); } catch (e) { console.warn('w7', e); } if (typeof postRoute === 'function') postRoute(); if (typeof postToday === 'function') postToday(); }
+  try { renderInner(); } finally { try { w7Host(); } catch (e) { console.warn('w7', e); } try { expSched(); } catch (e) {} if (typeof postRoute === 'function') postRoute(); if (typeof postToday === 'function') postToday(); }
 }
 /* Lộ trình ký hợp đồng 26/10 – 31/12 (file của anh Khải, public/dashboard/lo-trinh-ky-hop-dong.html) — đổi KYHD_V khi thay file */
 const KYHD_V = '20261104a';
@@ -4083,6 +4083,58 @@ function mccLine(r) {
     <b>MCC cũ (đã ngừng), triệu/tháng:</b> ${['T04', 'T05', 'T06', 'T07', 'T08', 'T09'].map((m, j) => `${m} <b>${tr(e.g[j])}</b>`).join(' · ')}
     <br><b>XPAY 30 ngày gần nhất:</b> <b>${tr(xp)}</b> triệu = <b style="color:${pct >= 100 ? '#0f7a4e' : '#b3261e'}">${pct}%</b> TB MCC T07–T09 (${tr(avg)} triệu)${gap > 0 ? ` · còn <b>${tr(gap)}</b> triệu/tháng để kéo về XPAY` : ' · đã bằng hoặc vượt mức MCC cũ'}</div>`;
 }
+/* ---------- BẢN XUẤT CHO HỆ THỐNG KHÁC (KPI Hub…) ----------
+   Trang tự lưu danh sách khách đã tính (đúng như dashboard đang hiện) vào mob_db: export/meta + export/c<stamp>~<phần> (JSON nén gzip, base64).
+   Cổng /api/dashboard/mobility/export (khoá MOBILITY_EXPORT_KEY) đọc lại bản này. Chỉ ghi khi số liệu đã tải đủ và nội dung đổi khác bản đang lưu.
+   Không xuất số thẻ, pantoken, SĐT, email người liên hệ. */
+var EXP_VER = 1, EXP_GRP = {1: 'Đã ký, chưa khởi tạo XPAY', 2: 'Top 200', 3: 'Đã khởi tạo XPAY, chưa có giao dịch 30 ngày', 4: 'Chưa ký, có giao dịch Mai Linh T6–T9', 5: 'Các khách còn lại', 9: 'Đã thanh lý'};
+var EXP_T = 0, EXP_BUSY = false, EXP_LAST = '', EXP_LOADED = Date.now();
+var EXP_TD = {mtgToday: 'Meeting hôm nay', mtgLate: 'Meeting chưa cập nhật', tactDue: 'Khách hứa active đến hạn', nocall: 'Chưa gọi', nomeet: 'Chưa meeting', unused: 'Có thẻ chưa dùng 30 ngày', due: 'Next step đến hạn', nsSoon: 'Next step 7 ngày tới', nopic: 'Chưa phân công'};
+const expTodo = k => EXP_TD[k] || ((typeof ACTK !== 'undefined' && ACTK.find(x => x[0] === k)) || [])[1] || k;
+const expD = v => isoOk(v) ? v : done(v) ? 'Y' : null;
+/* che SĐT / email lỡ gõ trong ghi chú tự do */
+const expClean = v => { const t = String(v || '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email đã ẩn]').replace(/(\+?84|0)[\s.-]?\d{2,3}([\s.-]?\d{3}){2}\d?/g, '[SĐT đã ẩn]').trim(); return t ? t.slice(0, 300) : null; };
+const expAct = a => ({ngay: isoOk(a.d) ? a.d : null, loai: actLab(a.t), ket_qua: a.res || null, nguoi: a.who || null, noi_dung: expClean(a.det), ...(a.t === 'mset' && isoOk(a.md) ? {ngay_hen_meeting: a.md} : {})});
+function expRows() {
+  const R = picFix(crmRows(TODAY)), alias = {};
+  Object.entries(MERGE).forEach(([nw, old]) => (alias[old] = alias[old] || []).push(nw));
+  return R.map(r => { const a = r.acts[0] || null, n = (CARDS && CARDS[r.key] && CARDS[r.key].n) || 0;
+    let t3 = null; try { t3 = aiT3(r.key); } catch (e) {}
+    return {ma: r.key, ma_khac: alias[r.key] || [], ten: r.name, pic: r.pic || null, pic_cu: r.picLeft || r.picOld || null, pic_bd: r.bd || [], pic_cs: r.cs || [], status_gan_nhat: r.stt ? {noi_dung: expClean(r.stt.t), ngay: r.stt.d || null, nguon: r.stt.src || null} : null,
+      nhom: EXP_GRP[r.grp] || String(r.grp), buoc: T3ST[t3Stage1(r)], thanh_ly: !!r.liq, top300_hang: t3 || null, nhom_client: r.gname || null,
+      moc: {goi: expD(r.call), meeting: expD(r.meet), dong_y_ky: expD(r.vc), ky_phu_luc: expD(r.pl), ky_hd_moi: expD(r.hd), khoi_tao_xpay: expD(r.xp), giao_dich_dau: r.first || null},
+      so_the_xpay: n, gmv_luy_ke: Math.round(r.gmv || 0), gmv_30n: Math.round(r.gmv30 || 0), so_chuyen: r.trips || 0, chuyen_gan_nhat: r.lastTx || null,
+      mai_linh_t6_t9: Math.round(r.ml69 || 0) || null, hang_dang_di: (DBX[r.key] || {}).hang || null,
+      next_step: r.ns || isoOk(r.nx) ? {viec: r.ns || 'Liên hệ lại', ngay: isoOk(r.nx) ? r.nx : null} : null, meeting_sap_toi: r.mnext || null,
+      lien_he_gan_nhat: a ? expAct(a) : null, hoat_dong_gan_day: r.acts.slice(0, 5).map(expAct), ghi_chu: expClean(r.note),
+      so_lan_lien_he: r.acts.length, muc_tieu_active: r.tact ? {ngay: r.tact, trang_thai: r.tactSt || null} : null,
+      viec_can_lam: Object.entries(r.todo).filter(([, v]) => v).map(([k]) => ({ma: k, ten: expTodo(k)})), goi_y: r.sug || []}; });
+}
+function expSig(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + '.' + s.length; }
+async function expGzB64(text) { const buf = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
+async function expRun() {
+  if (EXP_BUSY || DBST !== 'ok' || CARDST !== 'ok' || typeof CompressionStream === 'undefined') return;
+  EXP_BUSY = true;
+  try {
+    const rows = expRows(), body = JSON.stringify(rows), sig = expSig(TODAY + '|' + body);
+    if (sig === EXP_LAST) return;
+    const db = await claude.use('db'); if (!db) return;
+    const m = await db.doc('export/meta').get(), cur = m.exists ? m.data() : null, sv = window.__MOBVER || 0;
+    if (cur && cur.sig === sig) { EXP_LAST = sig; return; }
+    // tab mở từ hôm trước, hoặc đang giữ bảng kê cũ hơn bản đã xuất: không ghi đè
+    if (new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) !== TODAY || (cur && (cur.day > TODAY || (cur.sv || 0) > sv))) return;
+    // bản đang lưu do một trang mở sau mình ghi (dữ liệu thẻ mới hơn): chỉ ghi đè khi bản đó đã cũ trên 10 phút
+    if (cur && (cur.loaded || 0) > EXP_LOADED && Date.now() - Date.parse(cur.at) < 600e3) { expSched(300e3); return; }
+    if (cur && Date.now() - Date.parse(cur.at) < 90e3) { expSched(100e3); return; }   // người khác vừa ghi: chờ rồi xét lại
+    const b = await expGzB64(body), CH = 700000, n = Math.ceil(b.length / CH) || 1, stamp = Date.now().toString(36);
+    for (let i = 0; i < n; i++) await db.doc(`export/c${stamp}~${i}`).set({b: b.slice(i * CH, (i + 1) * CH)});
+    await db.doc('export/meta').set({v: EXP_VER, stamp, parts: n, at: new Date().toISOString(), day: TODAY, n: rows.length, sig, sv, loaded: EXP_LOADED, by: MYMAIL || ''});
+    EXP_LAST = sig;
+    if (cur && cur.stamp && cur.stamp !== stamp) for (let i = 0; i < (cur.parts || 0); i++) { try { await db.doc(`export/c${cur.stamp}~${i}`).delete(); } catch (e) {} }
+  } catch (e) { console.warn('export', e); } finally { EXP_BUSY = false; }
+}
+function expSched(ms) { clearTimeout(EXP_T); EXP_T = setTimeout(() => { const go = () => expRun(); if (window.requestIdleCallback) requestIdleCallback(go, {timeout: 5000}); else go(); }, ms == null ? 15e3 : ms); }
 /* ---------- HỎI AI ----------
    Khung chat góc phải, có ở mọi tab. Server (/api/dashboard/mobility/ai) chỉ gọi mô hình; công cụ đọc số liệu chạy ngay trong trang,
    trên đúng dữ liệu người hỏi đang xem. Bản này chỉ đọc. Khách được nhắc dạng [[mã|tên]] → bấm mở hồ sơ. */
@@ -4236,7 +4288,7 @@ const AI_MS = {dong_y_ky: ['vc', 'Đồng ý ký (verbal)'], ky_phu_luc: ['pl', 
 const AI_ACT = {note: 'Ghi nhận', call: 'Gọi khách', email: 'Email', zalo: 'Zalo / tin nhắn', meet: 'Meeting (đã gặp)'};
 const aiNow = () => { const n = new Date(); return `${dmy(TODAY)} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; };
 const aiWho = () => myPic() || MYMAIL || '';
-const aiHang = r => { const h = (DBX[r.key] || {}).hang; return h ? ` · <b style="color:#a3620c" title="Ghi ${esc((DBX[r.key] || {}).hangAt || '')}">Đang đi: ${esc(h)}</b>` : ''; };
+function aiHang(r) { const h = (DBX[r.key] || {}).hang; return h ? ` · <b style="color:#a3620c" title="Ghi ${esc((DBX[r.key] || {}).hangAt || '')}">Đang đi: ${esc(h)}</b>` : ''; }   // function (không phải const): hồ sơ mở thẳng bằng link ?kh= gọi trước khi khối này chạy
 function aiPlan(I) {
   const k = MERGE[I.ma] || I.ma, r = crmRows(TODAY).find(x => x.key === k); if (!r) return {loi: 'không có khách mã ' + I.ma};
   const e = DBX[k] || {}, rows = [], patch = {}, undo = {}; let kpi = false;
@@ -4446,7 +4498,7 @@ aiPaint();
   (async function () {
     try {
       var r = await J(API + "/state");
-      ME = r.me || ME; VER = r.version || 0;
+      ME = r.me || ME; VER = r.version || 0; window.__MOBVER = VER;
       if (!r.data) {
         msg("<b>Chưa có số liệu dashboard Mobility.</b><br>" + (ME.canEdit ? "Bấm nút <b>Nhập dữ liệu</b> ở thanh trên để nạp file dữ liệu (mobility_import.json)." : "Liên hệ Quản trị để nạp dữ liệu lần đầu."));
         return;

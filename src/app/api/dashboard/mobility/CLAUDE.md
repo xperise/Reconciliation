@@ -5,8 +5,8 @@ Commit prefix: `Mobility · …`
 ## File
 - App iframe: `public/dashboard/mobility.html` (~4.400 dòng; dòng 117 là base64 ~800KB của Action 7 ngày — grep nhớ lọc dòng dài), `mcc.html`, `lo-trinh-ky-hop-dong.html`
 - Khung: `src/components/dashboard/MobilityFrame.tsx`, `MobCostConfig.tsx`
-- Lib: `src/lib/dashboard/mobility.ts` (docPath, quyền), `mobPlan.ts`, `cards.ts`, `mobTaxi.ts` (Card Core)
-- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,taxi,mlx-sync,mlx-rename,mlx-reconcile}`; cron `src/app/api/cron/mobility-taxi`; `src/app/api/admin/mob-card-key`
+- Lib: `src/lib/dashboard/mobility.ts` (docPath, quyền), `mobPlan.ts`, `cards.ts`, `mobTaxi.ts` (Card Core), `mobExport.ts` (đọc / lọc bản xuất, kiểm khoá)
+- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,taxi,export,mlx-sync,mlx-rename,mlx-reconcile}`; cron `src/app/api/cron/mobility-taxi`; `src/app/api/admin/mob-card-key`
 - `src/components/mlx/MobilitySync.tsx` (nằm trong thư mục MLX nhưng thuộc scope này)
 - Migration 19, 21
 
@@ -25,6 +25,8 @@ Commit prefix: `Mobility · …`
 - **Ký HĐ:** lũy kế từ `KY0 = 2026-10-26`; ký trước mốc / không có ngày ký thì không tính. Target theo PIC ở `kyhd.picT`. PIC đã nghỉ = chưa phân công.
 - **Phí nền tảng:** % nhập ở hồ sơ khách; phí ước tính = GMV × %. Lọc khách có/không phí ở Nhập liệu và Tổng quan.
 - **Hỏi AI** (`ai/route.ts`): server chỉ gọi model qua `goiMoHinh` (dùng chung `src/lib/uts/ai-provider`). Công cụ (`tim_khach, xem_khach, loc_khach, hoi_chon, de_xuat_ghi, tong_quan`) chạy trong trình duyệt trên dữ liệu đang xem. Ghi chỉ là đề xuất; mốc làm đổi KPI (đồng ý ký, ký PL/HĐ, khởi tạo XPAY) phải người dùng xác nhận.
+- **Bản xuất cho hệ thống khác** (KPI Hub…): `mobility.html` (khối `expRun`) tự lưu danh sách khách đã tính (đúng như dashboard hiện, gồm `goi_y`, `viec_can_lam`) vào `mob_db` `export/meta` + `export/c<stamp>~<i>` (gzip + base64, phần ≤ 700 KB). Chỉ ghi khi DBST/CARDST = ok, nội dung đổi (sig), không ghi từ tab mở hôm trước / bảng kê cũ hơn (`sv` = version `mob_state`, shim đặt `window.__MOBVER`), bản do trang mở sau ghi thì chỉ đè khi cũ > 10 phút. Không xuất số thẻ, pantoken, SĐT, email người liên hệ.
+  - Cổng `GET|POST /api/dashboard/mobility/export` (chỉ đọc): `Authorization: Bearer <MOBILITY_EXPORT_KEY>` (env Vercel, nhiều khoá cách dấu phẩy, mỗi khoá ≥ 24 ký tự). `?ma=` (khớp cả mã đã gộp `ma_khac`), `?pic=` (`_none` = chưa phân công), `limit/offset`; POST `{ma: [...]}`. Middleware bỏ qua đường này (matcher), mọi kiểm tra nằm ở khoá.
 - **Bắt buộc:** sửa `mobility.html` → tăng `MOBILITY_BUILD` trong `MobilityFrame.tsx` (dạng `YYYYMMDD` + chữ). `mcc.html` / `lo-trinh` có số phiên bản riêng khai trong `mobility.html`.
 
 ## Điểm chạm scope khác
@@ -32,11 +34,13 @@ Commit prefix: `Mobility · …`
 - **Tổng quan · Điều hành:** dòng "Chiết khấu khách hàng" của cột Mobility = rule CK ở `mlx_customers` (đọc trong `api/dashboard/data`) áp trên GMV XPAY theo tháng; Net revenue Mobility trừ khoản này.
 - **MLX:** `mlx_customers.ma_hop_dong` = mã khách Mobility. `mlx-sync` (cập nhật tên/MST/địa chỉ, tạo mới), `mlx-rename` (đổi mã, 409 nếu trùng), `mlx-reconcile` (khớp MST rồi tên, mặc định dry-run). Lỗi đồng bộ không được chặn việc ghi Mobility.
 - **Mã chung `src/lib/uts/`** (trước thuộc Tuân thủ, đã gỡ 17/12/2026): `mobTaxi.ts` import `tokenAdmin` (`admin-session.ts`) và `danhSachCongTyAdmin` (`corporate-api.ts`) — chỉ dùng, không sửa. Cần env `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/PASSWORD`, `UTS_CORPORATE_API_URL`.
+- **KPI Hub** (app riêng, repo khác): đọc một chiều qua `/api/dashboard/mobility/export` bằng khoá; đổi tên/kiểu trường trong `expRows` là đổi hợp đồng dữ liệu với KPI Hub → tăng `EXP_VER` và báo bên KPI Hub.
+- **xperise (middleware):** thêm `api/dashboard/mobility/export` vào danh sách bỏ qua của `matcher` trong `src/middleware.ts`.
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 28/12/2026 · build `20261228a`_
-- Mới: PIC BD / PIC CS (nhiều người, trường `bd`/`cs` trong crm) + Status gần nhất (`stt` {t,d,src,by}) — hiện ở danh sách Nhập liệu, đầu hồ sơ khách, sửa trong Phân công; lọc Người phụ trách gồm cả BD/CS (28/12); cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
+_Cập nhật: 28/12/2026 · build `20261228b`_
+- Mới: bản xuất + cổng API có khoá cho KPI Hub (đẩy 28/12, viết 07/12); sửa lỗi mở hồ sơ bằng link `?kh=` (28/12); PIC BD / PIC CS (nhiều người, trường `bd`/`cs` trong crm) + Status gần nhất (`stt` {t,d,src,by}) — hiện ở danh sách Nhập liệu, đầu hồ sơ khách, sửa trong Phân công; lọc Người phụ trách gồm cả BD/CS (28/12); cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
 - Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
   - `api/admin/mob-card-key` là trang **TẠM** — xoá sau khi đã lưu khoá.
