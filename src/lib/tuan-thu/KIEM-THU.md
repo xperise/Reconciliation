@@ -1,6 +1,6 @@
-# Kiểm thử tay — Tuân thủ, SQL 90–100
+# Kiểm thử tay — Tuân thủ, SQL 90–101
 
-Chạy SQL 90 → 100 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+Chạy SQL 90 → 101 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
 
 ## Chuẩn bị
 - 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
@@ -131,7 +131,7 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 
 ## 100 · Cấu hình Admin và Beautiful
 Cần: biến `UTS_BEAUTIFUL_API_URL` (thử staging trước, vd. `https://gw-staging.uts.network/chat-bot`), tài khoản dịch vụ admin là `is_admin` trên Beautiful. Dùng công ty thử (vd. "TEST Level" `2ohFSKFQQoEWuhtdYDRgEFr86Bx`), không thử trên khách thật.
-1. Hợp đồng có corporate_id → tab Tham số & phiên bản → khối "Cấu hình Admin và Beautiful": dòng Admin và Beautiful có cột Hiện tại; không còn chữ Sheet, không còn nút tải Excel. Đặt sai `UTS_BEAUTIFUL_API_URL` → báo "Không đọc được Beautiful", dòng Admin vẫn hiện.
+1. Hợp đồng có corporate_id → tab "Cấu hình Admin & Beautiful": dòng Admin và Beautiful có cột Hiện tại; không còn chữ Sheet, không còn nút tải Excel. Đặt sai `UTS_BEAUTIFUL_API_URL` → báo "Không đọc được Beautiful", dòng Admin vẫn hiện.
 2. Đối chiếu cột Hiện tại với màn Điều khoản DN trên Beautiful: phí 6 dòng (đã gồm VAT phí), nhóm chiết khấu, ngày bắt đầu kỳ / số ngày hoá đơn / hạn trả / ngày tính kỳ.
 3. Cột Sẽ đặt: phí vé nội địa = tham số × 1,08 (vd. 18.519 → 20.000đ mỗi vé); bậc chiết khấu đúng tham số; dòng hợp đồng không quy định ghi "Theo mặc định" (trống) hoặc "Giữ nguyên" (đang có).
 4. Bấm Sửa một dòng phí → đổi số, ghi lý do → Lưu: dòng hiện giá trị mới, ghi "Sửa tay: <email>, <giờ> — theo hợp đồng: …"; Nhật ký có dòng Sửa tay (cũ → mới). Bỏ sửa → về giá trị theo hợp đồng, nhật ký có dòng Bỏ sửa tay. Nhập sai (vd. phí % ≥ 100, một dịch vụ ở hai nhóm chiết khấu) → báo lỗi, không lưu.
@@ -140,5 +140,14 @@ Cần: biến `UTS_BEAUTIFUL_API_URL` (thử staging trước, vd. `https://gw-s
 7. Hợp đồng đã kích hoạt, có dòng "Thêm mới / Cập nhật": ô trên bảng ghi "Sẽ thêm lên Beautiful: phí…, chiết khấu…, kỳ & hoá đơn, áp dụng từ dd/mm/yyyy". Sửa "Áp dụng từ ngày" về trước phiên bản mới nhất → nút khoá, báo lý do.
 8. Bấm Đặt lên Beautiful → xác nhận → báo "Đã đặt lên Beautiful: …". Màn Điều khoản DN có phiên bản mới đúng ngày, `created_by` = email người bấm. Tải lại trang: các dòng thành "Đã đúng", ô ghi "không có gì cần đặt". Nhật ký có dòng Đặt lên Beautiful · Thành công.
 9. Làm Beautiful trả lỗi (vd. sửa tay ngày áp dụng trùng phiên bản đã có trên màn Beautiful sau khi mở trang) → báo lỗi nguyên văn, nhật ký ghi "Lỗi: …", không có phiên bản nửa vời.
-10. Nút "Đặt lên Admin (chưa làm)" luôn khoá.
+
+## 101 · Đặt lên Admin + ai được đặt
+Cần: thử với Corporate API **staging** (`UTS_CORPORATE_API_URL` staging), công ty "TEST Level", đặt `TT_CHO_GHI_ADMIN=1`.
+1. Cấu hình → Chính sách phê duyệt → "Ai được đặt cấu hình lên Beautiful / Admin": chưa có dòng → K1 (Kế toán, không quản trị) thấy cả hai nút khoá kèm "Bạn không có quyền…". Thêm "Đặt lên Admin · Mặc định · phòng Kế toán" → K1 bấm được nút Admin, nút Beautiful vẫn khoá. Thêm riêng khách khác cho D1 → D1 chỉ bấm được ở khách đó.
+2. Không đặt `TT_CHO_GHI_ADMIN` → nút Admin khoá, ghi "Chưa bật ghi lên Admin".
+3. Hợp đồng đã kích hoạt, admin trống: ô Admin ghi "Sẽ ghi lên Admin: hợp đồng, công nợ, gói đối soát riêng, ngày xuất bảng kê". Bấm → xác nhận → "Đã đặt lên Admin: …". Trên admin staging: hợp đồng đúng số / tháng / hạn mức, công nợ, gói riêng mới (tên "<khách> - D30") đã gán, ngày xuất bảng kê. Tải lại: dòng Admin "Đã đúng".
+4. Đổi hạn mức trên admin bằng tay → trang báo "Cập nhật" → Đặt lên Admin → chỉ sửa hợp đồng / công nợ, file hợp đồng trên admin còn nguyên.
+5. Hợp đồng có số khác admin → dòng "Khác: đặt tay", nút Admin khoá với lý do. Sửa dòng đó bằng số đang có trên admin → hết khoá.
+6. Nhật ký: dòng "Đặt lên Admin" có ✓ / ✗ từng bước; bước lỗi hiện thông báo của admin, các bước sau không chạy.
+7. Mỗi lần bấm chỉ ghi công ty đang mở (kiểm một công ty khác trên admin không đổi).
 

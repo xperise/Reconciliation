@@ -255,3 +255,110 @@ export async function cheDoNgayAdmin(corporateIds: string[]): Promise<Record<str
   }
   return out;
 }
+
+// ---------------------------------------------------------------------
+// Ghi cấu hình lên admin (07/12/2026). Tên lệnh và tham số dò bằng tài liệu GraphQL cố ý sai (không thực thi), xem CLAUDE.md.
+// Kiểu trả về chưa biết: gửi kèm `{ __typename }`; server báo lệnh trả kiểu đơn (không chọn trường được) thì gửi lại không chọn.
+// Lỗi kiểm tra cú pháp / kiểu của GraphQL xảy ra TRƯỚC khi thực thi nên không ghi gì.
+// Đầu vào ghi thẳng vào tài liệu (không dùng biến) vì chưa biết tên kiểu input; enum truyền qua ENUM(...).
+// Bật bằng biến TT_CHO_GHI_ADMIN=1 (thử trên staging trước).
+// ---------------------------------------------------------------------
+export const CHO_GHI_ADMIN_ENV = 'TT_CHO_GHI_ADMIN';
+export const choGhiAdmin = () => process.env[CHO_GHI_ADMIN_ENV] === '1';
+
+class EnumGql { constructor(public v: string) {} }
+const ENUM = (v: string) => new EnumGql(v);
+function literal(x: unknown): string {
+  if (x instanceof EnumGql) return /^[A-Z_][A-Z0-9_]*$/.test(x.v) ? x.v : JSON.stringify(x.v);
+  if (x === null || x === undefined) return 'null';
+  if (Array.isArray(x)) return `[${x.map(literal).join(', ')}]`;
+  if (typeof x === 'object') return `{ ${Object.entries(x as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${literal(v)}`).join(', ')} }`;
+  if (typeof x === 'number') { if (!Number.isFinite(x)) throw new Error('Số không hợp lệ.'); return String(x); }
+  return JSON.stringify(x);
+}
+
+/** Gọi một mutation; trả dữ liệu trả về (đối tượng có __typename, hoặc giá trị đơn). `chon` = trường muốn lấy (vd. 'id'). */
+export async function goiLenhAdmin(lenh: string, input: Record<string, unknown>, chon = '__typename'): Promise<any> {
+  if (!/^[a-z_]+$/.test(lenh)) throw new Error('Tên lệnh không hợp lệ.');
+  const than = `${lenh}(input: ${literal(input)})`;
+  // Thử lần lượt: trường muốn lấy → __typename → không chọn. Chỉ chuyển cách khác khi GraphQL báo lỗi chọn trường
+  // (lỗi kiểm tra trước khi thực thi, nên lần thử hỏng không ghi gì).
+  const cach = [...new Set([chon, '__typename', ''])];
+  for (let i = 0; i < cach.length; i++) {
+    try {
+      const d = await gql<any>(`mutation { r: ${than}${cach[i] ? ` { ${cach[i]} }` : ''} }`, {});
+      return d?.r ?? null;
+    } catch (e: any) {
+      const m = String(e?.message ?? e);
+      const loiChon = /must not have a selection|has no subfields|must have a selection|cannot query field/i.test(m);
+      if (!loiChon || i === cach.length - 1) throw e;
+    }
+  }
+  return null;
+}
+
+/** Ngày đầu tháng 'YYYY-MM' lúc 00:00 giờ Việt Nam, dạng ISO. */
+const dauThangIso = (thang: string) => new Date(Date.parse(`${thang}-01T00:00:00+07:00`)).toISOString();
+const MA_NGAY: Record<LoaiNgay, string> = { booking: 'BOOKING_DATE', checkin: 'CHECK_IN_DATE', checkout: 'CHECK_OUT_DATE', departure: 'DEPARTURE_DATE' };
+
+export type BuocGhiAdmin = { buoc: string; lenh: string; input: Record<string, unknown>; ket_qua?: unknown; loi?: string };
+
+/**
+ * Ghi cấu hình một công ty lên admin theo thứ tự: hợp đồng → công nợ → gói đối soát (tạo gói riêng + gán) → ngày xuất bảng kê.
+ * Dừng ở bước lỗi đầu tiên; trả mọi bước đã chạy (để ghi nhật ký) kèm lỗi nếu có.
+ */
+export async function ghiCauHinhAdmin(corporateId: string, g: {
+  hop_dong?: { tao: boolean; id: string; thang: string; han_muc: number | null; tep: { url: string; ten: string }[] };
+  cong_no?: { tao: boolean; han_muc: number; no_toi_da: number; phat: { ty: number; ngay: number | null }; thuong: { ty: number; ngay: number | null } };
+  goi?: { ten: string; ma: 'D30' | 'D1530'; rebate: { tu: number; den: number | null; ty: number }[] };
+  ngay_xuat?: { hotel?: LoaiNgay; flight?: LoaiNgay };
+}): Promise<{ buoc: BuocGhiAdmin[]; loi: string | null }> {
+  const buoc: BuocGhiAdmin[] = [];
+  const chay = async (ten: string, lenh: string, input: Record<string, unknown>, chon?: string) => {
+    const b: BuocGhiAdmin = { buoc: ten, lenh, input };
+    buoc.push(b);
+    try { b.ket_qua = await goiLenhAdmin(lenh, input, chon); return b.ket_qua; }
+    catch (e) { b.loi = e instanceof Error ? e.message : String(e); throw e; }
+  };
+  try {
+    if (g.hop_dong) {
+      const h = g.hop_dong;
+      await chay('Hợp đồng', h.tao ? 'create_corporate_contract' : 'update_corporate_contract', {
+        id: h.id, corporate_id: corporateId, effective_date: dauThangIso(h.thang),
+        ...(h.han_muc != null ? { monthly_limit: h.han_muc } : {}),
+        // Sửa: gửi lại file đang có để không mất file hợp đồng trên admin
+        ...(h.tao ? {} : { files: h.tep.map((t) => ({ url: t.url, name: t.ten })) }),
+      });
+    }
+    if (g.cong_no) {
+      const c = g.cong_no;
+      await chay('Công nợ', c.tao ? 'create_corporate_credit' : 'update_corporate_credit', {
+        corporate_id: corporateId, currency: 'VND', monthly_limit: c.han_muc, max_debt: c.no_toi_da,
+        penalty: { rate: c.phat.ty, days: c.phat.ngay ?? 0 }, reward: { rate: c.thuong.ty, days: c.thuong.ngay ?? 0 },
+      });
+    }
+    if (g.goi) {
+      const p = g.goi;
+      const tao = await chay('Tạo gói riêng', 'create_corporate_policy', {
+        name: p.ten, type: ENUM(p.ma), belongs_to: corporateId,
+        rebates: p.rebate.map((b) => ({ from_amount: b.tu, to_amount: b.den ?? 999_999_999, rate: b.ty })),
+      }, 'id');
+      const id = typeof tao === 'string' ? tao : (tao as any)?.id;
+      if (!id) throw new Error('Đã tạo gói riêng nhưng admin không trả id gói: gán gói cho khách trên admin.');
+      await chay('Gán gói cho khách', 'update_corporate_reconcilliation', { corporate_id: corporateId, corporate_policy_id: String(id) });
+    }
+    if (g.ngay_xuat) {
+      const d = await gql<any>(`query($c: String!) { corporate_export_configs(input: { corporate_id: $c }) { id service type } }`, { c: corporateId });
+      const ds: any[] = d?.corporate_export_configs ?? [];
+      for (const [sv, loai] of [['HOTEL', g.ngay_xuat.hotel], ['FLIGHT', g.ngay_xuat.flight]] as const) {
+        if (!loai) continue;
+        const co = ds.find((x) => String(x.service).toUpperCase() === sv);
+        await chay(`Ngày xuất bảng kê ${sv === 'HOTEL' ? 'khách sạn' : 'vé'}`, co ? 'update_corporate_export_config' : 'create_corporate_export_config',
+          co ? { id: String(co.id), service: ENUM(sv), type: ENUM(MA_NGAY[loai]) } : { corporate_id: corporateId, service: ENUM(sv), type: ENUM(MA_NGAY[loai]) });
+      }
+    }
+    return { buoc, loi: null };
+  } catch (e) {
+    return { buoc, loi: e instanceof Error ? e.message : String(e) };
+  }
+}

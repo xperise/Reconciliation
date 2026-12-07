@@ -12,6 +12,8 @@ import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { KhoiLichSu } from './lich-su';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { docKeHoach } from '@/lib/tuan-thu/ke-hoach-server';
+import { quyenDatCauHinh } from '@/lib/tuan-thu/quyen-dat-cau-hinh';
+import { choGhiAdmin } from '@/lib/tuan-thu/corporate-api';
 import { KeHoachCauHinh } from '../ke-hoach-card';
 import { KhoiDoiChieuChung } from '../../quy-tac-chung/thong-tin-server';
 
@@ -32,7 +34,7 @@ function tomTatThamSo(t: any) {
   ];
 }
 
-export default async function Page({ params, searchParams }: { params: { id: string }; searchParams: { ma?: string } }) {
+export default async function Page({ params, searchParams }: { params: { id: string }; searchParams: { ma?: string; tab?: string } }) {
   const sb = supabaseAdmin();
   const n = (await nguoiTT())!;
   const [{ data: hds }, { data: nhom }] = await Promise.all([
@@ -46,13 +48,13 @@ export default async function Page({ params, searchParams }: { params: { id: str
       {(hds ?? []).length === 0 && <div className="callout callout-high">Không tìm thấy hợp đồng.</div>}
       {(hds ?? []).map((hd: any) => <div key={hd.id}>
         <nav className="flex gap-3 text-[12px] mb-3"><a href="#quy-tac" className="underline">Hợp đồng</a><a href="#sua-doi" className="underline">Sửa đổi</a><a href="#mau" className="underline">Mẫu bảng kê</a></nav>
-        <div id="quy-tac"><KhoiHopDong hd={hd} n={n} nhomDs={nhomDs} maChon={searchParams.ma} /></div>
+        <div id="quy-tac"><KhoiHopDong hd={hd} n={n} nhomDs={nhomDs} maChon={searchParams.ma} tab={searchParams.tab} /></div>
       </div>)}
     </>
   );
 }
 
-async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nhomDs: { id: string; ten: string }[]; maChon?: string }) {
+async function KhoiHopDong({ hd, n, nhomDs, maChon, tab }: { hd: any; n: NguoiTT; nhomDs: { id: string; ten: string }[]; maChon?: string; tab?: string }) {
   const sb = supabaseAdmin();
         // Quy tắc 4 phòng theo từng khách đã bỏ (07/12/2026): trang chỉ còn tham số máy, mẫu, sửa đổi, lịch sử
         const { data: bo } = await sb.from('tt_bo_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('phien_ban', { ascending: false });
@@ -62,11 +64,11 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
         // Cấu hình hiện tại trên Admin và Beautiful, kế hoạch "Sẽ đặt" từ tham số máy mới nhất (kèm sửa tay). Lỗi nguồn nào chỉ hiện ở nguồn đó.
         const ch = await docKeHoach(hd.org_id, hd);
         const admin = ch.admin ? { ok: true as const, du_lieu: ch.admin } : ch.loiAdmin ? { ok: false as const, loi: ch.loiAdmin } : null;
-        const duocSua = !!(n.laAdmin || coQuyen(n, 'quan_tri') || coQuyen(n, 'kich_hoat') || n.phong_ban === 'ke_toan');
-        const duocDay = !!(n.laAdmin || coQuyen(n, 'quan_tri') || coQuyen(n, 'kich_hoat'));
+        const quyenDat = await quyenDatCauHinh(hd.org_id, n, hd.id);
+        const duocSua = !!(n.laAdmin || coQuyen(n, 'quan_tri') || coQuyen(n, 'kich_hoat') || n.phong_ban === 'ke_toan' || quyenDat.beautiful || quyenDat.admin);
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
-          <TabKhach macDinh={maChon ? 'sua_doi' : 'tong'} tabs={[
+          <TabKhach macDinh={tab || (maChon ? 'sua_doi' : 'tong')} tabs={[
             { id: 'tong', nhan: 'Tổng quan', noi: (<div className="flex flex-col gap-4">
               <h2 className="card-title mb-1">{hd.ten_khach} — HĐ {hd.so_hop_dong}{hd.ngay_ky ? ` ký ${new Date(hd.ngay_ky).toLocaleDateString('vi-VN')}` : ''}{' '}
                 <span className={`pill ${TT_HD[hd.trang_thai ?? 'hieu_luc']?.[1]}`}>{TT_HD[hd.trang_thai ?? 'hieu_luc']?.[0]}</span></h2>
@@ -103,8 +105,6 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
                 <div className="min-w-0">
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
                   {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} />}
-                  {ch.kh && <KeHoachCauHinh hdId={hd.id} kh={ch.kh} lienKet={!!hd.corporate_id} loiAdmin={ch.loiAdmin} loiBt={ch.loiBt}
-                    duocSua={duocSua} duocDay={duocDay} daKichHoat={hd.trang_thai === 'hieu_luc'} coBang={ch.coBang} nhat={ch.nhat} />}
                 </div>
                 <div className="max-w-[720px]">
                   <p className="label mb-1">Các phiên bản</p>
@@ -112,6 +112,11 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
                     <tr key={b.id}><td>v{b.phien_ban}</td><td>từ {b.hieu_luc_tu}</td><td className="text-[12px]">{b.ghi_chu}</td></tr>))}</tbody></table>
                 </div>
               </div>
+            </div>) },
+            { id: 'cau_hinh', nhan: 'Cấu hình Admin & Beautiful', noi: (<div>
+              {ch.kh ? <KeHoachCauHinh hdId={hd.id} kh={ch.kh} lienKet={!!hd.corporate_id} loiAdmin={ch.loiAdmin} loiBt={ch.loiBt}
+                    duocSua={duocSua} quyenDat={quyenDat} choGhiAdmin={choGhiAdmin()} daKichHoat={hd.trang_thai === 'hieu_luc'} coBang={ch.coBang} nhat={ch.nhat} />
+                : <div className="callout callout-high text-[12px] mt-3">Hợp đồng chưa có tham số máy: đọc hợp đồng trước.</div>}
             </div>) },
             { id: 'mau', nhan: 'Mẫu bảng kê', noi: (<KhoiMau hd={hd} n={n} />) },
             { id: 'sua_doi', nhan: 'Sửa đổi', noi: (<KhoiSuaDoi hd={hd} n={n} maChon={maChon} />) },

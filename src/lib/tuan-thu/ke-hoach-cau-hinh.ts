@@ -7,7 +7,8 @@
  *    (lưu ở tt_cau_hinh_sua, log ở tt_cau_hinh_nhat_ky). Dòng đã sửa tay thì dùng giá trị sửa tay thay cho giá trị theo hợp đồng.
  *  - Mục hợp đồng không quy định (VAT, ngày chốt kỳ, hạn hoá đơn, dịch vụ xe…): trống → theo mặc định; đang có → giữ nguyên.
  *  - Beautiful chỉ thêm phiên bản mới (không sửa, không xoá) nên khác hiện tại là "Cập nhật (phiên bản mới)".
- *    Admin chưa nối lệnh ghi (đã dò tên mutation, chưa thử trên staging): khác hiện tại là "Khác admin", người đặt tay trên admin.
+ *    Admin: ghi đè giá trị đang có (hợp đồng, công nợ, ngày xuất bảng kê); rebate / kỳ tạo gói riêng của khách rồi gán.
+ *    Số hợp đồng khác admin thì không đổi được (là khoá hợp đồng trên admin): "Khác: đặt tay".
  *  - Phí trên Beautiful là giá ĐÃ GỒM VAT phí; tham số hợp đồng là giá CHƯA VAT → nhân (1 + VAT).
  *  - Gói đối soát mặc định của admin (GOLD / DIAMOND) dùng chung cho hàng trăm khách: rebate riêng phải tạo gói riêng rồi gán.
  */
@@ -17,7 +18,7 @@ import type { CauHinhBeautiful, DichVuBt, DongPhiBt, NhomChietKhauBt, BacBt, Nga
 
 export type HanhDong = 'them_moi' | 'da_khop' | 'cap_nhat' | 'xung_dot' | 'mac_dinh' | 'giu_nguyen' | 'dien_tay';
 export const TEN_HANH_DONG: Record<HanhDong, string> = {
-  them_moi: 'Thêm mới', da_khop: 'Đã đúng', cap_nhat: 'Cập nhật (phiên bản mới)', xung_dot: 'Khác admin: đặt tay', mac_dinh: 'Theo mặc định', giu_nguyen: 'Giữ nguyên', dien_tay: 'Cần điền tay',
+  them_moi: 'Thêm mới', da_khop: 'Đã đúng', cap_nhat: 'Cập nhật', xung_dot: 'Khác: đặt tay', mac_dinh: 'Theo mặc định', giu_nguyen: 'Giữ nguyên', dien_tay: 'Cần điền tay',
 };
 /** Cách nhập khi sửa trực tiếp cột "Sẽ đặt". */
 export type KieuGiaTri = 'chu' | 'tien' | 'ngay_trong_thang' | 'so_ngay' | 'thang' | 'ngay' | 'chon' | 'phi' | 'bac' | 'nhom_ck';
@@ -39,6 +40,15 @@ export type GoiDay = {
   gia_phi: BodyGiaPhi | null;
   /** Lý do chưa đẩy được (thiếu giá trị, ngày hiệu lực sai…). Có lỗi thì nút đẩy bị khoá. */
   loi: string[];
+  /** Các lệnh ghi lên Admin (Corporate API); null = Admin không đổi. */
+  admin: GoiAdmin | null;
+  loi_admin: string[];
+};
+export type GoiAdmin = {
+  hop_dong?: { tao: boolean; id: string; thang: string; han_muc: number | null; tep: { url: string; ten: string }[] };
+  cong_no?: { tao: boolean; han_muc: number; no_toi_da: number; phat: { ty: number; ngay: number | null }; thuong: { ty: number; ngay: number | null } };
+  goi?: { ten: string; ma: 'D30' | 'D1530'; rebate: { tu: number; den: number | null; ty: number }[]; thay_goi_rieng: boolean };
+  ngay_xuat?: { hotel?: LoaiNgay; flight?: LoaiNgay };
 };
 export type KeHoach = { muc: MucKeHoach[]; dem: Record<HanhDong, number>; day: GoiDay };
 
@@ -260,7 +270,7 @@ export function lapKeHoach(ts: ThamSoHopDong, hd: DauVaoHopDong, admin: CauHinhA
     const chu = (v: any) => chuGiaTri(d.kieu, v, d.lua_chon);
     const coHien = d.hien != null && d.hien !== '';
     const hien_tai = coHien ? chu(d.hien) : 'Trống';
-    const khac: HanhDong = d.noi === 'Beautiful' ? 'cap_nhat' : (d.loai === 'hd' && d.khacLa) || 'xung_dot';
+    const khac: HanhDong = (d.loai === 'hd' && d.khacLa) || 'cap_nhat';
     let gia: any, theo: any, hanh: HanhDong, ghi = d.ghi_chu;
     if (d.loai === 'hd') {
       theo = d.dienTay ? null : d.moi;
@@ -287,7 +297,8 @@ export function lapKeHoach(ts: ThamSoHopDong, hd: DauVaoHopDong, admin: CauHinhA
 
   // ================= Admin =================
   const a = admin;
-  them({ khoa: 'admin.so_hop_dong', noi: 'Admin', nhom: 'Hợp đồng', truong: 'Số hợp đồng (Contract ID)', kieu: 'chu', loai: 'hd', hien: a?.so_hop_dong ?? null, moi: ts.so_hop_dong || null, bang: bangChu });
+  them({ khoa: 'admin.so_hop_dong', noi: 'Admin', nhom: 'Hợp đồng', truong: 'Số hợp đồng (Contract ID)', kieu: 'chu', loai: 'hd', hien: a?.so_hop_dong ?? null, moi: ts.so_hop_dong || null, bang: bangChu,
+    khacLa: 'xung_dot', ghi_chu: a?.so_hop_dong && !bangChu(a.so_hop_dong, ts.so_hop_dong) ? 'Số hợp đồng là khoá hợp đồng trên admin, không đổi được ở đây: sửa trên admin, hoặc sửa dòng này bằng số đang có để đặt các trường khác' : undefined });
   const thangHd = (hd.ngay_ky ?? '').slice(0, 7) || (hd.hieu_luc_tu ?? '').slice(0, 7) || null;
   them({ khoa: 'admin.thang_hop_dong', noi: 'Admin', nhom: 'Hợp đồng', truong: 'Ngày hợp đồng (tháng)', kieu: 'thang', loai: 'hd', hien: a?.hieu_luc_tu ?? null, moi: thangHd, bang: (x, y) => x === y,
     ghi_chu: hd.ngay_ky ? `Ghi ngày ký ${ngayChu(hd.ngay_ky)}` : 'Chưa có ngày ký: ghi ngày đầu tháng hiệu lực' });
@@ -303,13 +314,13 @@ export function lapKeHoach(ts: ThamSoHopDong, hd: DauVaoHopDong, admin: CauHinhA
   const ghiGoi = a?.goi ? `Đang ở gói ${a.goi.ten ?? ''} (${a.goi.ma ?? '?'})${a.goi.dung_chung ? ', gói mặc định dùng chung' : ', gói riêng'}` : undefined;
   them({ khoa: 'admin.ky', noi: 'Admin', nhom: 'Gói đối soát', truong: 'Kỳ đối soát', kieu: 'chon', lua_chon: KY_ADMIN, loai: 'hd', hien: a?.goi?.ma ?? null, moi: kyMa, bang: (x, y) => x === y,
     dienTay: kyMa ? undefined : 'Kỳ của hợp đồng không khớp D30 / D1530 có sẵn trên admin',
-    khacLa: goiChung ? 'them_moi' : 'xung_dot', ghi_chu: [ghiGoi, goiChung ? 'Tạo gói riêng cho khách rồi gán; không sửa gói dùng chung' : undefined].filter(Boolean).join('. ') || undefined });
+    khacLa: goiChung ? 'them_moi' : 'cap_nhat', ghi_chu: [ghiGoi, goiChung ? 'Tạo gói riêng cho khách rồi gán; không sửa gói dùng chung' : 'Tạo gói riêng mới rồi gán thay gói riêng cũ'].filter(Boolean).join('. ') || undefined });
 
   const ks = bacHd(ts, 'khach_san'), ve = bacHd(ts, 've_may_bay');
   const tachBac = ks.length > 0 && ve.length > 0 && !cungMoc(ks, ve);
   them({ khoa: 'admin.rebate', noi: 'Admin', nhom: 'Gói đối soát', truong: 'Bậc rebate', kieu: 'bac', loai: 'hd', hien: a?.goi ? (a.rebate ?? []) : null, moi: ks.length ? ks : ve, bang: (x, y) => cungMoc(x ?? [], y ?? []),
     dienTay: tachBac ? 'Admin chỉ có một bộ rebate chung, hợp đồng tách khách sạn và vé: chọn bộ ghi lên admin (Beautiful vẫn tách riêng)' : undefined,
-    khacLa: goiChung ? 'them_moi' : 'xung_dot', ghi_chu: goiChung ? 'Ghi vào gói riêng của khách; gói dùng chung giữ nguyên' : undefined });
+    khacLa: goiChung ? 'them_moi' : 'cap_nhat', ghi_chu: goiChung ? 'Ghi vào gói riêng của khách; gói dùng chung giữ nguyên' : undefined });
   const NGAY_KS = [{ gt: 'checkout', ten: 'Ngày trả phòng' }, { gt: 'booking', ten: 'Ngày đặt' }, { gt: 'checkin', ten: 'Ngày nhận phòng' }];
   const NGAY_VE = [{ gt: 'booking', ten: 'Ngày đặt' }, { gt: 'departure', ten: 'Ngày bay' }];
   const nbk = a?.ngay_bang_ke;
@@ -367,7 +378,7 @@ export function lapKeHoach(ts: ThamSoHopDong, hd: DauVaoHopDong, admin: CauHinhA
 
   // ---------------- Payload đẩy lên Beautiful ----------------
   const lay = (khoa: string) => muc.find((m) => m.khoa === khoa)!;
-  const doi = (m: MucKeHoach) => m.hanh_dong === 'them_moi' || m.hanh_dong === 'cap_nhat' || m.hanh_dong === 'mac_dinh';
+  const doi = (m: MucKeHoach) => m.hanh_dong === 'them_moi' || m.hanh_dong === 'cap_nhat' || m.hanh_dong === 'mac_dinh' || m.hanh_dong === 'xung_dot';
   const loi: string[] = [];
   const ghiChu = `Tuân thủ: theo hợp đồng ${hd.so_hop_dong || ts.so_hop_dong || ''}`.trim();
   const corp = hd.corporate_id ?? '';
@@ -408,7 +419,39 @@ export function lapKeHoach(ts: ThamSoHopDong, hd: DauVaoHopDong, admin: CauHinhA
   if ((ky || gia_phi) && !corp) loi.push('Hợp đồng chưa liên kết corporate_id.');
   if ((ky || gia_phi) && !bt) loi.push('Chưa đọc được cấu hình hiện tại trên Beautiful: không đẩy để tránh ghi sai.');
 
+  // ---------------- Lệnh ghi lên Admin ----------------
+  const loi_admin: string[] = [];
+  let goiAdmin: GoiAdmin | null = null;
+  const nhomDoi = (ks: string[]) => ks.map(lay).some(doi);
+  const gt = (k: string) => lay(k).gia_tri;
+  if (a) {
+    const g: GoiAdmin = {};
+    if (nhomDoi(['admin.so_hop_dong', 'admin.thang_hop_dong', 'admin.han_muc'])) {
+      const id = gt('admin.so_hop_dong'), th = gt('admin.thang_hop_dong');
+      if (lay('admin.so_hop_dong').hanh_dong === 'xung_dot') loi_admin.push('Hợp đồng: số hợp đồng khác admin, không đổi được ở đây.');
+      else if (!id || !th) loi_admin.push('Hợp đồng: thiếu số hợp đồng hoặc tháng hợp đồng.');
+      else g.hop_dong = { tao: !a.so_hop_dong, id: a.so_hop_dong ?? id, thang: th, han_muc: gt('admin.han_muc'), tep: a.tep ?? [] };
+    }
+    if (nhomDoi(['admin.han_muc_cong_no', 'admin.no_toi_da'])) {
+      const hm = gt('admin.han_muc_cong_no'), nt = gt('admin.no_toi_da');
+      if (hm == null || nt == null) loi_admin.push('Công nợ: thiếu hạn mức công nợ hoặc nợ tối đa.');
+      else g.cong_no = { tao: !a.cong_no, han_muc: hm, no_toi_da: nt, phat: a.phat ?? { ty: 0, ngay: 0 }, thuong: a.thuong ?? { ty: 0, ngay: 0 } };
+    }
+    if (nhomDoi(['admin.ky', 'admin.rebate'])) {
+      const ma = gt('admin.ky'), rb = gt('admin.rebate');
+      if (ma !== 'D30' && ma !== 'D1530') loi_admin.push('Gói đối soát: chưa chọn kỳ (D30 / D1530).');
+      else if (!Array.isArray(rb)) loi_admin.push('Gói đối soát: chưa có bậc rebate (bấm Sửa để chọn).');
+      else g.goi = { ten: `${a.ten_hien_thi || hd.ten_khach || a.ten || corp} - ${ma}`.slice(0, 120), ma, rebate: rb, thay_goi_rieng: !!a.goi && !a.goi.dung_chung };
+    }
+    const nx: GoiAdmin['ngay_xuat'] = {};
+    if (doi(lay('admin.ngay_ks')) && gt('admin.ngay_ks')) nx.hotel = gt('admin.ngay_ks');
+    if (doi(lay('admin.ngay_ve')) && gt('admin.ngay_ve')) nx.flight = gt('admin.ngay_ve');
+    if (nx.hotel || nx.flight) g.ngay_xuat = nx;
+    if (Object.keys(g).length) goiAdmin = g;
+  } else if (muc.some((m) => m.noi === 'Admin' && doi(m)) && corp) loi_admin.push('Chưa đọc được cấu hình hiện tại trên Admin: không ghi để tránh ghi sai.');
+  if (goiAdmin && !corp) loi_admin.push('Hợp đồng chưa liên kết corporate_id.');
+
   const dem = { them_moi: 0, da_khop: 0, cap_nhat: 0, xung_dot: 0, mac_dinh: 0, giu_nguyen: 0, dien_tay: 0 } as Record<HanhDong, number>;
   for (const m of muc) if (m.khoa !== 'bt.hieu_luc_tu') dem[m.hanh_dong]++;
-  return { muc, dem, day: { ky, gia_phi, loi } };
+  return { muc, dem, day: { ky, gia_phi, loi, admin: goiAdmin, loi_admin } };
 }

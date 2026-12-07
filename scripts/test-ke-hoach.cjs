@@ -67,4 +67,21 @@ const g7=tim(k7,"bt.chiet_khau").gia_tri[0];
 ok(g7.services.join()==="hotel,flight" && g7.tiers.length===2 && g7.tiers[1].from===500e6 && g7.tiers[1].rates.hotel===0.01 && g7.tiers[1].rates.flight===0.002,"tổng chi tiêu: một nhóm KS + vé, bậc ghép");
 ok(tim(k7,"admin.rebate").hanh_dong==="dien_tay","bậc KS ≠ bậc vé → admin cần chọn tay");
 ok(K.cungMoc([{tu:100e6,den:200e6,ty:0.01}],[{tu:100e6+1,den:200e6,ty:0.01}]),"mốc lệch 1đ vẫn coi là cùng mốc");
+
+// 7) Lệnh ghi Admin
+ok(k1.day.admin && k1.day.admin.hop_dong.tao===true && k1.day.admin.hop_dong.id==="TEST/2026" && k1.day.admin.hop_dong.thang==="2026-12","admin chưa có hợp đồng → tạo hợp đồng (số HĐ, tháng ký)");
+ok(k1.day.admin.goi && k1.day.admin.goi.ma==="D30" && k1.day.admin.goi.thay_goi_rieng===false,"admin gói dùng chung D1530, hợp đồng 1 kỳ → tạo gói riêng D30");
+ok(k1.day.admin.ngay_xuat && k1.day.admin.ngay_xuat.hotel==="checkout" && k1.day.admin.ngay_xuat.flight==="booking","admin chưa cấu hình ngày xuất → đặt mặc định");
+ok(k1.day.loi_admin.length===0,"DN mới: không có lỗi ghi admin");
+const adminDung={...adminMoi,so_hop_dong:"TEST/2026",hieu_luc_tu:"2026-12",han_muc_thang:300e6,cong_no:{han_muc_thang:300e6,no_toi_da:300e6},phat:{ty:0,ngay:0},thuong:{ty:0,ngay:0},
+  goi:{ten:"RIENG",ma:"D30",dung_chung:false},rebate:[{tu:20e6,den:100e6,ty:0.005},{tu:100e6,den:null,ty:0.01}],ngay_bang_ke:{hotel:"checkout",flight:"booking",tu_admin:{hotel:true,flight:true}},tep:[]};
+const k8=K.lapKeHoach(TS,HD,adminDung,BT_TRONG,{},"2026-12-07");
+ok(k8.day.admin===null,"admin đã đúng → không có lệnh ghi");
+const k9=K.lapKeHoach({...TS,han_muc_thang:500e6},HD,{...adminDung,tep:[{url:"u",ten:"hd.pdf"}]},BT_TRONG,{},"2026-12-07");
+ok(k9.day.admin && k9.day.admin.hop_dong.tao===false && k9.day.admin.hop_dong.han_muc===500e6 && k9.day.admin.hop_dong.tep.length===1 && !k9.day.admin.goi,"hạn mức khác → sửa hợp đồng (giữ file), không đụng gói");
+ok(k9.day.admin.cong_no && k9.day.admin.cong_no.tao===false && k9.day.admin.cong_no.han_muc===500e6,"hạn mức công nợ khác → sửa công nợ");
+const k10=K.lapKeHoach({...TS,so_hop_dong:"MOI/2027"},HD,adminDung,BT_TRONG,{},"2026-12-07");
+ok(tim(k10,"admin.so_hop_dong").hanh_dong==="xung_dot" && k10.day.loi_admin.some(x=>/số hợp đồng khác/.test(x)),"số hợp đồng khác admin → không ghi, báo đặt tay");
+const k11=K.lapKeHoach({...TS,so_hop_dong:"MOI/2027"},HD,adminDung,BT_TRONG,{"admin.so_hop_dong":{gia_tri:"TEST/2026",nguoi_email:"a",luc:"x"}},"2026-12-07");
+ok(k11.day.loi_admin.length===0,"sửa tay số hợp đồng bằng số đang có → hết lỗi");
 console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;

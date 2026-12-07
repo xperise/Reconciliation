@@ -14,6 +14,7 @@ const BANG: Bang[] = [
   { bang: 'tt_quorum_loai_khach', nhan: 'Chuỗi duyệt đổi tham số riêng của khách', khoa: ['org_id', 'hop_dong_id', 'loai'], cot: [{ ten: 'cap', kieu: 'cap' }] },
   { bang: 'tt_chinh_sach_quy_tac', nhan: 'Chính sách sửa quy tắc', khoa: ['id'], cot: [{ ten: 'cap', kieu: 'cap' }, { ten: 'nguoi_gia_tri', kieu: 'nguoi_gia_tri' }] },
   { bang: 'tt_chinh_sach_kich_hoat', nhan: 'Chính sách kích hoạt', khoa: ['id'], cot: [{ ten: 'nguoi_gia_tri', kieu: 'nguoi_gia_tri' }] },
+  { bang: 'tt_chinh_sach_dat_cau_hinh', nhan: 'Chính sách đặt cấu hình Beautiful / Admin', khoa: ['id'], cot: [{ ten: 'nguoi_gia_tri', kieu: 'nguoi_gia_tri' }] },
   { bang: 'tt_chinh_sach_quy_tac_chung', nhan: 'Chính sách quy tắc chung', khoa: ['org_id', 'loai'], cot: [{ ten: 'cap', kieu: 'cap' }, { ten: 'sua_truc_tiep', kieu: 'cap' }] },
   { bang: 'tt_agent_chung_chuoi', nhan: 'Chuỗi duyệt agent dùng chung', khoa: ['org_id', 'ma'], cot: [{ ten: 'cap', kieu: 'cap' }] },
 ];

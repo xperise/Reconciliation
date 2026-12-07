@@ -249,3 +249,37 @@ export async function thuChinhSachQuyTac(quyTacId: string, nguoiId: string): Pro
     return { ok: true, kq: { quyTac: { ma: (qt as any).ma, phong: tenPhong((qt as any).phong_ban), khach: hd?.ma_khach ?? '', hdHieuLuc: hieuLuc }, nguoi: { ten: tenNguoi(nguoiId), phong: tenPhong(phong), laAdmin }, hanhDong: out } };
   } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
 }
+
+const CAN_SQL_101 = 'Cần chạy SQL 101 (101_tuan_thu_ai_dat_cau_hinh.sql) trên Supabase.';
+
+/** Thêm phòng hoặc người được bấm "Đặt lên Beautiful" / "Đặt lên Admin" (mặc định, hoặc riêng một khách). */
+export async function themChinhSachDatCauHinh(noi: 'beautiful' | 'admin' | 'ca_hai', hopDongId: string | null, nguoiLoai: 'phong' | 'nguoi', giaTri: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    if (!giaTri) throw new Error('Chọn phòng hoặc người.');
+    const org = await toChucHienTai();
+    const sb = supabaseAdmin();
+    const cacNoi = noi === 'ca_hai' ? ['beautiful', 'admin'] : [noi];
+    const { data: co, error: e1 } = await sb.from('tt_chinh_sach_dat_cau_hinh').select('noi, hop_dong_id').eq('org_id', org).eq('nguoi_loai', nguoiLoai).eq('nguoi_gia_tri', giaTri);
+    if (e1) throw new Error(/does not exist|schema cache/i.test(e1.message) ? CAN_SQL_101 : e1.message);
+    const moi = cacNoi.filter((x) => !((co ?? []) as any[]).some((c) => c.noi === x && (c.hop_dong_id ?? null) === (hopDongId || null)));
+    if (!moi.length) return { ok: true, thongBao: 'Đã có sẵn.' };
+    const { error } = await sb.from('tt_chinh_sach_dat_cau_hinh').insert(moi.map((x) => ({ org_id: org, noi: x, hop_dong_id: hopDongId || null, nguoi_loai: nguoiLoai, nguoi_gia_tri: giaTri })));
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.them_chinh_sach_dat_cau_hinh', entity: 'tt_chinh_sach_dat_cau_hinh', entityId: hopDongId ?? 'mac-dinh', after: { noi: moi, nguoiLoai, giaTri } });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã thêm.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}
+
+export async function xoaChinhSachDatCauHinh(id: string): Promise<KQ> {
+  try {
+    const n = await admin();
+    const org = await toChucHienTai();
+    const { error } = await supabaseAdmin().from('tt_chinh_sach_dat_cau_hinh').delete().eq('org_id', org).eq('id', id);
+    if (error) throw new Error(error.message);
+    await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.xoa_chinh_sach_dat_cau_hinh', entity: 'tt_chinh_sach_dat_cau_hinh', entityId: id });
+    revalidatePath('/tuan-thu/cau-hinh');
+    return { ok: true, thongBao: 'Đã gỡ.' };
+  } catch (e) { return { ok: false, loi: e instanceof Error ? e.message : String(e) }; }
+}

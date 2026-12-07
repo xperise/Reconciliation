@@ -19,7 +19,8 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `corporate-api.ts`, `admin-session.ts`, `khach-tu-admin.ts`: lấy công ty và hợp đồng từ admin
 - `statement-sync.ts`, `statement-map.ts`, `statement-loc.ts`: lấy statement từ Beautiful, chia theo khách
 - `beautiful-api.ts` / `beautiful-kieu.ts`: điều khoản doanh nghiệp trên Beautiful (kỳ & hoá đơn, phí, chiết khấu; đọc + thêm phiên bản)
-- `ke-hoach-cau-hinh.ts` (thuần), `ke-hoach-server.ts`: Quy trình A — cấu hình Admin và Beautiful (Hiện tại / Sẽ đặt, sửa tay có log, đặt lên Beautiful)
+- `ke-hoach-cau-hinh.ts` (thuần), `ke-hoach-server.ts`: Quy trình A — cấu hình Admin và Beautiful (Hiện tại / Sẽ đặt, sửa tay có log, đặt lên Beautiful / Admin)
+- `quyen-dat-cau-hinh.ts`: ai được bấm Đặt lên Beautiful / Admin (chính sách SQL 101)
 
 ## Duyệt và chính sách
 - `cau-hinh.ts`, `cau-hinh-db.ts`: chuỗi bước duyệt bảng kê (mặc định của tổ chức, riêng theo khách — SQL 87)
