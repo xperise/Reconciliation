@@ -4,7 +4,7 @@ import { docCauHinhQuyTrinh } from './cau-hinh-db';
 /**
  * Ai kích hoạt được hợp đồng — cùng luật với `kichHoatHopDong`:
  * chính sách kích hoạt riêng của khách thắng mặc định (`tt_chinh_sach_kich_hoat`, phòng hoặc người cụ thể);
- * không có chính sách → role có cờ kích hoạt + người có quyền `kich_hoat`; vẫn trống → phòng CEO.
+ * không có chính sách → role có cờ kích hoạt + người có quyền `kich_hoat`; vẫn trống → không báo ai.
  * Dùng để báo "hợp đồng đã đọc xong, chờ kích hoạt".
  */
 export async function nguoiNhanKichHoat(org: string, hopDongId: string): Promise<{ phongs: string[]; nguoiIds: string[] }> {
@@ -22,6 +22,5 @@ export async function nguoiNhanKichHoat(org: string, hopDongId: string): Promise
     const { data: q } = await sb.from('tt_quyen').select('user_id').eq('org_id', org).eq('quyen', 'kich_hoat');
     nguoiIds = ((q ?? []) as any[]).map((x) => x.user_id as string);
   }
-  if (!phongs.length && !nguoiIds.length) phongs = ['ceo'];
   return { phongs: Array.from(new Set(phongs)), nguoiIds: Array.from(new Set(nguoiIds)) };
 }

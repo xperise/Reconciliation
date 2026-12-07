@@ -19,7 +19,7 @@ export function KichHoatChinhSach({ ds, phongs, nguoi, khach }: { ds: Dong[]; ph
     <section className="card card-pad flex flex-col gap-4">
       <div>
         <h2 className="card-title mb-1">Ai được kích hoạt hợp đồng</h2>
-        <p className="text-[12px] text-[var(--ink-3)]">Chọn phòng hoặc người. Có chính sách riêng cho khách thì theo chính sách riêng; không có thì theo mặc định; không có gì thì theo quyền cũ (phòng có cờ kích hoạt, người có quyền kích hoạt; vẫn trống thì CEO). Admin luôn kích hoạt được. Agent đọc xong hợp đồng thì báo (chuông + email) đúng những người / phòng này.</p>
+        <p className="text-[12px] text-[var(--ink-3)]">Chọn phòng hoặc người. Có chính sách riêng cho khách thì theo chính sách riêng; không có thì theo mặc định; không có gì thì theo quyền cũ (phòng có cờ kích hoạt, người có quyền kích hoạt). Admin luôn kích hoạt được. Agent đọc xong hợp đồng thì báo (chuông + email) đúng những người / phòng này.</p>
       </div>
       {msg && <div className={`text-[12.5px] ${msg.ok ? '' : 'text-[var(--red)]'}`}>{msg.text}</div>}
       {ds.length === 0 ? <div className="text-[12.5px] text-[var(--ink-3)]">Chưa có chính sách kích hoạt riêng.</div> : (

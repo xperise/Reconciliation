@@ -127,4 +127,4 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 5. Agent gợi ý → "Các lần chạy gần đây" (cần đã có lần chạy) và "Skill của phòng": hiện danh sách gợi ý kèm lý do, không nhắc tên khách; Thêm → mở form điền sẵn → Lưu; Bỏ qua → ẩn.
 6. Tạo lần chạy → agent rà soát: kết luận dựa trên điều khoản + tham số + quy tắc chung của phòng (hỏi agent "quy tắc chung nào áp cho phòng tôi?" → liệt kê đúng bộ chung).
 7. Hợp đồng đã kích hoạt → Sửa đổi: ô "Mục cần sửa" có Chiết khấu, Phí dịch vụ, Tài khoản, Hạn mức, Kỳ, Định mức, Điều khoản khác, hiện "Đang áp dụng" theo tham số; gửi đề xuất được.
-8. Chính sách kích hoạt mặc định = người K (không phải CEO) → đọc lại một hợp đồng → K nhận chuông + email "đã đọc xong — chờ kích hoạt", CEO không nhận. Xoá chính sách → CEO nhận lại.
+8. Chính sách kích hoạt mặc định = người K (không phải CEO) → đọc lại một hợp đồng → K nhận chuông + email "đã đọc xong — chờ kích hoạt", CEO không nhận. Xoá chính sách và không phòng / người nào có quyền kích hoạt → không ai nhận (không tự gửi CEO).

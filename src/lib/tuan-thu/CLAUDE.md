@@ -44,7 +44,7 @@ _Cập nhật: 07/12/2026 · migration mới nhất 99 (90–99 chưa chạy tr�
   - Quy tắc chung: admin tự đặt (thêm / sửa / xoá trực tiếp) + Agent gợi ý từ các lần chạy gần đây hoặc theo skill phòng. Bỏ luồng đề xuất / duyệt / nâng lên chung.
   - Sửa đổi sau kích hoạt chọn mục tham số / điều khoản (`muc-sua-doi.ts`) thay vì quy tắc; hợp đồng cũ vẫn nhận mã quy tắc cũ.
   - Cảnh báo SP-02 / DM-04 ở `kiem.ts` bỏ chữ VCB cứng.
-  - Đọc xong hợp đồng báo người kích hoạt theo Chính sách kích hoạt (`nguoi-kich-hoat.ts` `nguoiNhanKichHoat`: chính sách riêng của khách → mặc định → role có cờ kích hoạt + quyền `kich_hoat` → CEO; bỏ người ngưng, không báo trùng).
+  - Đọc xong hợp đồng báo người kích hoạt theo Chính sách kích hoạt (`nguoi-kich-hoat.ts` `nguoiNhanKichHoat`: chính sách riêng của khách → mặc định → role có cờ kích hoạt + quyền `kich_hoat`; không có ai thì không báo — không tự gửi CEO; bỏ người ngưng, không báo trùng).
 - **04/12/2026:**
   - Việc của tôi nhanh hơn: các nhóm việc đọc song song; đề xuất sửa quy tắc / agent chung / đổi tham số / quy tắc chung đọc quyết định kèm đề xuất (một truy vấn), thành viên phòng, admin và email → id nhớ trong lượt dựng trang (`nguoi-ngung.ts`, `duyet-luong.ts`) thay vì truy vấn cho từng đề xuất; chuỗi duyệt riêng của khách đọc song song.
   - Gom duyệt về Việc của tôi: thêm tab Quy tắc chung, Agent chung, Đổi tham số (chỉ hiện khi có đề xuất liên quan) với nút Đồng ý / Không đồng ý / Trả về / Sửa và gửi lại ngay tại chỗ (dùng lại `DuyetChung`, `DeXuatRow`, `DuyetSuaDoi` / `GuiLaiSuaDoi`). Việc trong tab Việc cần làm trỏ thẳng vào tab đó (nút Duyệt). Đổi tham số duyệt theo phòng (không chuỗi) cũng duyệt được ở đây. `deXuatAgentChoToi` chuyển khỏi file 'use server' sang `agent/du-lieu.ts`. Không có migration mới.

@@ -151,7 +151,7 @@ export async function docHopDong(hopDongId: string) {
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);
     if (r2.error) throw new Error(r2.error.message);
     {
-      // Báo người kích hoạt được hợp đồng này theo Chính sách kích hoạt (không có chính sách → role kích hoạt / quyền kich_hoat → CEO)
+      // Báo người kích hoạt được hợp đồng này theo Chính sách kích hoạt (không có chính sách → role kích hoạt / quyền kich_hoat; không ai → không báo)
       const { thongBaoPhong, thongBaoNguoi } = await import('./thong-bao');
       const { nguoiNhanKichHoat } = await import('./nguoi-kich-hoat');
       const { phongs, nguoiIds } = await nguoiNhanKichHoat(hd.org_id, hopDongId);
