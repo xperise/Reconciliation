@@ -151,8 +151,22 @@ export async function docHopDong(hopDongId: string) {
     if (nhatKyAgent.length) await sb.from('tt_tham_so_nhat_ky').insert(nhatKyAgent);
     if (r2.error) throw new Error(r2.error.message);
     {
-      const { thongBaoPhong } = await import('./thong-bao');
-      await thongBaoPhong(hd.org_id, ['ceo'], { tieuDe: `Hợp đồng ${hd.ma_khach ?? ''} đã đọc xong — chờ kiểm tham số và kích hoạt`, noiDung: 'Mở hợp đồng, kiểm tham số máy rồi kích hoạt.', lienKet: `/tuan-thu/quy-tac/${hopDongId}`, entity: 'tt_hop_dong', entityId: hopDongId });
+      // Báo người kích hoạt được hợp đồng này theo Chính sách kích hoạt (không có chính sách → role kích hoạt / quyền kich_hoat → CEO)
+      const { thongBaoPhong, thongBaoNguoi } = await import('./thong-bao');
+      const { nguoiNhanKichHoat } = await import('./nguoi-kich-hoat');
+      const { phongs, nguoiIds } = await nguoiNhanKichHoat(hd.org_id, hopDongId);
+      const viec = { tieuDe: `Hợp đồng ${hd.ma_khach ?? ''} đã đọc xong — chờ kiểm tham số và kích hoạt`, noiDung: 'Mở hợp đồng, kiểm tham số máy rồi kích hoạt.', lienKet: `/tuan-thu/quy-tac/${hopDongId}`, entity: 'tt_hop_dong', entityId: hopDongId };
+      await thongBaoPhong(hd.org_id, phongs, viec);
+      if (nguoiIds.length) {
+        // Người đã nhận qua phòng thì không báo lần hai
+        const [{ data: tv }, { data: pf }] = await Promise.all([
+          sb.from('tt_thanh_vien').select('user_id, phong_ban').eq('org_id', hd.org_id).in('user_id', nguoiIds),
+          sb.from('profiles').select('id, email').in('id', nguoiIds),
+        ]);
+        const ngung = await (await import('./nguoi-ngung')).nguoiNgung(hd.org_id);
+        const daNhan = new Set([...((tv ?? []) as any[]).filter((t) => phongs.includes(t.phong_ban)).map((t) => t.user_id as string), ...Array.from(ngung)]);
+        await thongBaoNguoi(((pf ?? []) as any[]).filter((p) => !daNhan.has(p.id)).map((p) => ({ id: p.id, email: p.email ?? null })), viec);
+      }
     }
     await sb.from('tt_hop_dong').update({ trang_thai: 'cho_chot', tom_tat_dieu_khoan: chung.tom_tat_dieu_khoan ?? null,
       cau_hoi_mo: chung.cau_hoi_mo ?? [], ...(chung.ngay_ky && !hd.ngay_ky ? { ngay_ky: chung.ngay_ky } : {}) }).eq('id', hopDongId);
