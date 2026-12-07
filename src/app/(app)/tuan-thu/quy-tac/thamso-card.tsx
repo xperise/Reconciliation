@@ -353,9 +353,9 @@ export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, s
           : (deXuat && soKhac > 0 && <button className="btn btn-sm btn-primary" onClick={async () => { const r = await chapNhanDeXuatThamSo(hdId, 'tat_ca'); setThongBao(r.ok ? (r.thongBao ?? 'Xong.') : r.loi); location.reload(); }}>Chấp nhận {soKhac} mục khác đề xuất</button>)}
       </div>
       {thongBao && <div className="text-[12px]">{thongBao}</div>}
-      <div className="rounded-[var(--r-sm)] border border-[var(--line)] overflow-hidden">
+      <div className="rounded-[var(--r-sm)] border border-[var(--line)] overflow-x-auto">
         <table className="tbl text-[12px]">
-          <thead><tr><th style={{ width: '24%' }}>Mục</th><th>Bản nháp</th><th>Agent đề xuất</th><th style={{ width: '110px' }}>Trạng thái</th><th style={{ width: '150px' }}></th></tr></thead>
+          <thead><tr><th style={{ width: '16%' }}>Mục</th><th>Bản nháp</th><th>Agent đề xuất</th><th style={{ width: '110px' }}>Trạng thái</th><th style={{ width: '150px' }}></th></tr></thead>
           <tbody>{khoa.map((k) => {
             const diff = khac(k);
             const tt = diff ? 'Khác đề xuất' : suaTay.has(k) ? 'Đã sửa tay' : 'Khớp';

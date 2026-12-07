@@ -125,14 +125,15 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
               {(n.phong_ban === 'ceo' || n.laAdmin) && <div className="mt-3"><TuGuiKhach id={hd.id} tuGui={!!hd.tu_gui} daKiemDinh={!!hd.tu_gui_kiem_dinh_luc} /></div>}
             </div>) },
             { id: 'tham_so', nhan: 'Tham số & phiên bản', noi: (<div className="flex flex-col gap-4">
-              <div className="grid gap-4 md:grid-cols-2 mt-4">
-                <div>
+              {/* Bảng tham số rộng (bản nháp, agent đề xuất, admin, sheet, nút): chiếm cả chiều ngang; phiên bản xếp bên dưới */}
+              <div className="flex flex-col gap-6 mt-4">
+                <div className="min-w-0">
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
                   {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} sheet={sheet} />}
                   {hienHanh && <KeHoachCauHinh hdId={hd.id} kh={lapKeHoach(hienHanh.tham_so ?? {}, hd, admin?.ok ? admin.du_lieu : null, sheet?.ok ? sheet.du_lieu : null)}
                     lienKet={!!hd.corporate_id} loiAdmin={admin && !admin.ok ? admin.loi : null} loiSheet={sheet && !sheet.ok ? sheet.loi : null} />}
                 </div>
-                <div>
+                <div className="max-w-[720px]">
                   <p className="label mb-1">Các phiên bản</p>
                   <table className="tbl"><tbody>{(bo ?? []).map((b: any) => (
                     <tr key={b.id}><td>v{b.phien_ban}</td><td>từ {b.hieu_luc_tu}</td><td className="text-[12px]">{b.ghi_chu}</td></tr>))}</tbody></table>
