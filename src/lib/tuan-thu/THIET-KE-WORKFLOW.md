@@ -70,6 +70,8 @@ Thêm hai nguyên tắc vận hành đã đúc kết từ Tuân thủ:
 
 ## 2b. Mô hình tham chiếu: nền tảng làm việc "người + agent" (theo ảnh chụp màn hình 07/12/2026)
 
+> **Chỉ tham khảo cấu trúc giao diện** (điều hướng, cách sắp các khối). Không phải phạm vi làm ngay; thứ tự làm bắt đầu từ mục 3.
+
 Sản phẩm tham chiếu là một nền tảng chat doanh nghiệp, trong đó **agent là thành viên ngang hàng với người**. Thiết kế này **mượn cách tổ chức** của nó; giao diện, tên gọi và nhận diện là của mình.
 
 ### 2b.1 Các khối của nền tảng tham chiếu → áp dụng vào sản phẩm
@@ -122,95 +124,381 @@ Mỗi ô "Bước" là một cặp **skill của agent + vai trò người**, kh
 
 ---
 
-## 3. Hành trình A — Admin khởi tạo workflow
+## 3. Hành trình A — Admin khởi tạo workflow (đặc tả chi tiết)
 
-Persona: CEO hoặc admin công ty, vào website lần đầu.
+> Mục đang làm trước. Bố cục màn hình dùng khung ở mục 6: thanh điều hướng dọc bên trái, nội dung giữa, bảng phụ bên phải khi cần. Mục 2b chỉ để tham khảo cấu trúc giao diện.
 
-### A1. Đăng nhập lần đầu → màn "Bạn đang gặp vấn đề gì?"
-- Một ô nhập tự do và các **gợi ý chip**: "Thu thiếu tiền so với hợp đồng" · "Bảng kê gửi chậm" · "Cấu hình giá sai trên hệ thống" · "Duyệt chi phí công tác".
-- Có lối tắt **"Vào thẳng marketplace"** (sheet: _Jump directly_).
-- AI đọc mô tả và trả về:
-  - tóm tắt vấn đề;
-  - ước lượng mức thiệt hại, nếu người dùng nhập số khách và doanh thu;
-  - **1 workflow đề xuất** và 2 phương án khác, kèm lý do.
-- Có thể **so với công ty cùng ngành, cùng quy mô**, vd. "các công ty travel 500–1.000 khách thường dùng mẫu này". Giai đoạn đầu dùng số liệu do xperise soạn, chưa lấy từ khách thật.
+### 3.0 Phạm vi và kết quả
 
-### A2. Marketplace workflow
-Mỗi thẻ mẫu hiển thị:
-- tên, tác giả (chuyên gia / xperise), số công ty đang dùng;
-- **sơ đồ chặng → bước**;
-- chế độ mỗi bước (người / agent / cả hai);
-- các vai trò cần có;
-- agent gợi ý cho từng vai trò;
-- **chi phí AI ước tính mỗi tháng**, theo số khách × số kỳ × mô hình;
-- thời gian thiết lập ước tính.
+| | |
+|---|---|
+| **Persona** | Admin tổ chức: CEO, CFO hoặc người đầu tiên đăng ký. Biết nghiệp vụ, không rành kỹ thuật. Có khoảng 15–30 phút. |
+| **Đầu vào** | Một tài khoản đăng nhập được. Có thể đã có hoặc chưa có tổ chức. |
+| **Kết quả khi xong** | Tổ chức có workflow "Hợp đồng & Bảng kê" ở trạng thái `dang_chay`. Mọi vai trò đều có người giữ: người được mời, hoặc admin giữ tạm. Email mời đã gửi. Admin thấy bảng tiến độ thiết lập. |
+| **Không thuộc mục 3** | Người được mời tự thiết lập vai trò (mục 4). Chạy hợp đồng / bảng kê (mục 5). |
+| **Thời gian mục tiêu** | ≤ 10 phút với đường ngắn nhất: dùng mẫu, không tuỳ biến, bỏ qua quy tắc. |
 
-Mở chi tiết mẫu "Hợp đồng & Bảng kê":
+### 3.1 Sơ đồ luồng
 
 ```
-Chặng 1 · Up hợp đồng
-  1.1 Kế toán tải hợp đồng           [người]           agent: Đọc hợp đồng (trích tham số)
-  1.2 Phòng nghiệp vụ duyệt tham số   [người + agent]   agent: Demand / Supply
-  1.3 Kích hoạt                       [người]           quyền kích hoạt
-Chặng 2 · Set Beautiful / Admin
-  2.1 So sánh hiện tại ↔ tham số      [agent]           agent: Cấu hình
-  2.2 Sửa và duyệt cột "Sẽ đặt"       [người + agent]
-  2.3 Đặt lên Beautiful / Admin       [người]           từng công ty, có nhật ký
-Chặng 3 · Gửi bảng kê (mỗi kỳ)
-  3.1 Kế toán nộp bảng kê             [người]           app tự sửa + kiểm
-  3.2 CAO agent → CAO                 [người + agent]
-  3.3 Head of Demand agent → HoD      [người + agent]
-  3.4 CEO agent → CEO                 [người + agent]   (bỏ qua khi khách đủ điều kiện tự gửi)
-  3.5 Gửi khách                       [hệ thống]
+            ┌──────────────┐
+ Đăng nhập →│ A0 Tổ chức   │ (chỉ khi chưa có tổ chức)
+            └──────┬───────┘
+                   ▼
+            ┌──────────────┐   "Vào thẳng marketplace"
+            │ A1 Vấn đề    │──────────────────────────┐
+            └──────┬───────┘                          │
+                   ▼ (AI gợi ý 1 + 2 phương án)       ▼
+            ┌──────────────┐                   ┌──────────────┐
+            │ A2 Chi tiết  │◄──────────────────│ A2 Marketplace│
+            │    mẫu       │                   └──────────────┘
+            └──┬────────┬──┘
+     Dùng mẫu  │        │ Tuỳ biến trước
+               │        ▼
+               │  ┌──────────────┐
+               │  │ A3 Tuỳ biến  │
+               │  └──────┬───────┘
+               ▼         ▼
+            ┌──────────────┐
+            │ A4 Vai trò   │  mời người · chọn agent · "để người được mời tự chọn"
+            └──────┬───────┘
+                   ▼
+            ┌──────────────┐
+            │ A5 Thiết lập │  thông tin chung · kết nối · mô hình & trần chi phí   (Bỏ qua được)
+            └──────┬───────┘
+                   ▼
+            ┌──────────────┐
+            │ A6 Kiểm tra  │── lỗi chặn ──► quay lại bước tương ứng
+            │  & kích hoạt │
+            └──────┬───────┘
+                   ▼ gửi email mời · tạo việc · đăng bảng tin
+            ┌──────────────┐
+            │ A7 Tiến độ   │  theo dõi ai đã nhận lời / sẵn sàng
+            └──────────────┘
 ```
 
-Nút: **Dùng mẫu này** · **Tuỳ biến trước khi dùng**.
+**Thanh tiến trình.** Mọi màn A1–A6 có thanh bước ở đầu trang: _Vấn đề › Chọn workflow › (Tuỳ biến) › Vai trò › Thiết lập › Kích hoạt_.
+- Bấm quay lại bước trước được, không mất dữ liệu.
+- **Lưu nháp tự động** sau mỗi thay đổi.
+- Thoát ra rồi vào lại thì trang chủ hiện thẻ **"Tiếp tục thiết lập workflow (bước 3/5)"**.
 
-### A3. Tuỳ biến (tuỳ chọn)
-- Kéo thả bước; đổi chế độ người/agent; thêm hoặc bỏ bước duyệt; đặt điều kiện chạy (vd. chỉ khi tổng > 500 triệu).
-- Bộ kiểm hợp lệ báo lỗi:
-  - bước duyệt không có ai;
-  - chặng cuối không có bước gửi;
-  - bước bắt buộc "người + agent" mà thiếu một bên.
-- Lưu thành **workflow của công ty, phiên bản 1**.
+### 3.2 Trạng thái của một workflow đang thiết lập
 
-### A4. Mời người và agent, gán vai trò
-Màn có một bảng: **Vai trò → Người → Agent**.
+```
+nhap ──chọn mẫu──► da_chon_mau ──lưu vai trò──► da_gan_vai_tro ──qua kiểm tra──► san_sang
+  ▲                                                                                │ Kích hoạt
+  └──────────────── Huỷ bản nháp (xoá) ◄──────────── bất kỳ trạng thái trước kích hoạt
+                                                                                   ▼
+                                     tam_dung ◄──Tạm dừng / Tiếp tục──► dang_chay
+```
 
-| Vai trò | Người | Agent | Ghi chú |
-|---|---|---|---|
-| Kế toán | Trinh (email) | Agent đọc hợp đồng (marketplace) | |
-| CAO | _chưa có → admin giữ_ | CAO agent (tạo mới) | |
-| Head of Demand | Khải (email) | _để Khải tự chọn_ | |
-| CEO | Nhật Hạnh (email) | CEO agent | |
+- Mỗi tổ chức có **tối đa 1 bản nháp cho mỗi mẫu** để tránh tạo trùng. Có thể có nhiều workflow `dang_chay` từ cùng một mẫu (R1, vd. "trip HN" và "trip HCM"); mỗi bản cần một **tên riêng**.
+- `tam_dung`: không tạo yêu cầu mới. Yêu cầu đang chạy vẫn đi tiếp.
 
-- Mời **người**:
-  - nhập email và vai trò;
-  - chọn _"có quyền duyệt"_ hoặc _"chỉ theo dõi"_ (sheet: _approval or not_).
-- Hỏi **"Bạn có muốn chọn agent cho vai trò này không?"** với ba lựa chọn:
-  - **Chọn từ marketplace agent** (lọc theo vai trò);
-  - **Để người được mời tự chọn** (mặc định khi đã mời người);
-  - **Không dùng agent**. Lựa chọn này không có với bước bắt buộc "người + agent".
-- Mời **agent**: agent từ marketplace được **cài vào công ty** thành một bản sao thuộc công ty, rồi gán vai trò. Admin là người phụ trách tạm thời.
+### 3.3 A0 — Tạo tổ chức (chỉ khi người đăng nhập chưa thuộc tổ chức nào)
 
-### A5. Thiết lập quy tắc chung (tuỳ chọn, làm sau được)
-- Thông tin chung của bên bán: tên, mã số thuế, tài khoản ngân hàng (đã có: Thông tin chung, SQL 94).
-- Quy tắc chung áp cho mọi agent (đã có: `tt_quy_tac_chung`, SQL 88).
-- Chọn **mô hình mặc định** của công ty và đặt **trần chi phí AI mỗi tháng**.
+```
+┌─────────────────────────────────────────────────────────┐
+│  Thiết lập công ty của bạn                                │
+│  Tên công ty*        [ UTS                             ]  │
+│  Ngành*              [ Du lịch doanh nghiệp ▾ ]           │
+│  Quy mô nhân sự      ( ) <50  (•) 50–200  ( ) 200–1000 … │
+│  Số khách hàng B2B   [ 800 ]   Doanh thu / tháng [ … ]    │
+│  Logo                [ Tải lên ]                          │
+│                                     [ Tiếp tục → ]        │
+└─────────────────────────────────────────────────────────┘
+```
 
-### A6. Kích hoạt workflow
-Màn **kiểm tra trước khi chạy**:
-- Vai trò nào chưa có người, sẽ do admin giữ.
-- Bước nào chế độ "người + agent" mà thiếu agent.
-- Đã kết nối hệ thống ngoài chưa: Gmail gửi khách, Beautiful API, Admin API.
-- **Ước tính chi phí AI mỗi tháng** theo mô hình đã chọn.
+- Ghi `tt_to_chuc` (đã có, SQL 50) và thêm cột hồ sơ: `nganh`, `quy_mo`, `so_khach`, `doanh_thu_thang`. Người tạo được gán `quan_tri` trong `tt_nguoi_to_chuc`.
+- Ngành, quy mô và số khách dùng cho gợi ý ở A1 và ước tính chi phí ở A2.
+- **Đã có tổ chức** thì bỏ qua A0. Người không phải `quan_tri` vào `/bat-dau` thì thấy thông báo "Chỉ quản trị tổ chức khởi tạo workflow. Liên hệ: <tên admin>".
 
-Bấm **Kích hoạt** thì:
-1. workflow chuyển `dang_chay`;
-2. hệ thống **gửi email mời từng người**;
-3. tạo việc "Hoàn tất thiết lập vai trò" cho mỗi người được mời.
+### 3.4 A1 — "Bạn đang gặp vấn đề gì?"
 
-Admin thấy **bảng tiến độ thiết lập**, ghi rõ ai đã nhận lời và vai trò nào đã sẵn sàng.
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│  Chào Minh 👋  Hãy mô tả vấn đề, chúng tôi gợi ý workflow phù hợp.      │
+│  ┌───────────────────────────────────────────────────────────────┐    │
+│  │ Mỗi tháng thu tiền khách ít hơn hợp đồng, bảng kê sai chiết    │    │
+│  │ khấu, không ai kiểm kịp 800 khách…                             │    │
+│  └───────────────────────────────────────────────────────────────┘    │
+│  Gợi ý: [Thu thiếu so với hợp đồng] [Bảng kê gửi chậm]                 │
+│         [Cấu hình giá sai trên hệ thống] [Duyệt chi phí công tác]      │
+│                                                                        │
+│  [ Phân tích → ]                          hoặc  Vào thẳng marketplace › │
+└───────────────────────────────────────────────────────────────────────┘
+                              ▼ sau khi phân tích
+┌───────────────────────────────────────────────────────────────────────┐
+│  Chúng tôi hiểu vấn đề là:                                             │
+│  "Thất thoát doanh thu do bảng kê và cấu hình không khớp hợp đồng."    │
+│  Nhóm: Doanh thu · Đối soát      Mức ảnh hưởng ước tính: ~0,5–2% DT     │
+│                                                                        │
+│  ★ Đề xuất: Hợp đồng & Bảng kê        Phù hợp 92%                      │
+│    Vì sao: chặn sai lệch tại 3 điểm — hợp đồng, cấu hình, bảng kê…      │
+│    3 chặng · 9 bước · 4 vai trò · ~X đ AI/tháng    [ Xem chi tiết ]     │
+│  Phương án khác:                                                       │
+│    · Chỉ duyệt bảng kê (không cấu hình)   Phù hợp 70%   [ Xem ]          │
+│    · Đối chiếu sao kê ngân hàng           Phù hợp 55%   [ Xem ]          │
+│  Công ty du lịch 500–1.000 khách thường chọn: Hợp đồng & Bảng kê        │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+**Cách gợi ý:**
+- AI nhận: mô tả, hồ sơ tổ chức (A0) và **danh mục mẫu đang phát hành** (tên, mô tả vấn đề, thẻ).
+- AI trả JSON: `{ tom_tat, nhom: string[], muc_anh_huong?: {tu, den, don_vi}, de_xuat: [{ mau_id, phu_hop: 0..1, ly_do }] }`.
+- AI chỉ được chọn `mau_id` có trong danh mục. Mã trả sai thì bỏ dòng đó.
+- Bấm chip gợi ý thì điền sẵn câu mẫu, người dùng sửa được.
+- "Mức ảnh hưởng" chỉ hiện khi có số doanh thu (A0), và ghi rõ là **ước tính**.
+- "Công ty cùng ngành thường chọn": giai đoạn 1 dùng bảng tĩnh do xperise soạn (`wf_mau.goi_y_nganh`), chưa lấy từ dữ liệu khách thật (câu hỏi mở 6).
+
+**Lưu:**
+- `wf_van_de` ghi mô tả, kết quả AI và mẫu được chọn, để biết người dùng hay gặp vấn đề gì và gợi ý có trúng không.
+- Lần gọi AI ghi vào `ai_chi_phi`.
+
+**Lỗi và trường hợp biên:**
+- AI lỗi hoặc quá 20 giây: hiện "Chưa phân tích được" và **3 mẫu phổ biến nhất**. Người dùng không bị chặn.
+- Mô tả quá ngắn (< 10 ký tự): nút Phân tích bị khoá, kèm gợi ý chọn chip.
+- Chỉ có 1 mẫu phát hành (giai đoạn 1): vẫn hiện tóm tắt vấn đề, đề xuất luôn là mẫu đó, không có "phương án khác".
+
+**Tiêu chí chấp nhận:**
+- [ ] Từ trang chủ lần đầu đến khi thấy đề xuất mất ≤ 3 lần bấm.
+- [ ] "Vào thẳng marketplace" luôn hiện, không cần nhập gì.
+- [ ] Mã mẫu AI bịa ra không bao giờ hiện lên màn.
+
+### 3.5 A2 — Marketplace và chi tiết mẫu
+
+**Danh sách** (`/workflows/marketplace`):
+- Lọc theo: vấn đề · phòng ban (Kế toán, Kinh doanh, Vận hành…) · chế độ (người / agent / lai) · tác giả.
+- Sắp theo: phù hợp (khi đến từ A1) · phổ biến · mới.
+- Thẻ mẫu gồm: tên, tác giả, mô tả 2 dòng, số chặng / bước / vai trò, thẻ chế độ, "N công ty đang dùng", chi phí AI ước tính mỗi tháng, nhãn **"Đề xuất cho bạn"** nếu đến từ A1.
+
+**Chi tiết mẫu** (`/workflows/marketplace/<mau>`), chia 5 tab:
+
+| Tab | Nội dung |
+|---|---|
+| **Tổng quan** | Vấn đề giải quyết; kết quả mong đợi (vd. "chặn sai lệch trước khi gửi khách"); yêu cầu kết nối (Gmail bắt buộc; Beautiful / Admin tuỳ chọn); thời gian thiết lập. |
+| **Sơ đồ** | Chặng → bước (như mục 3 cũ). Mỗi bước có biểu tượng người / agent / cả hai, điều kiện chạy, kiểu duyệt. Bấm một bước thì xem mô tả, đầu vào, đầu ra, SLA. |
+| **Vai trò** | Danh sách vai trò: mô tả, các bước tham gia, quyền (duyệt / theo dõi), **bắt buộc hay tuỳ chọn**. |
+| **Agent & skill** | Agent gợi ý cho mỗi vai trò kèm skill. Mỗi agent có mô hình gợi ý và **mô hình rẻ thay thế**. |
+| **Chi phí** | Bộ ước tính (xem dưới) và **Phiên bản**: lịch sử thay đổi của mẫu. |
+
+**Bộ ước tính chi phí:**
+- Nhập: số khách (điền sẵn từ A0), số kỳ mỗi tháng (1), hợp đồng mới mỗi tháng (5% số khách), mô hình theo agent.
+- Công thức: `Σ_bước có agent (số lần chạy/tháng × token TB vào × giá vào + token TB ra × giá ra)`.
+- Token trung bình lấy từ `wf_mau.dinh_nghia.buoc[].token_tb`, do xperise đo trên dữ liệu mẫu.
+- Kết quả hiện **khoảng** (thấp – cao, ±30%) và bảng chia theo bước. Ghi rõ "chưa gồm phí hệ thống".
+
+**Nút:**
+- **Dùng mẫu này**: tạo bản nháp (`da_chon_mau`), đi A4.
+- **Tuỳ biến trước khi dùng**: tạo bản nháp, đi A3.
+- Đã có bản nháp từ mẫu này thì nút đổi thành **"Tiếp tục bản nháp"**.
+
+**Giai đoạn 1:** marketplace chỉ có **1 mẫu** "Hợp đồng & Bảng kê", nạp từ mã (`wf_mau` dòng có `tac_gia = 'xperise'`). Trang danh sách vẫn làm để sẵn chỗ cho mẫu sau.
+
+### 3.6 A3 — Tuỳ biến (tuỳ chọn)
+
+Bố cục 3 cột: **danh sách chặng/bước** (trái) · **sơ đồ** (giữa) · **thuộc tính bước đang chọn** (phải).
+
+**Thuộc tính một bước:**
+
+| Trường | Giá trị | Ràng buộc |
+|---|---|---|
+| Tên bước | chữ | bắt buộc, không trùng trong chặng |
+| Vai trò | chọn từ danh sách vai trò của workflow, hoặc **+ Vai trò mới** | bắt buộc với bước có người |
+| Chế độ | `nguoi` · `agent` · `nguoi_va_agent` · `nguoi_hoac_agent` | mẫu có thể **khoá** chế độ (vd. bước duyệt bảng kê khoá `nguoi_va_agent`) |
+| Skill của agent | chọn từ skill của mẫu | bắt buộc nếu chế độ có agent |
+| Kiểu duyệt | any · all · quorum (n) | chỉ với bước duyệt |
+| Điều kiện chạy | `luon` · `canh_bao_chan` · `vuot_nguong` (nhập ngưỡng) · `ngoai_le` | |
+| Được bỏ qua khi | (chặng 3) khách bật tự gửi và đủ điều kiện | chỉ bước CEO trong mẫu |
+| SLA | số giờ làm việc | mặc định theo mẫu |
+| Hành động khi từ chối | trả về bước trước · trả về người nộp · kết thúc | |
+
+**Thao tác:** thêm / xoá / kéo đổi thứ tự **bước trong một chặng**; thêm / xoá vai trò. Giai đoạn 1 **không** cho thêm chặng hay đổi thứ tự chặng, vì 3 chặng gắn với mã xử lý hiện có.
+
+**Kiểm hợp lệ** (chạy khi lưu; lỗi hiện đỏ ngay trên bước):
+- Chặng có bước duyệt mà không có bước cuối dẫn tới **đầu ra** (kích hoạt hợp đồng / đặt cấu hình / gửi khách) → lỗi.
+- Bước chế độ có agent mà chưa chọn skill → lỗi.
+- Vai trò không gắn với bước nào → cảnh báo ("vai trò thừa").
+- Xoá bước **bị mẫu khoá** (vd. "App tự sửa + kiểm") → không cho, hiện lý do.
+- Hai bước duyệt liên tiếp cùng vai trò → cảnh báo, vì quy tắc "không duyệt 2 cấp liên tiếp" đã có.
+
+**Lưu:** bản tuỳ biến lưu trong `wf_cua_to_chuc.dinh_nghia` (JSON). Có nút **"So với mẫu gốc"** để thấy chỗ đã đổi, và nút **"Khôi phục mẫu"**.
+
+### 3.7 A4 — Vai trò: mời người và chọn agent
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Vai trò trong "Hợp đồng & Bảng kê"                  [ Xem sơ đồ tổ chức ]     │
+├───────────────┬───────────────────────────┬───────────────────────────┬──────┤
+│ Vai trò       │ Người                     │ Agent                     │      │
+├───────────────┼───────────────────────────┼───────────────────────────┼──────┤
+│ Kế toán *     │ trinh@… (duyệt) [×]       │ ◉ Để người được mời chọn   │      │
+│ Bước 1.1, 3.1 │ [+ Mời người]             │ ○ Chọn ngay [Đọc hợp đồng▾]│      │
+│               │                           │ ○ Không dùng agent         │      │
+├───────────────┼───────────────────────────┼───────────────────────────┼──────┤
+│ CAO *         │ — Bạn giữ tạm             │ CAO agent (tạo mới) [Đổi]  │  ⚠   │
+│ Bước 3.2      │ [+ Mời người]             │ bắt buộc: bước người+agent │      │
+├───────────────┼───────────────────────────┼───────────────────────────┼──────┤
+│ Head of Demand│ khai@… (duyệt)            │ ◉ Để người được mời chọn   │      │
+│ CEO           │ nhathanh@… (duyệt)        │ CEO agent [Đổi]            │      │
+└───────────────┴───────────────────────────┴───────────────────────────┴──────┘
+  * vai trò bắt buộc                              [ ← Quay lại ]  [ Tiếp tục → ]
+```
+
+**Mời người** (hộp thoại):
+- Email* (nhiều email, ngăn bằng dấu phẩy), tên hiển thị.
+- Quyền trong vai trò: **Duyệt** · **Chỉ theo dõi** (sheet: _approval or not_).
+- Lời nhắn riêng, chèn vào email mời.
+- Người **đã thuộc tổ chức** thì gợi ý theo tên khi gõ, và gán thẳng, không cần mời.
+- Email trùng một lời mời đang chờ của cùng workflow → báo, không tạo trùng.
+
+**Chọn agent** (hộp thoại 3 tab):
+1. **Agent của công ty**: lọc theo vai trò. Hiện người phụ trách, mô hình, tỷ lệ đồng ý gần đây.
+2. **Marketplace**: agent gợi ý của mẫu cho vai trò này. Chọn thì **cài vào công ty** (bản sao, sở hữu = tổ chức, người phụ trách tạm = admin).
+3. **Tạo mới**: tên, @handle, chọn skill của vai trò, chọn mô hình (gợi ý theo skill). Persona và quy tắc để người phụ trách làm ở mục 4.
+
+Lựa chọn mặc định của cột Agent:
+- vai trò **có người được mời** → "Để người được mời chọn";
+- vai trò **chưa có người** → "Chọn ngay" với agent gợi ý của mẫu.
+
+**Sơ đồ tổ chức** (tuỳ chọn): mở bảng bên phải hiện sơ đồ tổ chức (người + agent đã có). Kéo một người hoặc agent thả vào ô vai trò.
+
+**Quy tắc:**
+- Một vai trò có **nhiều người**; kiểu duyệt của bước (any / all / quorum) quyết định cần mấy người.
+- Vai trò bắt buộc chưa có ai → **admin giữ tạm** (ghi rõ "Bạn giữ tạm") và hiện ⚠. Không chặn kích hoạt (R3: bắt đầu với một người).
+- Bước `nguoi_va_agent` mà vai trò chọn "Không dùng agent" → không cho chọn (ô bị khoá, kèm lý do).
+- **Chưa gửi email ở bước này.** Lời mời lưu dạng `nhap`, chỉ gửi khi kích hoạt (A6), để admin sửa thoải mái mà người nhận không bị làm phiền. Có tuỳ chọn **"Gửi lời mời ngay"** cho trường hợp muốn người khác thiết lập song song.
+
+### 3.8 A5 — Thiết lập chung (Bỏ qua được, làm sau ở Cài đặt)
+
+Bốn thẻ, mỗi thẻ có trạng thái ✓ / ⚠ / ○:
+
+| Thẻ | Nội dung | Bắt buộc để kích hoạt? |
+|---|---|---|
+| **Kết nối** | Gmail (gửi bảng kê, đọc phản hồi): nút Kết nối OAuth. Beautiful: kiểm `UTS_BEAUTIFUL_API_URL` + khoá tổ chức, nút "Thử kết nối". Admin system: kiểm đọc được; ghi chỉ khi bật `TT_CHO_GHI_ADMIN`. | Gmail: **có**. Beautiful / Admin: không, thiếu thì chặng 2 chỉ đọc hoặc tắt. |
+| **Thông tin bên bán** | Tên, mã số thuế, địa chỉ, tài khoản ngân hàng (`tt_thong_tin_chung`, SQL 94). Điền sẵn nếu đã có. | Không (cảnh báo) |
+| **Quy tắc chung** | Danh sách quy tắc gợi ý của mẫu, mỗi dòng có công tắc bật/tắt (`tt_quy_tac_chung`, SQL 88). | Không |
+| **Mô hình & chi phí** | Mô hình mặc định cho tổ chức; trần chi phí AI mỗi tháng (mặc định = ước tính × 1,5); hành động khi chạm trần: _báo_ · _chuyển mô hình rẻ_ · _chỉ chạy bước bắt buộc_. | Không |
+
+### 3.9 A6 — Kiểm tra và kích hoạt
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ Sẵn sàng kích hoạt "Hợp đồng & Bảng kê"                           │
+│                                                                  │
+│ ✓ Workflow hợp lệ (3 chặng, 9 bước)                               │
+│ ✓ Gmail đã kết nối                                               │
+│ ⚠ CAO: chưa có người — bạn sẽ giữ tạm               [Sửa]          │
+│ ⚠ Beautiful chưa kết nối — chặng 2 chỉ xem          [Sửa]          │
+│ ✓ 3 lời mời sẽ được gửi: trinh@…, khai@…, nhathanh@…              │
+│ ✓ 2 agent đã sẵn sàng · 2 vai trò để người được mời chọn agent     │
+│                                                                  │
+│ Chi phí AI ước tính: 1,2–1,8 tr đ/tháng · trần: 2,5 tr đ           │
+│                                                                  │
+│ Tên workflow  [ Hợp đồng & Bảng kê ]                              │
+│                                   [ ← Quay lại ]  [ Kích hoạt ]    │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**Hai mức kiểm:**
+- **Chặn** (✗, nút Kích hoạt bị khoá):
+  - workflow không hợp lệ (A3);
+  - Gmail chưa kết nối;
+  - bước `nguoi_va_agent` không có agent và vai trò cũng không để "người được mời chọn";
+  - tên trùng một workflow đang chạy.
+- **Cảnh báo** (⚠, vẫn kích hoạt được): vai trò admin giữ tạm; Beautiful / Admin chưa kết nối; thông tin bên bán thiếu; chưa đặt trần chi phí.
+
+**Khi bấm Kích hoạt** (một giao dịch; lỗi giữa chừng thì không đổi gì):
+1. `wf_cua_to_chuc`: trạng thái `dang_chay`, `phien_ban = 1`, `kich_hoat_luc`, `kich_hoat_boi`.
+2. Chép định nghĩa sang cấu hình chạy hiện có, để mã chặng 1–3 dùng ngay: `tt_role` và `tt_buoc_quy_trinh` (chuỗi duyệt bảng kê), chuỗi duyệt tham số, chính sách "ai được đặt cấu hình" (mặc định: vai trò giữ bước 2.3).
+3. `wf_vai_tro_gan`: chốt người / agent của từng vai trò; người đã thuộc tổ chức được thêm vào `tt_thanh_vien` với `phong_ban` tương ứng.
+4. Lời mời `nhap` → `dang_cho`, tạo `tt_loi_moi` (mã băm, hạn 7 ngày, đã có), **gửi email** (mục 4, B1). Gửi lỗi thì lời mời giữ `dang_cho`, hiện "Gửi lại" ở A7. Lỗi gửi email không làm hỏng việc kích hoạt.
+5. Tạo việc **"Hoàn tất thiết lập vai trò <X>"** cho người đã thuộc tổ chức (người mới nhận việc sau khi nhận lời).
+6. Đăng bảng tin: "Minh đã kích hoạt workflow Hợp đồng & Bảng kê". Ghi `audit_log`.
+7. Chuyển sang A7.
+
+### 3.10 A7 — Bảng tiến độ thiết lập (sau kích hoạt)
+
+| Vai trò | Người | Đã mời | Nhận lời | Chọn agent | Đặt quy tắc | Trạng thái |
+|---|---|---|---|---|---|---|
+| Kế toán | Trinh | ✓ 07/12 | ✓ 07/12 | ✓ Đọc hợp đồng | ○ | Đang thiết lập |
+| CAO | (bạn giữ tạm) | — | — | ✓ CAO agent | ○ | ⚠ Cần người |
+| Head of Demand | Khải | ✓ 07/12 | ○ | ○ | ○ | Chờ nhận lời · [Nhắc] [Gửi lại] [Thu hồi] |
+| CEO | Nhật Hạnh | ✓ 07/12 | ✓ | ✓ CEO agent | ✓ | ✓ Sẵn sàng |
+
+- Mỗi dòng có thao tác: **Nhắc** (gửi lại email, tối đa 1 lần/ngày), **Gửi lại** (mã mới, hạn mới), **Thu hồi**, **Đổi người**.
+- Sau 3 ngày còn vai trò chưa sẵn sàng → nhắc admin (chuông + email).
+- **Workflow chạy được ngay cả khi chưa đủ vai trò.** Bước của vai trò chưa sẵn sàng rơi về admin. Vai trò có người nhưng chưa có agent: bước `nguoi_va_agent` dùng **agent gợi ý của mẫu** cho tới khi người đó chọn.
+- Thẻ "Tiến độ thiết lập" ở trang chủ admin tự ẩn khi mọi vai trò ✓.
+
+### 3.11 Dữ liệu cho hành trình A
+
+Bảng mới, migration từ **102**. Mã phải chạy được khi chưa có bảng: báo "cần chạy SQL 102" và giữ luồng cũ.
+
+```
+wf_mau                 id, ma (unique), ten, mo_ta, van_de text[], tac_gia, phien_ban,
+                       dinh_nghia jsonb, goi_y_nganh jsonb, trang_thai (nhap|phat_hanh|ngung), created_at
+wf_van_de              id, org_id, user_id, mo_ta, ket_qua_ai jsonb, mau_chon_id, created_at
+wf_cua_to_chuc         id, org_id, mau_id, mau_phien_ban, ten, dinh_nghia jsonb, phien_ban,
+                       trang_thai (nhap|da_chon_mau|da_gan_vai_tro|san_sang|dang_chay|tam_dung),
+                       buoc_thiet_lap int, thiet_lap jsonb (A5), kich_hoat_luc, kich_hoat_boi, created_by, created_at
+                       unique (org_id, ten) where trang_thai in (dang_chay, tam_dung)
+wf_vai_tro_gan         id, org_id, wf_id, vai_tro, loai (nguoi|agent), user_id?, email?, agent_id?,
+                       quyen (duyet|theo_doi), che_do_agent (nguoi_moi_chon|chon_ngay|khong),
+                       giu_tam bool, trang_thai (nhap|da_moi|da_nhan|san_sang), loi_moi_id?, created_at
+to chức (bổ sung)      tt_to_chuc + nganh, quy_mo, so_khach, doanh_thu_thang
+```
+
+`dinh_nghia` (JSON) của mẫu và của bản tuỳ biến:
+
+```json
+{
+  "vai_tro": [{ "ma": "ke_toan", "ten": "Kế toán", "bat_buoc": true, "agent_goi_y": ["doc_hop_dong"] }],
+  "chang": [{
+    "ma": "bang_ke", "ten": "Gửi bảng kê", "khoa": true,
+    "buoc": [{
+      "ma": "cao_duyet", "ten": "CAO duyệt", "vai_tro": "cao",
+      "che_do": "nguoi_va_agent", "khoa_che_do": true, "skill": "ra_soat_bang_ke",
+      "duyet": { "kieu": "any" }, "chay_khi": "luon", "sla_gio": 8,
+      "khi_tu_choi": "tra_buoc_truoc", "token_tb": { "vao": 12000, "ra": 800 }
+    }]
+  }],
+  "quy_tac_goi_y": [], "ket_noi": { "gmail": "bat_buoc", "beautiful": "tuy_chon", "admin": "tuy_chon" }
+}
+```
+
+### 3.12 Quyền trong hành trình A
+
+| Hành động | Ai |
+|---|---|
+| Tạo tổ chức (A0) | Mọi tài khoản đăng nhập chưa thuộc tổ chức nào (giai đoạn 1: chỉ admin ứng dụng, vì tài khoản do admin cấp) |
+| A1–A6, A7 | `quan_tri` của tổ chức, hoặc admin ứng dụng |
+| Xem A7 | `quan_tri` + `xem_bao_cao` |
+
+### 3.13 Phạm vi giai đoạn 1 (MVP của mục 3)
+
+| Có | Chưa |
+|---|---|
+| A1 với AI gợi ý + chip + "vào thẳng marketplace" | So sánh cùng ngành bằng dữ liệu thật |
+| A2: danh sách + chi tiết **1 mẫu**, bộ ước tính chi phí | Nhiều mẫu, đánh giá, tác giả ngoài |
+| A3: sửa thuộc tính bước, thêm/xoá bước trong chặng, kiểm hợp lệ | Kéo thả tự do, thêm chặng |
+| A4: bảng vai trò, mời người, chọn agent (công ty / gợi ý của mẫu) | Tạo agent đầy đủ (để mục 4), sơ đồ tổ chức kéo thả |
+| A5: Gmail bắt buộc, Beautiful/Admin kiểm kết nối, thông tin bên bán, mô hình + trần | Hành động tự động khi chạm trần |
+| A6: kiểm chặn/cảnh báo, kích hoạt chép sang cấu hình `tt_*` | — |
+| A7: bảng tiến độ, nhắc / gửi lại / thu hồi | Nhắc tự động theo lịch tuỳ chỉnh |
+
+**Tiêu chí hoàn thành mục 3:**
+- [ ] Admin mới đi từ A1 tới kích hoạt trong ≤ 10 phút trên đường ngắn nhất.
+- [ ] Sau kích hoạt, chặng 1–3 chạy bằng cấu hình đã chép, không cần vào trang Cấu hình cũ.
+- [ ] Email mời tới đúng người, đúng vai trò; nhận lời xong người đó vào thẳng wizard mục 4.
+- [ ] Thoát giữa chừng rồi vào lại thì tiếp tục đúng bước, không mất dữ liệu.
+- [ ] Không chạy SQL 102 thì trang cũ vẫn hoạt động, trang mới báo "cần chạy SQL 102".
+
+### 3.14 Cần chốt trước khi code mục 3
+
+1. **Vị trí trong website:** hành trình A thay trang `/tuan-thu` hiện tại cho tổ chức chưa kích hoạt workflow, hay là một khu mới (vd. `/bat-dau`, `/workflows`) đặt cạnh Tuân thủ? Khu mới nằm ngoài các thư mục của scope Tuân thủ nên cần bạn đồng ý (câu hỏi mở 1).
+2. **Tổ chức đã dùng Tuân thủ** (đã có vai trò, chuỗi duyệt, thành viên): có **chuyển đổi tự động** thành một `wf_cua_to_chuc` đang chạy (đọc ngược từ `tt_*`) không? Hay cho họ đi lại hành trình A?
+3. **Đăng ký tự do** (A0 mở cho mọi người) hay vẫn **chỉ admin cấp tài khoản** như hiện tại?
 
 ---
 
