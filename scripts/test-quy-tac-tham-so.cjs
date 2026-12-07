@@ -1,0 +1,28 @@
+// Giá trị quy tắc theo tham số máy (quy-tac-tham-so.ts)
+const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/quy-tac-tham-so.ts"),"utf8");
+const m={exports:{}}; new Function("module","exports",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText)(m,m.exports);
+const {nhomThamSoCua,giaTriTuThamSo,lechThamSo,khoaKhacDeXuat,khoaNguoiDoi,nhomCuaKhoa}=m.exports;
+let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
+ok(nhomThamSoCua({nhom:"Chiết khấu",noi_dung:"Chiết khấu theo bảng tại PL01"})==="chiet_khau","nhóm Chiết khấu");
+ok(nhomThamSoCua({nhom:"Số học",noi_dung:"Tổng = Thành tiền − chiết khấu + phí"})===null,"quy tắc số học không tính");
+ok(nhomThamSoCua({nhom:null,noi_dung:"Chiết khấu theo bảng tại PL01, áp đúng mức"})==="chiet_khau","không nhóm → đầu nội dung");
+ok(nhomThamSoCua({nhom:"Thông tin thanh toán",noi_dung:"Tài khoản nhận tiền in trên header"})==="tai_khoan","tài khoản");
+ok(nhomThamSoCua({nhom:"Hạn mức"})==="han_muc","hạn mức");
+ok(nhomThamSoCua({nhom:"Phí dịch vụ"})==="phi","phí");
+const t={bac_chiet_khau:{khach_san:[{tu:100000000,den:150000000,ty:0.025},{tu:20000000,den:100000000,ty:0.015},{tu:500000000,den:null,ty:0.065}]},ty_le_chiet_khau:{ve_may_bay:0}};
+const gt=giaTriTuThamSo("chiet_khau",t);
+ok(gt.startsWith("Khách sạn: 20.000.000–100.000.000đ: 1,5% · 100.000.000–150.000.000đ: 2,5% · 500.000.000đ trở lên: 6,5%;"),"chiết khấu theo mốc, sắp xếp: "+gt);
+ok(gt.includes("Vé: 0%"),"vé phẳng 0%");
+const q={nhom:"Chiết khấu",noi_dung:"Chiết khấu theo bảng tại PL01",gia_tri:"0-2.5% theo PL01"};
+ok(lechThamSo(q,t,new Set(["bac_chiet_khau"]))?.giaTri===gt,"lệch khi người đã đổi chiết khấu");
+ok(lechThamSo(q,t,new Set())===null,"chưa ai đổi → không báo");
+ok(lechThamSo({...q,gia_tri:gt},t,new Set(["bac_chiet_khau"]))===null,"đã khớp → không báo");
+ok(lechThamSo(q,t,new Set(["han_muc_thang"]))===null,"đổi khoá khác nhóm → không báo");
+ok([...khoaKhacDeXuat({a:1,b:[1]},{a:1,b:[2]})].join()==="b","khoá khác đề xuất");
+ok(khoaKhacDeXuat({a:1},null).size===0,"không có đề xuất");
+ok([...khoaNguoiDoi([{duong_dan:"a",nguon:"agent"},{duong_dan:"b",nguon:"nguoi_sua"}])].join()==="b","nhật ký người");
+ok(nhomCuaKhoa(["tai_khoan","x"]).join()==="tai_khoan","nhóm của khoá");
+ok(giaTriTuThamSo("han_muc",{han_muc_thang:null})==="Không quy định","hạn mức trống");
+ok(giaTriTuThamSo("phi",{phi_dich_vu:{khach_san:0.05,ve_may_bay:50000}})==="Khách sạn 5% trên giá chưa VAT; Vé 50.000đ/vé","phí");
+console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;

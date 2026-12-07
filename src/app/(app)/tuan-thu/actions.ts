@@ -25,6 +25,7 @@ import { buocBoQua, buocTiep, chuanHoaBuoc, coTheDuyet, coTheKiemSoat, DA_GUI, d
 import { themOrg } from '@/lib/tuan-thu/to-chuc';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { coQuyenTepCuaToChuc, duongDanTepTo } from '@/lib/tuan-thu/to-chuc';
+import { dongBoGiaTriQuyTac } from '@/lib/tuan-thu/dong-bo-gia-tri-quy-tac';
 
 type KQ = { ok: true; id?: string; thongBao?: string } | { ok: false; loi: string };
 const loi = (e: unknown): KQ => ({ ok: false, loi: e instanceof Error ? e.message : String(e) });
@@ -163,8 +164,9 @@ export async function suaThamSoDong(hopDongId: string, duongDan: string, giaTriJ
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
     if (error) throw new Error(error.message);
     await sb.from('tt_tham_so_nhat_ky').insert(themOrg({ hop_dong_id: hopDongId, duong_dan: duongDan, gia_tri_cu: cu ?? null, gia_tri_moi: moi, nguon: 'nguoi_sua', ly_do: lyDo.trim() || null, nguoi_email: n.email }, await toChucHienTai()));
+    const soQt = await dongBoGiaTriQuyTac(hopDongId, await toChucHienTai(), [duongDan], tsMoi);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: 'Đã lưu thay đổi.' };
+    return { ok: true, thongBao: `Đã lưu thay đổi.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
   });
 }
 
@@ -189,8 +191,9 @@ export async function chapNhanDeXuatThamSo(hopDongId: string, duongDan: string[]
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
     if (error) throw new Error(error.message);
     await sb.from('tt_tham_so_nhat_ky').insert(nhat);
+    const soQt = await dongBoGiaTriQuyTac(hopDongId, org, nhat.map((x) => x.duong_dan), tsMoi);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: `Đã chấp nhận ${nhat.length} mục đề xuất.` };
+    return { ok: true, thongBao: `Đã chấp nhận ${nhat.length} mục đề xuất.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
   });
 }
 
@@ -1135,8 +1138,9 @@ export async function suaThamSoNhap(id: string, json: string): Promise<KQ> {
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: ts }).eq('org_id', await toChucHienTai()).eq('hop_dong_id', id).eq('phien_ban', 1);
     if (error) throw new Error(error.message);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_tham_so_nhap', entity: 'tt_hop_dong', entityId: id });
+    const soQt = await dongBoGiaTriQuyTac(id, await toChucHienTai(), 'tat_ca', ts);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: 'Đã lưu tham số bản nháp.' };
+    return { ok: true, thongBao: `Đã lưu tham số bản nháp.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
   });
 }
 
@@ -1441,5 +1445,25 @@ export async function luuThongTinHangLoat(thayDoi: { group_id: string; truong: R
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.luu_thong_tin_hang_loat', entity: 'billing_groups', entityId: 'hang-loat', after: { so_khach: dem } });
     revalidatePath('/tuan-thu/thong-tin-hang-loat');
     return { ok: true, thongBao: `Đã lưu ${dem} khách.` };
+  });
+}
+
+/** Bản nháp: viết lại Giá trị của quy tắc (một quy tắc hoặc mọi quy tắc của phòng) theo tham số máy hiện tại. */
+export async function capNhatGiaTriTheoThamSo(hopDongId: string, quyTacId: string | null): Promise<KQ> {
+  return lam(async () => {
+    const sb = supabaseAdmin();
+    const org = await toChucHienTai();
+    if (quyTacId) {
+      const { data: qt } = await sb.from('tt_quy_tac').select('phong_ban').eq('org_id', org).eq('id', quyTacId).eq('hop_dong_id', hopDongId).single();
+      if (!qt) throw new Error('Không tìm thấy quy tắc.');
+      await batBuoc(qt.phong_ban as PhongBan);
+    } else {
+      const n = await batBuoc();
+      if (!n.laAdmin) throw new Error('Chỉ admin cập nhật cả hợp đồng một lần.');
+    }
+    const bn = await banNhapThamSo(sb, hopDongId);
+    const soQt = await dongBoGiaTriQuyTac(hopDongId, org, 'tat_ca', bn.tham_so ?? {}, quyTacId ?? undefined);
+    revalidatePath('/tuan-thu/quy-tac', 'layout');
+    return { ok: true, thongBao: soQt ? `Đã cập nhật giá trị ${soQt} quy tắc theo tham số máy.` : 'Giá trị đã khớp tham số máy.' };
   });
 }

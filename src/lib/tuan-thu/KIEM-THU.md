@@ -118,3 +118,14 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 1. Chính sách → Ai được sửa agent dùng chung → "Sửa trực tiếp, không cần duyệt": thêm phòng Demand (hoặc người D1) → Lưu.
 2. D1 mở Quản lý Agent → Agent chung: nhãn "Được sửa trực tiếp, không cần duyệt", có nút Sửa trực tiếp; lưu (bắt buộc lý do) → phiên bản mới ngay; A nhận chuông "vừa được sửa trực tiếp".
 3. Bỏ D1 khỏi danh sách → D1 chỉ còn đề xuất (nếu phòng được đề xuất).
+
+## Quy tắc khách mới không mang tên khách mẫu (07/12, không cần SQL)
+1. Hợp đồng nháp đã đọc trước bản sửa (ví dụ LAVICOM): tab Quy tắc 4 phòng → SP-02 / SP-03 có khung đỏ "Nội dung nhắc tên khách khác (VCB)", không còn nhãn "Gợi ý nâng lên chung".
+2. Bấm "Agent đọc lại hợp đồng" → quy tắc mới không còn chữ VCB; quy tắc mẫu mà hợp đồng không có (vd. corporate rate riêng) không xuất hiện.
+3. Hợp đồng VCB: không có khung đỏ (tên của chính khách).
+
+## Giá trị quy tắc theo tham số máy (07/12, không cần SQL)
+1. Hợp đồng nháp: tab Tham số → sửa Chiết khấu theo mốc (vd. thêm mốc 6,5%) → thông báo "Cập nhật giá trị N quy tắc theo tham số mới"; tab Quy tắc 4 phòng → KT-01 cột Giá trị ghi đúng các mốc mới.
+2. Bấm Chấp nhận đề xuất agent cho chiết khấu → giá trị KT-01 đổi theo.
+3. Hợp đồng đã đọc từ trước có chiết khấu đã sửa: KT-01 có khung "Tham số máy đã đổi…" + nút "Cập nhật giá trị theo tham số" (head phòng / admin) → bấm → khung biến mất.
+4. Quy tắc số học (KT-03, có chữ "chiết khấu" trong nội dung) không bị đổi. Quy tắc kế thừa bộ chung không bị đổi.

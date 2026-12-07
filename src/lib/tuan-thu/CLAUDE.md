@@ -7,7 +7,7 @@ Commit prefix: `Tuân thủ · …`
 - UI: `src/app/(app)/tuan-thu/**` (agent, cau-hinh, ceo, chay/[id], hop-dong/moi, huong-dan, moi, quy-tac, sua-doi, thanh-vien, viec; `actions.ts`, `actions-agent.ts`)
 - API: `src/app/api/tuan-thu/{doc-hop-dong,trich-hop-dong,tep}`, `src/app/api/cron/tuan-thu-tom-tat` (lịch trong `vercel.json`)
 - Migration 38–99 (bảng `tt_*`; số 72 có hai file, `72_dashboard_ghi_chu.sql` là của Travel). Migration mới: 100 trở đi.
-- Test: `scripts/test-*.cjs` (20 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
+- Test: `scripts/test-*.cjs` (22 script) chạy bằng `node` từ bất kỳ thư mục nào; dùng `typescript` của dự án (cần `npm ci`), dự phòng `/tmp/node_modules`. Chạy hết: `npm test` (`scripts/test-tat-ca.cjs`).
 
 ## Logic nghiệp vụ
 1. **Hợp đồng** (`tt_hop_dong`, gắn `group_id` → `billing_groups`):
@@ -38,8 +38,11 @@ Commit prefix: `Tuân thủ · …`
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái
-_Cập nhật: 04/12/2026 · migration mới nhất 99 (90–99 chưa chạy trên production)_
-- **Mới 04/12/2026:**
+_Cập nhật: 07/12/2026 · migration mới nhất 99 (90–99 chưa chạy trên production)_
+- **Mới 07/12/2026** (không có migration mới):
+  - Quy tắc khách mới mang tên VCB: agent đọc hợp đồng nhận bộ quy tắc mẫu (hợp đồng kích hoạt đầu tiên = VCB) kèm nguyên nội dung nên chép "…với VCB" sang khách khác. Nay che tên / mã khách mẫu (`ten-khach-khac.ts` `cheTenKhach`), prompt dặn chỉ dùng lại MÃ, viết theo hợp đồng đang đọc, bỏ quy tắc mẫu hợp đồng không có. Trang hợp đồng gắn khung đỏ cho quy tắc nhắc tên khách khác (`nhacKhachKhac`; mã ≥ 3 ký tự, nguyên từ) và không gợi ý nâng lên chung các quy tắc đó. Hợp đồng nháp đọc trước bản sửa: bấm Đọc lại. Cảnh báo SP-02 / DM-04 ở `kiem.ts` bỏ chữ VCB cứng.
+  - Giá trị quy tắc theo tham số máy (`quy-tac-tham-so.ts`, `dong-bo-gia-tri-quy-tac.ts`): sửa tham số bản nháp (sửa một mục, chấp nhận đề xuất agent, sửa JSON) thì viết lại cột Giá trị của quy tắc RIÊNG cùng nhóm (chiết khấu / phí / hạn mức / tài khoản; nhóm xác định theo tên nhóm, không có nhóm thì theo đầu nội dung). Quy tắc có giá trị lệch tham số (tham số đã khác đề xuất agent hoặc có nhật ký người sửa) hiện khung + nút "Cập nhật giá trị theo tham số" (bản nháp; đã kích hoạt thì sửa quy tắc). Máy kiểm bảng kê luôn theo tham số máy, không theo văn bản quy tắc.
+- **04/12/2026:**
   - Việc của tôi nhanh hơn: các nhóm việc đọc song song; đề xuất sửa quy tắc / agent chung / đổi tham số / quy tắc chung đọc quyết định kèm đề xuất (một truy vấn), thành viên phòng, admin và email → id nhớ trong lượt dựng trang (`nguoi-ngung.ts`, `duyet-luong.ts`) thay vì truy vấn cho từng đề xuất; chuỗi duyệt riêng của khách đọc song song.
   - Gom duyệt về Việc của tôi: thêm tab Quy tắc chung, Agent chung, Đổi tham số (chỉ hiện khi có đề xuất liên quan) với nút Đồng ý / Không đồng ý / Trả về / Sửa và gửi lại ngay tại chỗ (dùng lại `DuyetChung`, `DeXuatRow`, `DuyetSuaDoi` / `GuiLaiSuaDoi`). Việc trong tab Việc cần làm trỏ thẳng vào tab đó (nút Duyệt). Đổi tham số duyệt theo phòng (không chuỗi) cũng duyệt được ở đây. `deXuatAgentChoToi` chuyển khỏi file 'use server' sang `agent/du-lieu.ts`. Không có migration mới.
   - Đổi tham số: SQL 60 chỉ seed 4 loại thay đổi cho tổ chức mặc định, nên tổ chức khác không có loại nào (khung "Ai duyệt đổi tham số" trống, chuỗi riêng theo khách không chọn được loại, đề xuất đổi tham số báo "Loại thay đổi không có trong cấu hình"). Nay `loai-thay-doi.ts` `damBaoLoaiThayDoi` tự thêm loại mặc định còn thiếu (mọi bước tham gia quorum, cần duyệt, chưa có chuỗi) khi mở Chính sách / trang hợp đồng / gửi đề xuất. Lưu loại thay đổi cập nhật từng dòng (trước upsert thiếu cột `ten`), kiểm bước theo cấu hình đang dùng.
