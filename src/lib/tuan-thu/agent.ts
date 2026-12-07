@@ -59,7 +59,10 @@ export async function heThong(pb: PhongBan, hopDongId: string | null, lanChayId?
   if (hopDongId) {
     const [{ data: hd }, { data: qt }, { data: bo }, { data: sd }] = await Promise.all([
       sb.from('tt_hop_dong').select('*').eq('id', hopDongId).single(),
-      sb.from('tt_quy_tac').select('ma, phong_ban, noi_dung, gia_tri, can_cu, muc_do, chot').eq('hop_dong_id', hopDongId).order('ma'),
+      // Bỏ quy tắc 4 phòng theo từng khách (07/12/2026): agent kiểm theo hợp đồng + tham số + quy tắc chung do admin đặt
+      sb.from('tt_hop_dong').select('org_id').eq('id', hopDongId).single().then(async ({ data: h }) => (h?.org_id
+        ? await sb.from('tt_quy_tac_chung').select('ma, phong_ban, noi_dung, gia_tri, can_cu, muc_do').eq('org_id', h.org_id).order('ma')
+        : { data: [] as any[] })),
       sb.from('tt_bo_quy_tac').select('phien_ban, hieu_luc_tu, tham_so, ghi_chu').eq('hop_dong_id', hopDongId).order('phien_ban', { ascending: false }),
       sb.from('tt_sua_doi').select('so, ma_quy_tac, noi_dung_moi, gia_tri_moi, hieu_luc_tu, trang_thai, can_cu').eq('hop_dong_id', hopDongId).order('so'),
     ]);
@@ -68,7 +71,7 @@ export async function heThong(pb: PhongBan, hopDongId: string | null, lanChayId?
     quyTac = PBS.map((p) => {
       const ds = (qt ?? []).filter((q: any) => q.phong_ban === p);
       return `[${TEN_PHONG_BAN[p]}${p === pb ? ' — scope của bạn' : ''}]\n` + ds.map((q: any) =>
-        `${q.ma}: ${q.noi_dung} | giá trị: ${q.gia_tri ?? ''} | căn cứ: ${q.can_cu ?? ''} | ${TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO] ?? q.muc_do}${q.chot !== 'dong_y' ? ' | head chưa chốt' : ''}`).join('\n');
+        `${q.ma}: ${q.noi_dung} | giá trị: ${q.gia_tri ?? ''} | căn cứ: ${q.can_cu ?? ''} | ${TEN_MUC_DO[q.muc_do as keyof typeof TEN_MUC_DO] ?? q.muc_do}`).join('\n');
     }).join('\n\n');
     const hh = (bo ?? [])[0] as any;
     thamSo = hh ? `Phiên bản v${hh.phien_ban} (hiệu lực từ ${hh.hieu_luc_tu}):\n${thamSoChu(hh.tham_so)}\nCác phiên bản: ${(bo ?? []).map((b: any) => `v${b.phien_ban} từ ${b.hieu_luc_tu}: ${b.ghi_chu ?? ''}`).join('; ')}` : '(chưa có)';
@@ -76,18 +79,18 @@ export async function heThong(pb: PhongBan, hopDongId: string | null, lanChayId?
   }
   const system = `${sk.noi_dung}
 
-PHẠM VI KIẾN THỨC: Bạn nắm TOÀN BỘ hợp đồng, toàn bộ bộ quy tắc của cả 4 phòng ban, tham số app đang áp dụng và các sửa đổi dưới đây. Head hỏi bất kỳ điều khoản hay quy tắc nào cũng phải trả lời đầy đủ, trích điều khoản (Đ…, PL…) và mã quy tắc. Chuyên môn, góc nhìn rủi ro và đề xuất của bạn theo skill ở trên; khi nội dung thuộc scope phòng khác, vẫn trả lời và ghi rõ phòng nào phụ trách chốt.
+PHẠM VI KIẾN THỨC: Bạn nắm TOÀN BỘ hợp đồng (tóm tắt điều khoản), tham số app đang áp dụng, quy tắc chung của công ty và các sửa đổi dưới đây. Không có bộ quy tắc riêng cho từng khách: khi kiểm bảng kê, tự đối chiếu với điều khoản hợp đồng và tham số, cộng các quy tắc chung thuộc phòng của bạn và điều skill yêu cầu. Trả lời phải trích điều khoản (Đ…, PL…), mã quy tắc chung nếu có. Chuyên môn, góc nhìn rủi ro và đề xuất của bạn theo skill ở trên; khi nội dung thuộc scope phòng khác, vẫn trả lời và ghi rõ phòng nào phụ trách.
 
 === HỢP ĐỒNG ===
 ${hopDong || '(chưa có)'}
 
-=== BỘ QUY TẮC (cả 4 phòng) ===
+=== QUY TẮC CHUNG (admin đặt, áp cho mọi khách) ===
 ${quyTac || '(chưa có)'}
 
 === THAM SỐ APP ĐANG ÁP DỤNG ===
 ${thamSo || '(chưa có)'}
 
-=== SỬA ĐỔI QUY TẮC SO VỚI HỢP ĐỒNG ===
+=== SỬA ĐỔI SO VỚI HỢP ĐỒNG ===
 ${suaDoi || 'không có'}
 Khi tham số hoặc quy tắc đã sửa đổi khác hợp đồng gốc, nói rõ cả hai: hợp đồng gốc quy định gì, đang áp dụng gì, căn cứ sửa đổi.
 

@@ -33,9 +33,8 @@ Luồng: docRaw(ks) + docRaw(vmb) → tuSua(dong, ts) → kiemTra(...) → taoBa
 - `xoa-quy-tac.ts`: xoá quy tắc + chặn khi còn lần chạy chưa gửi (dùng cho xoá thẳng và đề xuất xoá đã duyệt; SQL 96)
 - `dia-chi-app.ts`: địa chỉ gốc cho đường dẫn trong email (`NEXT_PUBLIC_APP_URL` hoặc request), `ghiLoiEmail`
 - `loai-thay-doi.ts`: loại thay đổi tham số mặc định, `damBaoLoaiThayDoi` (tạo cho tổ chức chưa có)
-- `ten-khach-khac.ts`: thuần — `nhacKhachKhac` (quy tắc nhắc tên khách khác), `cheTenKhach` (che tên khách mẫu trước khi đưa agent)
-- `quy-tac-tham-so.ts`: thuần — nhóm tham số của quy tắc (chiết khấu / phí / hạn mức / tài khoản), dựng giá trị từ tham số máy, `lechThamSo`
-- `dong-bo-gia-tri-quy-tac.ts`: `dongBoGiaTriQuyTac` — bản nháp đổi tham số thì viết lại Giá trị quy tắc riêng cùng nhóm
+- `quy-tac-tham-so.ts`: thuần — mô tả chữ của nhóm tham số (chiết khấu / phí / hạn mức / tài khoản) từ tham số máy
+- `muc-sua-doi.ts`: thuần — các mục đề xuất sửa đổi sau kích hoạt (thay cho chọn quy tắc), giá trị đang áp dụng
 - `so-cap.ts` (thuần): `SO_CAP_TOI_DA` = 4 cấp cho mọi chuỗi chính sách, `nemLoiGhi` (báo cần SQL 98)
 - `duyet-luong.ts`: tiện ích luồng duyệt theo cấp dùng chung (đề xuất sửa quy tắc, agent dùng chung, đổi tham số; SQL 95) — `xetNguoiDuyetCap`, `chenCoDuPhong`, `idTheoEmail` / `mapIdTheoEmail` (nhớ email → id trong lượt dựng trang)
 - Dữ liệu Việc của tôi (phía UI, chỉ chạy server, đọc gộp): `de-xuat-quy-tac/du-lieu.ts`, `quy-tac-chung/du-lieu.ts` + `bang-de-xuat.tsx`, `agent/du-lieu.ts` (`deXuatAgentChoToi`, `dsDeXuatAgent`), `sua-doi/du-lieu.ts` + `bang-viec.tsx`

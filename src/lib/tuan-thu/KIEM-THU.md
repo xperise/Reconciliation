@@ -119,13 +119,11 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 2. D1 mở Quản lý Agent → Agent chung: nhãn "Được sửa trực tiếp, không cần duyệt", có nút Sửa trực tiếp; lưu (bắt buộc lý do) → phiên bản mới ngay; A nhận chuông "vừa được sửa trực tiếp".
 3. Bỏ D1 khỏi danh sách → D1 chỉ còn đề xuất (nếu phòng được đề xuất).
 
-## Quy tắc khách mới không mang tên khách mẫu (07/12, không cần SQL)
-1. Hợp đồng nháp đã đọc trước bản sửa (ví dụ LAVICOM): tab Quy tắc 4 phòng → SP-02 / SP-03 có khung đỏ "Nội dung nhắc tên khách khác (VCB)", không còn nhãn "Gợi ý nâng lên chung".
-2. Bấm "Agent đọc lại hợp đồng" → quy tắc mới không còn chữ VCB; quy tắc mẫu mà hợp đồng không có (vd. corporate rate riêng) không xuất hiện.
-3. Hợp đồng VCB: không có khung đỏ (tên của chính khách).
-
-## Giá trị quy tắc theo tham số máy (07/12, không cần SQL)
-1. Hợp đồng nháp: tab Tham số → sửa Chiết khấu theo mốc (vd. thêm mốc 6,5%) → thông báo "Cập nhật giá trị N quy tắc theo tham số mới"; tab Quy tắc 4 phòng → KT-01 cột Giá trị ghi đúng các mốc mới.
-2. Bấm Chấp nhận đề xuất agent cho chiết khấu → giá trị KT-01 đổi theo.
-3. Hợp đồng đã đọc từ trước có chiết khấu đã sửa: KT-01 có khung "Tham số máy đã đổi…" + nút "Cập nhật giá trị theo tham số" (head phòng / admin) → bấm → khung biến mất.
-4. Quy tắc số học (KT-03, có chữ "chiết khấu" trong nội dung) không bị đổi. Quy tắc kế thừa bộ chung không bị đổi.
+## Bỏ quy tắc 4 phòng, quy tắc chung do admin đặt (07/12, không cần SQL)
+1. Thêm / đọc lại hợp đồng: xong chỉ có tóm tắt điều khoản + tham số, trạng thái "Chờ kích hoạt"; trang hợp đồng không còn tab Quy tắc 4 phòng. CEO nhận chuông "đã đọc xong".
+2. Kích hoạt: bấm được ngay khi đã có tham số (không còn báo "còn N quy tắc chưa đồng ý").
+3. Danh sách khách: không còn cột "đã chốt"; Việc của tôi không còn việc "Chốt quy tắc" và tab Đề xuất quy tắc / Quy tắc chung. Chính sách phê duyệt không còn mục sửa / xoá quy tắc.
+4. Cấu hình → Quy tắc chung (admin): + Thêm quy tắc chung → lưu → có trong bảng v1; Sửa → v2 + dòng lịch sử; Xoá → mất khỏi bảng, lịch sử ghi "bỏ". Người không phải admin: chỉ xem, không có nút.
+5. Agent gợi ý → "Các lần chạy gần đây" (cần đã có lần chạy) và "Skill của phòng": hiện danh sách gợi ý kèm lý do, không nhắc tên khách; Thêm → mở form điền sẵn → Lưu; Bỏ qua → ẩn.
+6. Tạo lần chạy → agent rà soát: kết luận dựa trên điều khoản + tham số + quy tắc chung của phòng (hỏi agent "quy tắc chung nào áp cho phòng tôi?" → liệt kê đúng bộ chung).
+7. Hợp đồng đã kích hoạt → Sửa đổi: ô "Mục cần sửa" có Chiết khấu, Phí dịch vụ, Tài khoản, Hạn mức, Kỳ, Định mức, Điều khoản khác, hiện "Đang áp dụng" theo tham số; gửi đề xuất được.

@@ -34,13 +34,13 @@ export function DongBoHopDong() {
         try {
           const rr = await fetch('/api/tuan-thu/doc-hop-dong', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: t.id }) });
           const jj: any = await rr.json().catch(() => null);
-          if (jj?.ok) { xong++; setChiTiet((x) => [...x, `${t.ma_khach}: đọc xong, ${jj.so_quy_tac} quy tắc, ${jj.cau_hoi_mo} điểm còn mở.`]); }
+          if (jj?.ok) { xong++; setChiTiet((x) => [...x, `${t.ma_khach}: đọc xong, ${jj.cau_hoi_mo} điểm còn mở.`]); }
           else setChiTiet((x) => [...x, `${t.ma_khach}: ${jj?.error ?? `máy chủ không trả kết quả (HTTP ${rr.status})`} — mở hợp đồng và bấm "Agent đọc lại hợp đồng".`]);
         } catch (e) {
           setChiTiet((x) => [...x, `${t.ma_khach}: ${e instanceof Error ? e.message : String(e)} — mở hợp đồng và bấm đọc lại.`]);
         }
       }
-      setTienDo(tao.length ? `Agent đã đọc xong ${xong}/${tao.length} hợp đồng. Các hợp đồng mới ở trạng thái "Chờ chốt": tải lại trang để xem.` : '');
+      setTienDo(tao.length ? `Agent đã đọc xong ${xong}/${tao.length} hợp đồng. Các hợp đồng mới ở trạng thái "Chờ kích hoạt": tải lại trang để xem.` : '');
     } catch (e) { setKq(e instanceof Error ? e.message : String(e)); }
     finally { setDang(false); }
   }

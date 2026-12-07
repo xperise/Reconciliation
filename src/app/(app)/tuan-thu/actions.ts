@@ -25,7 +25,7 @@ import { buocBoQua, buocTiep, chuanHoaBuoc, coTheDuyet, coTheKiemSoat, DA_GUI, d
 import { themOrg } from '@/lib/tuan-thu/to-chuc';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
 import { coQuyenTepCuaToChuc, duongDanTepTo } from '@/lib/tuan-thu/to-chuc';
-import { dongBoGiaTriQuyTac } from '@/lib/tuan-thu/dong-bo-gia-tri-quy-tac';
+import { MUC_SUA_DOI, dangApDung } from '@/lib/tuan-thu/muc-sua-doi';
 
 type KQ = { ok: true; id?: string; thongBao?: string } | { ok: false; loi: string };
 const loi = (e: unknown): KQ => ({ ok: false, loi: e instanceof Error ? e.message : String(e) });
@@ -164,9 +164,8 @@ export async function suaThamSoDong(hopDongId: string, duongDan: string, giaTriJ
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
     if (error) throw new Error(error.message);
     await sb.from('tt_tham_so_nhat_ky').insert(themOrg({ hop_dong_id: hopDongId, duong_dan: duongDan, gia_tri_cu: cu ?? null, gia_tri_moi: moi, nguon: 'nguoi_sua', ly_do: lyDo.trim() || null, nguoi_email: n.email }, await toChucHienTai()));
-    const soQt = await dongBoGiaTriQuyTac(hopDongId, await toChucHienTai(), [duongDan], tsMoi);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: `Đã lưu thay đổi.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
+    return { ok: true, thongBao: 'Đã lưu thay đổi.' };
   });
 }
 
@@ -191,9 +190,8 @@ export async function chapNhanDeXuatThamSo(hopDongId: string, duongDan: string[]
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: tsMoi }).eq('id', bn.id);
     if (error) throw new Error(error.message);
     await sb.from('tt_tham_so_nhat_ky').insert(nhat);
-    const soQt = await dongBoGiaTriQuyTac(hopDongId, org, nhat.map((x) => x.duong_dan), tsMoi);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: `Đã chấp nhận ${nhat.length} mục đề xuất.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
+    return { ok: true, thongBao: `Đã chấp nhận ${nhat.length} mục đề xuất.` };
   });
 }
 
@@ -619,8 +617,17 @@ export async function deXuatSuaDoi(fd: FormData): Promise<KQ> {
     if (!duocLam(n, pb)) throw new Error('Chọn phòng ban đề xuất.');
     const sb = supabaseAdmin();
     const hopDongId = String(fd.get('hop_dong_id')), ma = String(fd.get('ma_quy_tac'));
-    const { data: qt } = await sb.from('tt_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hopDongId).eq('ma', ma).single();
-    if (!qt) throw new Error('Không tìm thấy quy tắc.');
+    // Mục sửa đổi là tham số / điều khoản (muc-sua-doi.ts); mã cũ là quy tắc 4 phòng (hợp đồng đọc trước 07/12/2026)
+    const muc = MUC_SUA_DOI.find((m) => m.ma === ma);
+    let qt: { noi_dung: string; gia_tri: string | null } | null = null;
+    if (muc) {
+      const { data: bo } = await sb.from('tt_bo_quy_tac').select('tham_so').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hopDongId).order('phien_ban', { ascending: false }).limit(1);
+      qt = { noi_dung: muc.ten, gia_tri: dangApDung(muc, bo?.[0]?.tham_so ?? {}) };
+    } else {
+      const { data } = await sb.from('tt_quy_tac').select('*').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hopDongId).eq('ma', ma).maybeSingle();
+      qt = data as any;
+    }
+    if (!qt) throw new Error('Chọn mục cần sửa.');
     const moi = String(fd.get('noi_dung_moi') ?? '').trim(), lyDo = String(fd.get('ly_do') ?? '').trim();
     const hieuLuc = String(fd.get('hieu_luc_tu') ?? '');
     if (!moi || !lyDo) throw new Error('Nhập nội dung mới và lý do.');
@@ -1115,11 +1122,10 @@ export async function kichHoatHopDong(id: string): Promise<KQ> {
       if (!duoc) throw new Error('Theo chính sách kích hoạt, bạn không được kích hoạt hợp đồng này.');
     } else if (!dsCs.length && !coQuyen(n, 'kich_hoat') && !coQuyenKichHoat(await docCauHinhQuyTrinh(), n.phong_ban ?? '')) throw new Error('Chỉ CEO hoặc người được cấp quyền kích hoạt hợp đồng.');
     const { data: hd } = await sb.from('tt_hop_dong').select('trang_thai').eq('org_id', await toChucHienTai()).eq('id', id).single();
-    if (hd?.trang_thai !== 'cho_chot') throw new Error('Hợp đồng không ở trạng thái chờ chốt.');
-    const { data: qt } = await sb.from('tt_quy_tac').select('phong_ban, chot').eq('org_id', await toChucHienTai()).eq('hop_dong_id', id);
-    const chua = (qt ?? []).filter((q: any) => q.chot !== 'dong_y');
-    if (!(qt ?? []).length) throw new Error('Chưa có quy tắc nào.');
-    if (chua.length) throw new Error(`Còn ${chua.length} quy tắc chưa được head đồng ý (${[...new Set(chua.map((q: any) => TEN_PHONG_BAN[q.phong_ban as PhongBan]))].join(', ')}).`);
+    if (hd?.trang_thai !== 'cho_chot') throw new Error('Hợp đồng không ở trạng thái chờ kích hoạt.');
+    // Bỏ bước 4 head chốt quy tắc (07/12/2026): kích hoạt chỉ cần có bộ tham số máy (người kích hoạt duyệt tham số)
+    const { data: bo } = await sb.from('tt_bo_quy_tac').select('id').eq('org_id', await toChucHienTai()).eq('hop_dong_id', id).limit(1);
+    if (!(bo ?? []).length) throw new Error('Chưa có tham số máy — cho agent đọc hợp đồng trước.');
     await sb.from('tt_hop_dong').update({ trang_thai: 'hieu_luc' }).eq('org_id', await toChucHienTai()).eq('id', id);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.kich_hoat_hop_dong', entity: 'tt_hop_dong', entityId: id });
     revalidatePath('/tuan-thu/quy-tac', 'layout'); revalidatePath('/tuan-thu');
@@ -1138,9 +1144,8 @@ export async function suaThamSoNhap(id: string, json: string): Promise<KQ> {
     const { error } = await sb.from('tt_bo_quy_tac').update({ tham_so: ts }).eq('org_id', await toChucHienTai()).eq('hop_dong_id', id).eq('phien_ban', 1);
     if (error) throw new Error(error.message);
     await writeAudit({ actorId: n.id, actorEmail: n.email, action: 'tuan_thu.sua_tham_so_nhap', entity: 'tt_hop_dong', entityId: id });
-    const soQt = await dongBoGiaTriQuyTac(id, await toChucHienTai(), 'tat_ca', ts);
     revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: `Đã lưu tham số bản nháp.${soQt ? ` Cập nhật giá trị ${soQt} quy tắc theo tham số mới.` : ''}` };
+    return { ok: true, thongBao: 'Đã lưu tham số bản nháp.' };
   });
 }
 
@@ -1448,22 +1453,3 @@ export async function luuThongTinHangLoat(thayDoi: { group_id: string; truong: R
   });
 }
 
-/** Bản nháp: viết lại Giá trị của quy tắc (một quy tắc hoặc mọi quy tắc của phòng) theo tham số máy hiện tại. */
-export async function capNhatGiaTriTheoThamSo(hopDongId: string, quyTacId: string | null): Promise<KQ> {
-  return lam(async () => {
-    const sb = supabaseAdmin();
-    const org = await toChucHienTai();
-    if (quyTacId) {
-      const { data: qt } = await sb.from('tt_quy_tac').select('phong_ban').eq('org_id', org).eq('id', quyTacId).eq('hop_dong_id', hopDongId).single();
-      if (!qt) throw new Error('Không tìm thấy quy tắc.');
-      await batBuoc(qt.phong_ban as PhongBan);
-    } else {
-      const n = await batBuoc();
-      if (!n.laAdmin) throw new Error('Chỉ admin cập nhật cả hợp đồng một lần.');
-    }
-    const bn = await banNhapThamSo(sb, hopDongId);
-    const soQt = await dongBoGiaTriQuyTac(hopDongId, org, 'tat_ca', bn.tham_so ?? {}, quyTacId ?? undefined);
-    revalidatePath('/tuan-thu/quy-tac', 'layout');
-    return { ok: true, thongBao: soQt ? `Đã cập nhật giá trị ${soQt} quy tắc theo tham số máy.` : 'Giá trị đã khớp tham số máy.' };
-  });
-}

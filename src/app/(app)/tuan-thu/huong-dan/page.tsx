@@ -22,16 +22,12 @@ export default async function Page() {
     .eq('org_id', org).order('created_at', { ascending: false }).limit(1);
   const hd = (hdDs ?? [])[0] as any;
   const hdId = hd?.id ?? '00000000-0000-0000-0000-000000000000';
-  const [{ data: tv }, { data: qt }, { data: runs }, { data: mau }] = await Promise.all([
+  const [{ data: tv }, { data: runs }, { data: mau }] = await Promise.all([
     sb.from('tt_thanh_vien').select('phong_ban').eq('org_id', org),
-    sb.from('tt_quy_tac').select('phong_ban, chot').eq('org_id', org).eq('hop_dong_id', hdId),
     sb.from('tt_lan_chay').select('buoc, che_do, vong, dot, thang').eq('org_id', org).eq('hop_dong_id', hdId),
     sb.from('tt_mau_bang_ke').select('id').eq('org_id', org).eq('ma_khach', hd?.ma_khach ?? '').eq('trang_thai', 'hieu_luc'),
   ]);
   const R = (runs ?? []) as any[];
-  const phongCoQuyTac = [...new Set((qt ?? []).map((q: any) => q.phong_ban))];
-  const phongDaChot = phongCoQuyTac.filter((p) => (qt ?? []).filter((q: any) => q.phong_ban === p).every((q: any) => q.chot === 'dong_y'));
-  const daChotHet = phongCoQuyTac.length > 0 && phongDaChot.length === phongCoQuyTac.length;
   const coTv = (tv ?? []).length > 0;
 
   const P: { phan: string; buoc: Buoc[] }[] = [
@@ -43,10 +39,9 @@ export default async function Page() {
       { ten: 'Tạo hợp đồng khách mới và upload PDF', vai: 'Kế toán', lam: 'Hợp đồng & quy tắc → Thêm hợp đồng / khách mới: nhập mã khách, tên công ty, số hợp đồng, tháng áp dụng, nhóm Master Data; chọn file PDF hợp đồng và các phụ lục. Agent đọc ngay và tạo bộ quy tắc nháp.', kq: 'Hợp đồng ở trạng thái đang chốt, có bộ quy tắc nháp theo từng phòng.', link: '/tuan-thu/hop-dong/moi', xong: !!hd },
       { ten: 'Upload mẫu bảng kê của khách', vai: 'Kế toán', lam: 'Hợp đồng & quy tắc → chọn khách → Mẫu bảng kê: upload file bảng kê mẫu khách đã nhận trước đó. Kiểm bảng ghép cột mẫu với cột raw, sửa chỗ chưa đúng, rồi bấm Duyệt mẫu.', kq: 'Mẫu bảng kê của khách đang hiệu lực; lần chạy sau sẽ ra đúng mẫu (đầu trang, cột, dòng tổng, chữ ký).', link: '/tuan-thu/quy-tac', xong: (mau ?? []).length > 0, lamLai: { buoc: 'mau', cau: 'Đưa mẫu bảng kê đang hiệu lực về trạng thái thay thế? Mẫu cũ vẫn còn trong lịch sử.' } },
     ] },
-    { phan: 'C · Rà soát hợp đồng và quy tắc', buoc: [
+    { phan: 'C · Rà soát hợp đồng và tham số', buoc: [
       { ten: 'Xem agent đọc hợp đồng', vai: 'Kế toán, head', lam: 'Mở hợp đồng: đọc tóm tắt điều khoản, tham số máy (chiết khấu, phí, kỳ, định mức), và các điểm còn mở agent nêu. Nếu agent đọc sai, sửa tham số bản nháp.', kq: 'Tóm tắt và tham số khớp với hợp đồng gốc; điểm còn mở được ghi lại.', link: '/tuan-thu/quy-tac', xong: false, ghiChu: 'Cần người đọc đối chiếu; app không tự xác nhận.' },
-      { ten: 'Rà quy tắc của từng phòng với hợp đồng', vai: 'Kế toán, Demand, Supply, CEO', lam: 'Mỗi phòng đọc quy tắc của mình, đối chiếu cột Căn cứ với điều khoản trong hợp đồng. Có thể hỏi agent của phòng: "quy tắc này có đúng theo hợp đồng không?". Sai thì bấm Cần sửa; đúng thì Đồng ý.', kq: 'Mọi quy tắc của mọi phòng ở trạng thái Đồng ý.', link: '/tuan-thu/quy-tac', xong: daChotHet, lamLai: { buoc: 'chot', cau: 'Đưa mọi quy tắc về Chờ và hợp đồng về Chờ chốt? Chỉ làm được khi chưa có lần chạy.' } },
-      { ten: 'Kích hoạt hợp đồng', vai: 'CEO hoặc người được cấp quyền kích hoạt', lam: 'Khi các điểm còn mở đã quyết và quy tắc đã chốt, bấm Kích hoạt hợp đồng.', kq: 'Hợp đồng Đang hiệu lực; xuất hiện khi tạo lần chạy.', link: '/tuan-thu/quy-tac', xong: hd?.trang_thai === 'hieu_luc', lamLai: { buoc: 'chot', cau: 'Đưa hợp đồng về Chờ chốt? Chỉ làm được khi chưa có lần chạy.' } },
+      { ten: 'Kích hoạt hợp đồng', vai: 'CEO hoặc người được cấp quyền kích hoạt', lam: 'Khi tham số máy đã khớp hợp đồng và các điểm còn mở đã quyết, bấm Kích hoạt hợp đồng. Không còn bước các phòng chốt quy tắc: agent mỗi phòng tự kiểm bảng kê theo hợp đồng, tham số và quy tắc chung.', kq: 'Hợp đồng Đang hiệu lực; xuất hiện khi tạo lần chạy.', link: '/tuan-thu/quy-tac', xong: hd?.trang_thai === 'hieu_luc', lamLai: { buoc: 'chot', cau: 'Đưa hợp đồng về Chờ kích hoạt? Chỉ làm được khi chưa có lần chạy.' } },
     ] },
     { phan: 'D · Lấy bảng kê hotel và flight, đưa vào app', buoc: [
       { ten: 'Tải bảng kê hotel và flight từ Beautiful', vai: 'Kế toán', lam: 'Mở Beautiful, xuất bảng kê khách sạn (hotel) và vé máy bay (flight) đúng kỳ của khách. Kiểm tra đủ hai file và đúng tháng.', kq: 'Có hai file .xlsx: hotel và flight.', link: '/tuan-thu', xong: false, ghiChu: 'Làm ngoài hệ thống Tuân thủ, mở Beautiful bằng đường dẫn nội bộ của công ty.' },

@@ -48,10 +48,10 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb, loaiTha
         <label className="flex flex-col gap-1 text-[12px]">Hợp đồng
           <select name="hop_dong_id" className="field" value={hd} onChange={(e) => setHd(e.target.value)}>
             {hopDong.map((h) => <option key={h.id} value={h.id}>{h.ten}</option>)}</select></label>
-        <label className="flex flex-col gap-1 text-[12px]">Quy tắc cần sửa
+        <label className="flex flex-col gap-1 text-[12px]">Mục cần sửa
           <select name="ma_quy_tac" className="field" value={ma} onChange={(e) => setMa(e.target.value)} required>
             <option value="">— Chọn —</option>
-            {(quyTac[hd] ?? []).map((q) => <option key={q.ma} value={q.ma}>{q.ma} · {q.noi_dung.slice(0, 60)}</option>)}</select></label>
+            {(quyTac[hd] ?? []).map((q) => <option key={q.ma} value={q.ma}>{q.noi_dung.slice(0, 60)}</option>)}</select></label>
         <label className="flex flex-col gap-1 text-[12px]">Hiệu lực từ kỳ
           <input type="month" name="hieu_luc_tu" className="field" defaultValue={thangSau} required /></label>
       </div>
@@ -60,9 +60,9 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb, loaiTha
           <select name="phong_ban" className="field" defaultValue={qt?.phong_ban ?? 'ke_toan'}>
             <option value="ke_toan">Kế toán</option><option value="demand">Demand</option><option value="supply">Supply</option><option value="ceo">CEO</option></select></label>
       )}
-      {qt && <div className="callout callout-accent text-[12px]"><b>Đang áp dụng:</b> {qt.noi_dung}{qt.gia_tri ? ` — ${qt.gia_tri}` : ''}</div>}
+      {qt && <div className="callout callout-accent text-[12px]"><b>Đang áp dụng:</b> {qt.gia_tri ?? 'xem hợp đồng'}</div>}
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="flex flex-col gap-1 text-[12px]">Nội dung quy tắc mới
+        <label className="flex flex-col gap-1 text-[12px]">Nội dung thay đổi
           <textarea name="noi_dung_moi" className="field" rows={3} required /></label>
         <label className="flex flex-col gap-1 text-[12px]">Loại thay đổi
           <select name="loai" className="field" value={loaiDx} onChange={(e) => setLoaiDx(e.target.value)}>
@@ -81,7 +81,7 @@ export function FormDeXuat({ hopDong, quyTac, maChon, hdChon, canChonPb, loaiTha
       <div className="card card-pad">
         <label className="flex flex-col gap-1 text-[12px] max-w-md">Thay đổi tham số máy (để app tự áp vào bảng kê)
           <select name="loai_tham_so" className="field" value={loai} onChange={(e) => setLoai(e.target.value)}>
-            <option value="">Không đổi tham số (chỉ đổi quy tắc dạng chữ)</option>
+            <option value="">Không đổi tham số (chỉ ghi nhận điều khoản)</option>
             <option value="ky_hai_dot">Kỳ bảng kê: chia 2 đợt</option><option value="ky_thang">Kỳ bảng kê: 1 kỳ/tháng</option>
             <option value="chiet_khau">Tỷ lệ chiết khấu</option><option value="phi">Phí dịch vụ</option>
             <option value="tai_khoan">Tài khoản nhận tiền</option><option value="han_muc">Hạn mức tháng</option>

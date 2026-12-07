@@ -4,6 +4,7 @@ import { duocLam, NguoiTT } from '@/lib/tuan-thu/db';
 import { PhongBan, TEN_PHONG_BAN, TEN_DICH_VU, LoaiDichVu } from '@/lib/tuan-thu/types';
 import { COT_RAW, CauTrucMau } from '@/lib/tuan-thu/mau-bang-ke';
 import { DuyetSuaDoi, FormDeXuat, GuiLaiSuaDoi } from '../../sua-doi/client';
+import { dsMucSuaDoi } from '@/lib/tuan-thu/muc-sua-doi';
 import { capCanDuyetTruoc, quyetCuaVong, xetCapLienTiep } from '@/lib/tuan-thu/quy-tac-chung';
 import { PhanTichSuaDoi, VanBan } from '../../agent-ui';
 import { DuyetMau, GhepCot, HocMau } from './mau-client';
@@ -58,7 +59,9 @@ export async function KhoiSuaDoi({ hd, n, maChon }: { hd: any; n: NguoiTT; maCho
   const sb = supabaseAdmin();
   await damBaoLoaiThayDoi(await toChucHienTai());
   const [{ data: qts }, { data: sds }, { data: aiKq }, { data: loaiQt }] = await Promise.all([
-    sb.from('tt_quy_tac').select('hop_dong_id, ma, noi_dung, gia_tri, phong_ban').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('ma'),
+    // Mục sửa đổi = tham số / điều khoản (quy tắc 4 phòng đã bỏ); giá trị đang áp dụng lấy từ tham số mới nhất
+    sb.from('tt_bo_quy_tac').select('tham_so').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('phien_ban', { ascending: false }).limit(1)
+      .then(({ data }) => ({ data: dsMucSuaDoi(data?.[0]?.tham_so ?? {}) })),
     sb.from('tt_sua_doi').select('*, tt_sua_doi_duyet(*)').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('created_at', { ascending: false }),
     sb.from('tt_ai_ket_qua').select('sua_doi_id, phong_ban, noi_dung, luc').eq('org_id', await toChucHienTai()).eq('loai', 'tac_dong').order('luc', { ascending: false }),
     sb.from('tt_quorum_loai').select('loai, ten, buoc_keys, can_duyet, cap').eq('org_id', await toChucHienTai()).order('loai'),

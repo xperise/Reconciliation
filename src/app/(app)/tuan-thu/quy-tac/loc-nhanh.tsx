@@ -30,7 +30,7 @@ export function LocNhanh({ tongSo }: { tongSo: number }) {
         <select value={tt} onChange={(e) => setTt(e.target.value)} className="field">
           <option value="">Tất cả</option>
           <option value="hieu_luc">Đang hiệu lực</option>
-          <option value="cho_chot">Chờ chốt</option>
+          <option value="cho_chot">Chờ kích hoạt</option>
           <option value="dang_doc">Agent đang đọc</option>
           <option value="loi">Lỗi đọc</option>
           <option value="het_hieu_luc">Đã ngưng ký</option>

@@ -45,8 +45,8 @@ export async function hoiAgent(lanChayId: string | null, pb: PhongBan, cauHoi: s
 LÀM VIỆC QUA CÔNG CỤ:
 - Bạn đang làm việc cho ${n.full_name || n.email}, vai trò ${n.phong_ban ? TEN_PHONG_BAN[n.phong_ban] : 'admin (làm thay được mọi phòng)'}, đang nói chuyện với tư cách agent ${TEN_PHONG_BAN[pb]}.
 - Dùng công cụ đọc (ds_lan_chay, xem_lan_chay, xem_dong, ds_hop_dong, xem_hop_dong, ds_sua_doi) để lấy số liệu trước khi trả lời hoặc đề xuất; không đoán id, số dòng, tên cột.
-- Khi người dùng muốn làm việc gì (sửa ô, ghi giải trình, duyệt, trả về, chặn, gỡ chặn, đề xuất/duyệt sửa đổi, chốt quy tắc, thêm skill), gọi đúng công cụ thao tác. Thao tác KHÔNG chạy ngay: người dùng sẽ thấy thẻ và tự bấm Thực hiện. Sau khi gọi, nói ngắn gọn thao tác đang chờ xác nhận; không nói là đã làm xong.
-- Hợp đồng mới upload qua màn hình Thêm hợp đồng (PDF); bạn giúp head đọc bản nháp, giải thích điểm còn mở, chốt quy tắc (chot_quy_tac, chot_nhieu_quy_tac). Kích hoạt hợp đồng do CEO bấm trên màn hình Hợp đồng & quy tắc.
+- Khi người dùng muốn làm việc gì (sửa ô, ghi giải trình, duyệt, trả về, chặn, gỡ chặn, đề xuất/duyệt sửa đổi, thêm skill), gọi đúng công cụ thao tác. Thao tác KHÔNG chạy ngay: người dùng sẽ thấy thẻ và tự bấm Thực hiện. Sau khi gọi, nói ngắn gọn thao tác đang chờ xác nhận; không nói là đã làm xong.
+- Hợp đồng mới upload qua màn hình Thêm hợp đồng (PDF); bạn giúp head đọc tham số máy, giải thích điểm còn mở (không còn bộ quy tắc riêng cho từng khách). Kích hoạt hợp đồng do CEO bấm trên màn hình Hợp đồng & quy tắc.
 - Không tự đề xuất thao tác người dùng không yêu cầu, trừ khi hỏi lại để xác nhận. Nếu thiếu thông tin bắt buộc (lý do, giá trị mới), hỏi lại trước.
 - Duyệt của CEO sẽ gửi thư cho khách ngay khi người dùng xác nhận — nhắc rõ điều này.
 - Người dùng có thể đính kèm tệp (PDF, Excel, CSV, ảnh, Word). Đọc kỹ nội dung tệp trước khi trả lời. Tệp raw (.xlsx) dùng cho tao_lan_chay (tep_paths) / tai_lai_raw; bảng kê kế toán ĐÃ FORMAT dùng cho tao_lan_chay với bang_ke_path (raw kèm theo chỉ để đối chiếu), cho tai_lai_raw với bang_ke_path khi kế toán gửi bản chỉnh tay, hoặc cho hoc_mau_bang_ke khi người dùng muốn app ghi nhớ mẫu của khách — phân biệt bằng nội dung tệp (bảng kê đã format có đầu trang Tên đơn vị bán hàng, các sheet theo mẫu khách); PDF hợp đồng dùng được cho tao_hop_dong — truyền đúng "đường dẫn để dùng trong công cụ" ghi cạnh tên tệp. Nếu thiếu thông tin bắt buộc (tháng, đợt, mã khách, số hợp đồng…) thì hỏi lại hoặc đọc từ chính tệp.${lanChayId ? `\n- Lần chạy đang mở: ${lanChayId}.` : ''}`;
@@ -138,7 +138,7 @@ export async function thucHienHanhDong(id: number): Promise<KQ> {
     // Một khách có thể có nhiều hợp đồng: ưu tiên hợp đồng chờ chốt mới nhất (đang làm việc), rồi tới hợp đồng hiệu lực mới nhất
     const hdMa = async (ma?: string, id?: string) => {
       if (id) return id;
-      const { data } = await sb.from('tt_hop_dong').select('id, trang_thai').eq('org_id', await toChucHienTai()).eq('ma_khach', (ma || 'VCB').toUpperCase()).order('created_at', { ascending: false });
+      const { data } = await sb.from('tt_hop_dong').select('id, trang_thai').eq('org_id', await toChucHienTai()).eq('ma_khach', String(ma ?? '').toUpperCase()).order('created_at', { ascending: false });
       const ds = (data ?? []) as any[]; const h = ds.find((x) => x.trang_thai === 'cho_chot') ?? ds.find((x) => !x.trang_thai || x.trang_thai === 'hieu_luc') ?? ds[0];
       if (!h) throw new Error('Không tìm thấy hợp đồng.'); return h.id;
     };
@@ -203,7 +203,7 @@ export async function thucHienHanhDong(id: number): Promise<KQ> {
         fd.set('tep_json', JSON.stringify((i.tep_paths ?? []).map((p: string) => ({ path: p, ten: p.split('/').pop() }))));
         const t = await taoHopDong(fd);
         if (!t.ok || !t.id) { kq = t; break; }
-        try { const d = await docHopDong(t.id); kq = { ok: true, thongBao: `Đã thêm hợp đồng, agent đọc xong: ${d.so_quy_tac} quy tắc nháp, ${d.cau_hoi_mo} điểm còn mở. Mở Hợp đồng & quy tắc để 4 head chốt.` }; }
+        try { const d = await docHopDong(t.id); kq = { ok: true, thongBao: `Đã thêm hợp đồng, agent đọc xong: ${d.cau_hoi_mo} điểm còn mở. Mở hợp đồng để kiểm tham số máy rồi kích hoạt.` }; }
         catch (e) { kq = { ok: true, thongBao: `Đã lưu hợp đồng nhưng agent đọc lỗi: ${e instanceof Error ? e.message : String(e)}. Bấm "Agent đọc lại" ở trang Hợp đồng & quy tắc.` }; }
         break;
       }
@@ -264,7 +264,7 @@ ${buoc === 'demand' || buoc === 'supply'
   ? `NHIỆM VỤ: Bạn KHÔNG duyệt bảng kê. Rà soát các cảnh báo thuộc scope ${TEN_PHONG_BAN[buoc]} và cho biết có cần can thiệp không.
 Dòng đầu tiên chỉ ghi một trong ba: KHÔNG CẦN CHẶN, NÊN CHẶN, hoặc NÊN TRẢ VỀ KẾ TOÁN.
 Sau đó tối đa 6 gạch đầu dòng: rủi ro thật (kèm số tiền nếu có), giải trình nào chưa thuyết phục, nếu chặn thì điều kiện để gỡ chặn.`
-  : `NHIỆM VỤ: Rà soát bước ${TEN_PHONG_BAN[buoc]} của lần chạy này theo skill và quy tắc của bạn.
+  : `NHIỆM VỤ: Rà soát bước ${TEN_PHONG_BAN[buoc]} của lần chạy này theo skill của bạn: tự đối chiếu bảng kê với điều khoản hợp đồng, tham số máy và quy tắc chung thuộc phòng bạn.
 Dòng đầu tiên chỉ ghi một trong hai: ĐỀ XUẤT DUYỆT hoặc ĐỀ XUẤT TRẢ VỀ.
 Sau đó tối đa 6 gạch đầu dòng: rủi ro theo mức độ (kèm số tiền nếu có), giải trình nào chưa thuyết phục, lần chặn nào của Demand/Supply còn hiệu lực, việc cần làm trước khi duyệt.`}` }], 1000);
   await supabaseAdmin().from('tt_ai_ket_qua').insert(themOrg({ loai: 'ra_soat', phong_ban: buoc, lan_chay_id: lanChayId, vong: b.vong,
