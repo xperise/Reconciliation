@@ -1,49 +1,70 @@
-// Kiểm thử kế hoạch cấu hình Admin + Sheet (ke-hoach-cau-hinh.ts): chỉ thêm vào chỗ trống, xung đột không ghi đè, gói dùng chung không sửa
+// Kiểm thử kế hoạch cấu hình Admin + Beautiful (ke-hoach-cau-hinh.ts): thêm mới chỗ trống, phiên bản mới khi khác, sửa tay, payload đẩy
 const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/ke-hoach-cau-hinh.ts"),"utf8");
 const out=ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText;
 const m={exports:{}}; new Function("module","exports","require",out)(m,m.exports,require); const K=m.exports;
 let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
-const tim=(kh,truong)=>kh.muc.find(x=>x.truong===truong);
+const tim=(kh,khoa)=>kh.muc.find(x=>x.khoa===khoa);
 const TS={so_hop_dong:"TEST/2026",han_muc_thang:300e6,ky:{kieu:"thang"},phi_dich_vu:{khach_san:0,ve_may_bay:18519},ty_le_chiet_khau:{khach_san:0,ve_may_bay:0},
-  bac_chiet_khau:{khach_san:[{tu:20e6,den:100e6,ty:0.005},{tu:100e6+1,den:null,ty:0.01}]},phi_ve_theo_nhom:[{ten:"Nội địa",noi_dia:true,phi:18519},{ten:"Đông Nam Á",tu_khoa:["thai"],phi:70000},{ten:"Âu Úc Mỹ",tu_khoa:["paris"],phi:150000}]};
-
-// 1) Doanh nghiệp mới: admin chỉ có gói mặc định dùng chung, chưa có hợp đồng; sheet chưa có dòng
+  bac_chiet_khau:{khach_san:[{tu:20e6,den:100e6,ty:0.005},{tu:100e6,den:null,ty:0.01}]},phi_ve_theo_nhom:[{ten:"Nội địa",noi_dia:true,phi:18519},{ten:"Đông Nam Á",tu_khoa:["thai"],phi:70000},{ten:"Âu Úc Mỹ",tu_khoa:["paris"],phi:150000}]};
+const HD={ngay_ky:"2026-12-05",hieu_luc_tu:"2027-01",ten_khach:"Khách mới",so_hop_dong:"TEST/2026",corporate_id:"C1"};
+const BT_TRONG={ky:null,ky_moi_nhat:null,phi:null,phi_moi_nhat:null,chiet_khau:null,chiet_khau_moi_nhat:null,van_ban:[]};
 const adminMoi={so_hop_dong:null,hieu_luc_tu:null,han_muc_thang:null,ten_hien_thi:"KHACH MOI",cong_no:null,goi:{ten:"DIAMOND PACKAGE",ma:"D1530",dung_chung:true},rebate:[],
   ngay_bang_ke:{hotel:"checkout",flight:"booking",tu_admin:{hotel:false,flight:false}}};
-const k1=K.lapKeHoach(TS,{ngay_ky:"2026-12-05",hieu_luc_tu:"2026-12",ten_khach:"Khách mới"},adminMoi,null);
+
+// 1) Doanh nghiệp mới: admin gói dùng chung, Beautiful chưa có gì
+const k1=K.lapKeHoach(TS,HD,adminMoi,BT_TRONG,{},"2026-12-07");
 ok(k1.dem.xung_dot===0,"DN mới: không có xung đột");
-ok(tim(k1,"Số hợp đồng (Contract ID)").hanh_dong==="them_moi","DN mới: số hợp đồng thêm mới");
-ok(tim(k1,"Kỳ đối soát").hanh_dong==="them_moi" && /gói riêng/.test(tim(k1,"Kỳ đối soát").ghi_chu),"DN mới đang ở gói dùng chung: tạo gói riêng, không sửa gói chung");
-ok(tim(k1,"Bậc rebate").hanh_dong==="them_moi","DN mới: bậc rebate thêm vào gói riêng");
-ok(tim(k1,"Nợ tối đa (Max debt)").hanh_dong==="mac_dinh","nợ tối đa: hợp đồng không quy định → theo mặc định");
-ok(k1.dong_sheet.statement.length===1 && k1.dong_sheet.statement[0].domestic_flight_service_fee===20000,"sheet statement: phí vé nội địa 18.519 chưa VAT → 20.000 đã VAT");
-ok(k1.dong_sheet.statement[0].international_flight_SEA_SNA_service_fee===70000 && k1.dong_sheet.statement[0].international_flight_EURO_AUS_US_CA_service_fee===150000,"sheet statement: phí vé quốc tế theo nhóm (VAT 0%)");
-ok(k1.dong_sheet.statement[0].corporate_name==="KHACH MOI" && k1.dong_sheet.statement[0].month==="2026-12","dòng sheet: tên hiển thị admin, tháng hiệu lực");
-ok(k1.dong_sheet.rebate.length===3 && k1.dong_sheet.rebate[1].hotel_rebate===0.005 && k1.dong_sheet.rebate[2].spending_to===999999999,"sheet rebate: 3 dòng (0–20tr 0%, 20–100tr 0,5%, trên 100tr 1%)");
-ok(k1.dong_sheet.statement_date.length===1 && k1.dong_sheet.transportation_rebate.length===1,"sheet: tạo dòng statement_date và transportation_rebate mặc định");
+ok(tim(k1,"admin.so_hop_dong").hanh_dong==="them_moi","admin: số hợp đồng thêm mới");
+ok(tim(k1,"admin.ky").hanh_dong==="them_moi" && /gói riêng/.test(tim(k1,"admin.ky").ghi_chu),"admin: gói dùng chung → tạo gói riêng, không sửa gói chung");
+ok(tim(k1,"bt.phi.flight.domestic").gia_tri.amount===20000 && tim(k1,"bt.phi.flight.domestic").gia_tri.charge_basis==="per_ticket","Beautiful: phí vé nội địa 18.519 chưa VAT → 20.000 đã VAT, mỗi vé");
+ok(tim(k1,"bt.phi.flight.sea_nea").gia_tri.amount===70000 && tim(k1,"bt.phi.flight.euro_aus_us_ca").gia_tri.amount===150000,"Beautiful: phí vé quốc tế theo nhóm (VAT 0%)");
+ok(tim(k1,"bt.phi.hotel.domestic").gia_tri.unit==="percent" && tim(k1,"bt.phi.hotel.domestic").gia_tri.amount===0,"Beautiful: phí khách sạn 0 → 0%");
+ok(tim(k1,"bt.phi.transport.all").hanh_dong==="mac_dinh","xe: hợp đồng không quy định → theo mặc định");
+const g1=tim(k1,"bt.chiet_khau").gia_tri;
+ok(g1.length===3 && g1[0].services.join()==="hotel" && g1[0].tiers.length===3 && g1[0].tiers[1].from===20e6 && g1[0].tiers[2].rates.hotel===0.01,"chiết khấu: khách sạn 3 bậc (0, 20tr 0,5%, 100tr 1%)");
+ok(g1[1].services.join()==="flight" && g1[1].tiers.length===0 && g1[2].services.join()==="transport" && g1[2].tiers.length===0,"chiết khấu: vé và xe không chiết khấu (tiers rỗng)");
+ok(tim(k1,"bt.ky.statement_day").gia_tri===1 && tim(k1,"bt.ky.invoice_days").gia_tri===7 && tim(k1,"bt.ky.due_days").gia_tri===15,"kỳ & hoá đơn: mặc định ngày 1, 7 ngày, 15 ngày");
+ok(tim(k1,"bt.hieu_luc_tu").gia_tri==="2027-01-01","ngày áp dụng = đầu tháng hiệu lực của phiên bản tham số");
+ok(k1.day.loi.length===0 && k1.day.gia_phi.fees.length===6 && k1.day.gia_phi.rebate_groups.length===3 && k1.day.ky.statement_day===1,"payload: đủ 6 dòng phí, 3 nhóm chiết khấu, kỳ & hoá đơn");
+ok(k1.day.gia_phi.fees.every(x=>x.unit!=="percent"||x.charge_basis===null),"payload: phí % gửi charge_basis null");
 
-// 2) Doanh nghiệp đã có cấu hình khác: xung đột, không tạo dòng sheet mới
-const adminCo={...adminMoi,so_hop_dong:"OLD/2024",han_muc_thang:300e6,hieu_luc_tu:"2026-12",goi:{ten:"GOI RIENG",ma:"D30",dung_chung:false},rebate:[{tu:10e6,den:100e6,ty:0.005}],
-  cong_no:{han_muc_thang:300e6,no_toi_da:500e6},ngay_bang_ke:{hotel:"booking",flight:"booking",tu_admin:{hotel:true,flight:true}}};
-const sheetCo={phi:{vat_trong_nuoc:0.08,vat_quoc_te:0,ks_trong_nuoc:0,ks_quoc_te:0,ve_noi_dia:20000,ve_dna_dba:70000,ve_au_uc_my:150000,xe:0},
-  rebate:{khach_san:[{tu:20e6,den:100e6,ty:0.005}],ve_may_bay:[],vat_trong_nuoc:0.08,vat_quoc_te:0},rebate_xe:{bac:[]},lich:{ngay_bang_ke:1,han_hoa_don:7,han_thanh_toan:15}};
-const k2=K.lapKeHoach(TS,{ngay_ky:"2026-12-05",hieu_luc_tu:"2026-12"},adminCo,sheetCo);
-ok(tim(k2,"Số hợp đồng (Contract ID)").hanh_dong==="xung_dot","đã có số hợp đồng khác → xung đột, không ghi đè");
-ok(tim(k2,"Bậc rebate").hanh_dong==="xung_dot","gói riêng đã có bậc khác → xung đột");
-ok(tim(k2,"Kỳ đối soát").hanh_dong==="da_khop" && tim(k2,"Hạn mức tháng (Monthly limit)").hanh_dong==="da_khop","kỳ D30 và hạn mức đã đúng");
-ok(tim(k2,"Khách sạn tính kỳ theo").hanh_dong==="giu_nguyen" && tim(k2,"Nợ tối đa (Max debt)").hanh_dong==="giu_nguyen","mục hợp đồng không quy định mà admin đã có → giữ nguyên");
-ok(tim(k2,"Phí vé nội địa (một chiều)").hanh_dong==="da_khop","sheet 20.000 đã VAT khớp hợp đồng 18.519 chưa VAT");
-ok(tim(k2,"Chiết khấu theo mức chi tiêu").hanh_dong==="xung_dot","sheet rebate có bậc khác (thiếu bậc trên 100tr) → xung đột");
-ok(Object.values(k2.dong_sheet).every(d=>d.length===0),"tab sheet đã có dòng của khách → không tạo dòng mới");
+// 2) Beautiful đã có đúng → không gửi gì
+const fees=k1.day.gia_phi.fees, groups=k1.day.gia_phi.rebate_groups;
+const btDung={ky:{statementDay:1,invoiceDays:7,dueDays:15,hotelDateBasis:"check_out_date",flightDateBasis:"booking_date",effectiveFrom:"2024-12-01"},ky_moi_nhat:"2024-12-01",
+  phi:{effectiveFrom:"2024-12-01",fees},phi_moi_nhat:"2024-12-01",chiet_khau:{effectiveFrom:"2024-12-01",groups:[...groups.slice(0,2),{services:["transport"],vat_domestic:0.08,vat_international:0,tiers:[{from:0,rates:{transport:0}}]}]},chiet_khau_moi_nhat:"2024-12-01",van_ban:[]};
+const k2=K.lapKeHoach(TS,HD,adminMoi,btDung,{},"2026-12-07");
+ok(!k2.day.ky && !k2.day.gia_phi,"Beautiful đã đúng → không có payload");
+ok(tim(k2,"bt.chiet_khau").hanh_dong==="da_khop","nhóm xe một bậc 0% coi như không chiết khấu → đã đúng");
+ok(tim(k2,"bt.ky.due_days").hanh_dong==="giu_nguyen","mục hợp đồng không quy định mà Beautiful đã có → giữ nguyên");
 
-// 3) Hợp đồng tách bậc khách sạn và vé khác nhau → admin cần điền tay (admin chỉ có một bộ rebate)
-const k3=K.lapKeHoach({...TS,bac_chiet_khau:{khach_san:[{tu:0,den:null,ty:0.01}],ve_may_bay:[{tu:0,den:null,ty:0.02}]}},{},adminMoi,null);
-ok(tim(k3,"Bậc rebate").hanh_dong==="dien_tay","bậc KS ≠ bậc vé → admin cần chọn tay");
-ok(k3.dong_sheet.rebate.length===1 && k3.dong_sheet.rebate[0].hotel_rebate===0.01 && k3.dong_sheet.rebate[0].flight_rebate===0.02,"sheet vẫn tách KS 1% và vé 2%");
+// 3) Beautiful có phí khác → cập nhật (phiên bản mới), chỉ gửi phí
+const btKhac={...btDung,phi:{effectiveFrom:"2024-12-01",fees:fees.map(x=>x.scope==="domestic"&&x.service==="flight"?{...x,amount:10000}:x)}};
+const k3=K.lapKeHoach(TS,HD,adminMoi,btKhac,{},"2026-12-07");
+ok(tim(k3,"bt.phi.flight.domestic").hanh_dong==="cap_nhat","phí khác → cập nhật (phiên bản mới)");
+ok(k3.day.gia_phi && k3.day.gia_phi.fees.length===6 && !k3.day.gia_phi.rebate_groups && !k3.day.ky,"chỉ gửi phí (đủ bộ 6 dòng)");
 
-// 4) Không chiết khấu → sheet ghi 0–0, 0% như cách team đang ghi
-const k4=K.lapKeHoach({...TS,bac_chiet_khau:undefined},{},adminMoi,null);
-ok(k4.dong_sheet.rebate.length===1 && k4.dong_sheet.rebate[0].spending_to===0 && k4.dong_sheet.rebate[0].hotel_rebate===0,"không chiết khấu → một dòng 0–0, 0%");
+// 4) Sửa tay: dùng giá trị sửa tay, ghi người sửa; ngày áp dụng phải sau phiên bản mới nhất
+const sua={"bt.phi.flight.domestic":{gia_tri:{unit:"vnd",amount:10000,charge_basis:"per_ticket",vat_rate:0.08},nguoi_email:"a@x",luc:"2026-12-07T01:00:00Z"}};
+const k4=K.lapKeHoach(TS,HD,adminMoi,btKhac,sua,"2026-12-07");
+ok(tim(k4,"bt.phi.flight.domestic").hanh_dong==="da_khop" && tim(k4,"bt.phi.flight.domestic").sua.nguoi_email==="a@x","sửa tay bằng giá trị hiện tại → đã đúng, giữ người sửa");
+ok(tim(k4,"bt.phi.flight.domestic").theo_hop_dong.amount===20000,"vẫn giữ giá trị theo hợp đồng để hiện bên cạnh");
+ok(!k4.day.gia_phi,"sau sửa tay không còn gì để gửi");
+const k5=K.lapKeHoach(TS,HD,adminMoi,btKhac,{"bt.hieu_luc_tu":{gia_tri:"2024-11-01",nguoi_email:"a@x",luc:"x"}},"2026-12-07");
+ok(k5.day.loi.some(x=>/sau phiên bản phí mới nhất/.test(x)),"ngày áp dụng không sau phiên bản mới nhất → lỗi, khoá nút đẩy");
+const k6=K.lapKeHoach(TS,{...HD,hieu_luc_tu:"2024-06"},adminMoi,btKhac,{},"2026-12-07");
+ok(tim(k6,"bt.hieu_luc_tu").gia_tri==="2027-01-01","hiệu lực hợp đồng trước phiên bản mới nhất → đề xuất ngày 1 tháng sau");
+
+// 5) Kiểm giá trị
+ok(K.kiemPhi({unit:"percent",amount:0.01,charge_basis:"per_room",vat_rate:0.08},"hotel")!==null,"phí % có cách tính → lỗi");
+ok(K.kiemPhi({unit:"vnd",amount:20000,charge_basis:"per_room",vat_rate:0.08},"flight")!==null,"vé tính mỗi phòng → lỗi");
+ok(K.kiemNhom([{services:["hotel"],vat_domestic:0.08,vat_international:0,tiers:[]},{services:["hotel","flight"],vat_domestic:0.08,vat_international:0,tiers:[]}])!==null,"một dịch vụ ở hai nhóm → lỗi");
+ok(K.kiemNhom([{services:["hotel"],vat_domestic:0.08,vat_international:0,tiers:[{from:100,rates:{hotel:0}},{from:100,rates:{hotel:0.01}}]}])!==null,"bậc không tăng → lỗi");
+
+// 6) Hợp đồng xét bậc trên tổng chi tiêu → khách sạn + vé chung một nhóm
+const k7=K.lapKeHoach({...TS,co_so_bac_chiet_khau:"tong",bac_chiet_khau:{khach_san:[{tu:0,den:null,ty:0.01}],ve_may_bay:[{tu:500e6,den:null,ty:0.002}]}},HD,adminMoi,BT_TRONG,{},"2026-12-07");
+const g7=tim(k7,"bt.chiet_khau").gia_tri[0];
+ok(g7.services.join()==="hotel,flight" && g7.tiers.length===2 && g7.tiers[1].from===500e6 && g7.tiers[1].rates.hotel===0.01 && g7.tiers[1].rates.flight===0.002,"tổng chi tiêu: một nhóm KS + vé, bậc ghép");
+ok(tim(k7,"admin.rebate").hanh_dong==="dien_tay","bậc KS ≠ bậc vé → admin cần chọn tay");
 ok(K.cungMoc([{tu:100e6,den:200e6,ty:0.01}],[{tu:100e6+1,den:200e6,ty:0.01}]),"mốc lệch 1đ vẫn coi là cùng mốc");
 console.log(f?`${f} FAIL`:"ALL PASS"); process.exitCode=f?1:0;

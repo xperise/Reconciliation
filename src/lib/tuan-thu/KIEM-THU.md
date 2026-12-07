@@ -1,6 +1,6 @@
-# Kiểm thử tay — Tuân thủ, SQL 90–99
+# Kiểm thử tay — Tuân thủ, SQL 90–100
 
-Chạy SQL 90 → 99 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
+Chạy SQL 90 → 100 theo thứ tự trên Supabase trước. Mỗi mục: **làm gì → mong đợi**. Ghi ✅ / ❌ và ảnh chụp khi lệch.
 
 ## Chuẩn bị
 - 4 tài khoản trong cùng tổ chức (Cấu hình → Người dùng):
@@ -120,7 +120,7 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 3. Bỏ D1 khỏi danh sách → D1 chỉ còn đề xuất (nếu phòng được đề xuất).
 
 ## Bỏ quy tắc 4 phòng, quy tắc chung do admin đặt (07/12, không cần SQL)
-1. Thêm / đọc lại hợp đồng: xong chỉ có tóm tắt điều khoản + tham số, trạng thái "Chờ kích hoạt"; trang hợp đồng không còn tab Quy tắc 4 phòng. CEO nhận chuông "đã đọc xong".
+1. Thêm / đọc lại hợp đồng: xong chỉ có tóm tắt điều khoản + tham số, trạng thái "Chờ kích hoạt"; trang hợp đồng không còn tab Quy tắc 4 phòng. Người kích hoạt (theo Chính sách kích hoạt) nhận chuông "đã đọc xong".
 2. Kích hoạt: bấm được ngay khi đã có tham số (không còn báo "còn N quy tắc chưa đồng ý").
 3. Danh sách khách: không còn cột "đã chốt"; Việc của tôi không còn việc "Chốt quy tắc" và tab Đề xuất quy tắc / Quy tắc chung. Chính sách phê duyệt không còn mục sửa / xoá quy tắc.
 4. Cấu hình → Quy tắc chung (admin): + Thêm quy tắc chung → lưu → có trong bảng v1; Sửa → v2 + dòng lịch sử; Xoá → mất khỏi bảng, lịch sử ghi "bỏ". Người không phải admin: chỉ xem, không có nút.
@@ -128,3 +128,17 @@ Dùng chung kịch bản cho từng luồng bên dưới: chuỗi 2 cấp, **c�
 6. Tạo lần chạy → agent rà soát: kết luận dựa trên điều khoản + tham số + quy tắc chung của phòng (hỏi agent "quy tắc chung nào áp cho phòng tôi?" → liệt kê đúng bộ chung).
 7. Hợp đồng đã kích hoạt → Sửa đổi: ô "Mục cần sửa" có Chiết khấu, Phí dịch vụ, Tài khoản, Hạn mức, Kỳ, Định mức, Điều khoản khác, hiện "Đang áp dụng" theo tham số; gửi đề xuất được.
 8. Chính sách kích hoạt mặc định = người K (không phải CEO) → đọc lại một hợp đồng → K nhận chuông + email "đã đọc xong — chờ kích hoạt", CEO không nhận. Xoá chính sách và không phòng / người nào có quyền kích hoạt → không ai nhận (không tự gửi CEO).
+
+## 100 · Cấu hình Admin và Beautiful
+Cần: biến `UTS_BEAUTIFUL_API_URL` (thử staging trước, vd. `https://gw-staging.uts.network/chat-bot`), tài khoản dịch vụ admin là `is_admin` trên Beautiful. Dùng công ty thử (vd. "TEST Level" `2ohFSKFQQoEWuhtdYDRgEFr86Bx`), không thử trên khách thật.
+1. Hợp đồng có corporate_id → tab Tham số & phiên bản → khối "Cấu hình Admin và Beautiful": dòng Admin và Beautiful có cột Hiện tại; không còn chữ Sheet, không còn nút tải Excel. Đặt sai `UTS_BEAUTIFUL_API_URL` → báo "Không đọc được Beautiful", dòng Admin vẫn hiện.
+2. Đối chiếu cột Hiện tại với màn Điều khoản DN trên Beautiful: phí 6 dòng (đã gồm VAT phí), nhóm chiết khấu, ngày bắt đầu kỳ / số ngày hoá đơn / hạn trả / ngày tính kỳ.
+3. Cột Sẽ đặt: phí vé nội địa = tham số × 1,08 (vd. 18.519 → 20.000đ mỗi vé); bậc chiết khấu đúng tham số; dòng hợp đồng không quy định ghi "Theo mặc định" (trống) hoặc "Giữ nguyên" (đang có).
+4. Bấm Sửa một dòng phí → đổi số, ghi lý do → Lưu: dòng hiện giá trị mới, ghi "Sửa tay: <email>, <giờ> — theo hợp đồng: …"; Nhật ký có dòng Sửa tay (cũ → mới). Bỏ sửa → về giá trị theo hợp đồng, nhật ký có dòng Bỏ sửa tay. Nhập sai (vd. phí % ≥ 100, một dịch vụ ở hai nhóm chiết khấu) → báo lỗi, không lưu.
+5. Người Demand (không quản trị / kích hoạt / Kế toán): không thấy nút Sửa.
+6. Hợp đồng chưa kích hoạt: nút "Đặt lên Beautiful" khoá, ghi "kích hoạt rồi mới đặt được".
+7. Hợp đồng đã kích hoạt, có dòng "Thêm mới / Cập nhật": ô trên bảng ghi "Sẽ thêm lên Beautiful: phí…, chiết khấu…, kỳ & hoá đơn, áp dụng từ dd/mm/yyyy". Sửa "Áp dụng từ ngày" về trước phiên bản mới nhất → nút khoá, báo lý do.
+8. Bấm Đặt lên Beautiful → xác nhận → báo "Đã đặt lên Beautiful: …". Màn Điều khoản DN có phiên bản mới đúng ngày, `created_by` = email người bấm. Tải lại trang: các dòng thành "Đã đúng", ô ghi "không có gì cần đặt". Nhật ký có dòng Đặt lên Beautiful · Thành công.
+9. Làm Beautiful trả lỗi (vd. sửa tay ngày áp dụng trùng phiên bản đã có trên màn Beautiful sau khi mở trang) → báo lỗi nguyên văn, nhật ký ghi "Lỗi: …", không có phiên bản nửa vời.
+10. Nút "Đặt lên Admin (chưa làm)" luôn khoá.
+

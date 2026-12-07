@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { chapNhanDeXuatThamSo, suaThamSoDong } from '../actions';
 import type { CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
-import type { CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
 
 type Nhat = { luc: string; duong_dan: string; gia_tri_cu: any; gia_tri_moi: any; nguon: string; ly_do: string | null; nguoi_email: string | null };
 const NGUON: Record<string, string> = { agent: 'Agent đề xuất', nguoi_sua: 'Người sửa', chap_nhan_agent: 'Chấp nhận đề xuất', doi_chieu_chung: 'Đối chiếu thông tin chung' };
@@ -115,81 +114,6 @@ function chiCoTrenAdmin(a: CauHinhAdmin): { nhan: string; gt: string | string[] 
       a.thuong ? `Thưởng ${pctText(a.thuong.ty)} nếu trả trong ${a.thuong.ngay ?? '?'} ngày` : 'Thưởng: Admin không có',
       a.phat ? `Phạt ${pctText(a.phat.ty)} nếu trả chậm quá ${a.phat.ngay ?? '?'} ngày` : 'Phạt: Admin không có'] },
     { nhan: 'File hợp đồng trên admin', gt: a.tep.length ? a.tep.map((t) => t.ten) : 'Admin không có' },
-  ];
-}
-
-// ---------------------------------------------------------------------
-// Cột "Sheet cấu hình": phí dịch vụ, chiết khấu theo mức chi tiêu, VAT, lịch bảng kê team đang cấu hình ở Google Sheet.
-// ---------------------------------------------------------------------
-type SheetProp = { ok: true; du_lieu: CauHinhSheet } | { ok: false; loi: string } | null;
-const SHEET_KHONG_CO: SoAdmin = { gt: 'Sheet không có', kq: 'khong_co' };
-const tienHayPct = (x: number | null) => (x == null ? '—' : x <= 1 ? pctText(x) : `${dong(x)}đ`);
-/** Phí: 0 ghi "0" (không phải 0%); ≤ 1 là % giá trị; lớn hơn là đồng. */
-const phiChu = (x: number | null) => (x == null ? '—' : x === 0 ? '0' : tienHayPct(x));
-const thangChu = (t: string | null | undefined) => (t ? ` (tháng ${t.split('-').reverse().join('/')})` : '');
-function gopKq(ds: SoAdmin['kq'][]): SoAdmin['kq'] {
-  if (ds.includes('lech')) return 'lech';
-  if (ds.length && ds.every((x) => x === 'khop')) return 'khop';
-  return ds.includes('khop') || ds.includes('tham_khao') ? 'tham_khao' : 'khong_co';
-}
-function soVoiSheet(k: string, dang: any, sh: CauHinhSheet): SoAdmin {
-  const p = sh.phi, r = sh.rebate;
-  switch (k) {
-    case 'phi_dich_vu': {
-      if (!p) return SHEET_KHONG_CO;
-      const gt = [`Khách sạn: nội địa ${phiChu(p.ks_trong_nuoc)}, quốc tế ${phiChu(p.ks_quoc_te)}`,
-        `Vé nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ/vé (đã gồm VAT)' : '—'}${thangChu(p.thang)}`];
-      // Phí trên sheet là giá đã gồm VAT; tham số hợp đồng là giá chưa VAT → khớp nếu bằng một trong hai cách tính
-      const vatVe = p.vat_phi_ve_trong_nuoc ?? 0.08;
-      const khopPhi = (hd: number, sh: number, vat: number) => Math.abs(hd - sh) <= 1 || Math.abs(hd * (1 + vat) - sh) <= 1;
-      const kqVe: SoAdmin['kq'] = p.ve_noi_dia == null ? 'khong_co' : khopPhi(Number(dang?.ve_may_bay ?? 0), p.ve_noi_dia, vatVe) ? 'khop' : 'lech';
-      // Khách sạn: hợp đồng tính đ/dòng, sheet thường tính % giá trị → chỉ so được khi một bên bằng 0
-      const ksHd = Number(dang?.khach_san ?? 0), ksSh = p.ks_trong_nuoc;
-      const kqKs: SoAdmin['kq'] = ksSh == null ? 'khong_co' : (ksHd === 0 && ksSh === 0) ? 'khop' : (ksHd === 0) !== (ksSh === 0) ? 'lech'
-        : ksSh > 1 ? (ksHd === ksSh ? 'khop' : 'lech') : 'tham_khao';
-      if (kqKs === 'tham_khao') gt.push('Khách sạn: hợp đồng tính đ/dòng, sheet tính % giá trị — đối chiếu tay');
-      return { gt, kq: gopKq([kqVe, kqKs]) };
-    }
-    case 'phi_ve_theo_nhom': {
-      if (!p) return SHEET_KHONG_CO;
-      const gt = [`Nội địa: ${p.ve_noi_dia != null ? dong(p.ve_noi_dia) + 'đ' : '—'}`, `ĐNÁ / Đông Bắc Á: ${p.ve_dna_dba != null ? dong(p.ve_dna_dba) + 'đ' : '—'}`,
-        `Âu / Úc / Mỹ / Canada: ${p.ve_au_uc_my != null ? dong(p.ve_au_uc_my) + 'đ' : '—'}${thangChu(p.thang)}`];
-      const nhom: any[] = Array.isArray(dang) ? dang : [];
-      const nd = nhom.find((x) => x.noi_dia), qt = nhom.filter((x) => !x.noi_dia).map((x) => Number(x.phi));
-      const qtSheet = [p.ve_dna_dba, p.ve_au_uc_my].filter((x): x is number => x != null && x > 0);
-      const vatNd = p.vat_phi_ve_trong_nuoc ?? 0.08;
-      const khop = (!nd || p.ve_noi_dia == null || Math.abs(Number(nd.phi) - p.ve_noi_dia) <= 1 || Math.abs(Number(nd.phi) * (1 + vatNd) - p.ve_noi_dia) <= 1)
-        && qt.every((x) => qtSheet.includes(x)) && qtSheet.every((x) => qt.includes(x));
-      return { gt, kq: khop ? 'khop' : 'lech' };
-    }
-    case 'bac_chiet_khau': {
-      if (!r) return SHEET_KHONG_CO;
-      const gt = [`Khách sạn: ${r.khach_san.length ? mocText(r.khach_san) : 'không có'}`, `Vé: ${r.ve_may_bay.length ? mocText(r.ve_may_bay) : 'không có'}${thangChu(r.thang)}`];
-      const hd = (l: string) => (Array.isArray(dang?.[l]) ? dang[l].filter((b: any) => Number(b.ty) > 0) : []);
-      return { gt, kq: mocGiong(hd('khach_san'), r.khach_san) && mocGiong(hd('ve_may_bay'), r.ve_may_bay) ? 'khop' : 'lech' };
-    }
-    case 'ty_le_chiet_khau': {
-      if (!r) return SHEET_KHONG_CO;
-      if (r.khach_san.length || r.ve_may_bay.length) return { gt: 'Sheet cấu hình chiết khấu theo mốc (xem dòng Chiết khấu theo mốc)', kq: 'tham_khao' };
-      const phang = Number(dang?.khach_san ?? 0) === 0 && Number(dang?.ve_may_bay ?? 0) === 0;
-      return { gt: 'Sheet: không có chiết khấu khách sạn / vé', kq: phang ? 'khop' : 'lech' };
-    }
-    case 'ky':
-      return sh.lich ? { gt: `Xuất bảng kê ngày ${sh.lich.ngay_bang_ke ?? '?'} hằng tháng${thangChu(sh.lich.thang)}`, kq: 'tham_khao' } : SHEET_KHONG_CO;
-    default:
-      return SHEET_KHONG_CO;
-  }
-}
-function chiCoTrenSheet(sh: CauHinhSheet): { nhan: string; gt: string | string[] }[] {
-  const p = sh.phi, r = sh.rebate, x = sh.rebate_xe, l = sh.lich;
-  return [
-    { nhan: 'VAT dịch vụ', gt: p ? `Trong nước ${tienHayPct(p.vat_trong_nuoc)} · Quốc tế ${tienHayPct(p.vat_quoc_te)}` : 'Sheet không có' },
-    { nhan: 'VAT phí dịch vụ', gt: p ? [`Khách sạn: trong nước ${tienHayPct(p.vat_phi_ks_trong_nuoc)} · quốc tế ${tienHayPct(p.vat_phi_ks_quoc_te)}`, `Vé: trong nước ${tienHayPct(p.vat_phi_ve_trong_nuoc)} · quốc tế ${tienHayPct(p.vat_phi_ve_quoc_te)}`] : 'Sheet không có' },
-    { nhan: 'VAT chiết khấu', gt: r ? `Trong nước ${tienHayPct(r.vat_trong_nuoc)} · Quốc tế ${tienHayPct(r.vat_quoc_te)}` : 'Sheet không có' },
-    { nhan: 'Dịch vụ xe', gt: [
-      p ? `Phí dịch vụ ${phiChu(p.xe)} (VAT phí ${tienHayPct(p.vat_phi_xe)}, VAT dịch vụ ${tienHayPct(p.vat_xe)})` : 'Phí: sheet không có',
-      x ? `Chiết khấu: ${x.bac.length ? mocText(x.bac) : 'không có'} (VAT ${tienHayPct(x.vat)})${thangChu(x.thang)}` : 'Chiết khấu: sheet không có'] },
-    { nhan: 'Lịch bảng kê & thanh toán', gt: l ? `Xuất bảng kê ngày ${l.ngay_bang_ke ?? '?'} · thời hạn hoá đơn ${l.han_hoa_don ?? '?'} ngày · thời hạn thanh toán ${l.han_thanh_toan ?? '?'} ngày` : 'Sheet không có' },
   ];
 }
 
@@ -322,9 +246,7 @@ function SuaMuc({ k, dau, onDoi }: { k: string; dau: Gia; onDoi: (v: Gia) => voi
   return <div className="text-[12px] text-[var(--ink-3)]">Mục này chưa có bộ nhập; liên hệ kỹ thuật để thêm.</div>;
 }
 
-export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null, sheet = null }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[]; admin?: AdminProp; sheet?: SheetProp }) {
-  const sh = sheet && sheet.ok ? sheet.du_lieu : null;
-  const lechSheet = sh ? Object.keys(dang ?? {}).filter((k) => soVoiSheet(k, dang?.[k], sh).kq === 'lech').length : 0;
+export function TheThamSo({ hdId, dang, deXuat, trangThai, nhat, admin = null }: { hdId: string; dang: Record<string, any>; deXuat: Record<string, any> | null; trangThai: string; nhat: Nhat[]; admin?: AdminProp }) {
   const ad = admin && admin.ok ? admin.du_lieu : null;
   const lech = ad ? Object.keys(dang ?? {}).filter((k) => soVoiAdmin(k, dang?.[k], ad).kq === 'lech').length : 0;
   const khoa = [...new Set([...Object.keys(deXuat ?? {}), ...Object.keys(dang ?? {})])];

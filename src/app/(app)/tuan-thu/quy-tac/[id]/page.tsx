@@ -11,9 +11,7 @@ import { VanBan } from '../../agent-ui';
 import { KhoiMau, KhoiSuaDoi } from './khoi-them';
 import { KhoiLichSu } from './lich-su';
 import { toChucHienTai } from '@/lib/tuan-thu/to-chuc-server';
-import { cauHinhAdmin, type CauHinhAdmin } from '@/lib/tuan-thu/corporate-api';
-import { cauHinhSheet, type CauHinhSheet } from '@/lib/tuan-thu/sheet-cau-hinh';
-import { lapKeHoach } from '@/lib/tuan-thu/ke-hoach-cau-hinh';
+import { docKeHoach } from '@/lib/tuan-thu/ke-hoach-server';
 import { KeHoachCauHinh } from '../ke-hoach-card';
 import { KhoiDoiChieuChung } from '../../quy-tac-chung/thong-tin-server';
 
@@ -61,17 +59,11 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
         const hienHanh = (bo ?? [])[0];
         const { data: dsPhapNhan } = await sb.from('tt_phap_nhan').select('id, ten, mst, dia_chi, ghi_chu').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('id');
         const { data: nhatThamSo } = await sb.from('tt_tham_so_nhat_ky').select('luc, duong_dan, gia_tri_cu, gia_tri_moi, nguon, ly_do, nguoi_email').eq('org_id', await toChucHienTai()).eq('hop_dong_id', hd.id).order('luc', { ascending: false }).limit(60);
-        // Cấu hình hiện tại trên admin để so với tham số hợp đồng. Lỗi admin không làm hỏng trang: chỉ hiện lý do ở cột Admin.
-        // Cùng lúc: cấu hình admin và Google Sheet cấu hình (phí, chiết khấu, VAT, lịch bảng kê). Lỗi nguồn nào chỉ hiện ở cột đó.
-        let admin: { ok: true; du_lieu: CauHinhAdmin } | { ok: false; loi: string } | null = null;
-        let sheet: { ok: true; du_lieu: CauHinhSheet } | { ok: false; loi: string } | null = null;
-        if (hd.corporate_id) {
-          const loi = (e: unknown) => ({ ok: false as const, loi: e instanceof Error ? e.message : String(e) });
-          [admin, sheet] = await Promise.all([
-            cauHinhAdmin(hd.corporate_id).then((du_lieu) => ({ ok: true as const, du_lieu }), loi),
-            cauHinhSheet(hd.corporate_id).then((du_lieu) => ({ ok: true as const, du_lieu }), loi),
-          ]);
-        }
+        // Cấu hình hiện tại trên Admin và Beautiful, kế hoạch "Sẽ đặt" từ tham số máy mới nhất (kèm sửa tay). Lỗi nguồn nào chỉ hiện ở nguồn đó.
+        const ch = await docKeHoach(hd.org_id, hd);
+        const admin = ch.admin ? { ok: true as const, du_lieu: ch.admin } : ch.loiAdmin ? { ok: false as const, loi: ch.loiAdmin } : null;
+        const duocSua = !!(n.laAdmin || coQuyen(n, 'quan_tri') || coQuyen(n, 'kich_hoat') || n.phong_ban === 'ke_toan');
+        const duocDay = !!(n.laAdmin || coQuyen(n, 'quan_tri') || coQuyen(n, 'kich_hoat'));
         return (
           <section key={hd.id} id={`hd-${hd.id}`} className="mb-8">
           <TabKhach macDinh={maChon ? 'sua_doi' : 'tong'} tabs={[
@@ -106,13 +98,13 @@ async function KhoiHopDong({ hd, n, nhomDs, maChon }: { hd: any; n: NguoiTT; nho
               {(n.phong_ban === 'ceo' || n.laAdmin) && <div className="mt-3"><TuGuiKhach id={hd.id} tuGui={!!hd.tu_gui} daKiemDinh={!!hd.tu_gui_kiem_dinh_luc} /></div>}
             </div>) },
             { id: 'tham_so', nhan: 'Tham số & phiên bản', noi: (<div className="flex flex-col gap-4">
-              {/* Bảng tham số rộng (bản nháp, agent đề xuất, admin, sheet, nút): chiếm cả chiều ngang; phiên bản xếp bên dưới */}
+              {/* Bảng tham số rộng (bản nháp, agent đề xuất, nút): chiếm cả chiều ngang; phiên bản xếp bên dưới */}
               <div className="flex flex-col gap-6 mt-4">
                 <div className="min-w-0">
                   <p className="label mb-1">Tham số máy đang áp dụng — v{hienHanh?.phien_ban} (từ {hienHanh?.hieu_luc_tu})</p>
-                  {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} sheet={sheet} />}
-                  {hienHanh && <KeHoachCauHinh hdId={hd.id} kh={lapKeHoach(hienHanh.tham_so ?? {}, hd, admin?.ok ? admin.du_lieu : null, sheet?.ok ? sheet.du_lieu : null)}
-                    lienKet={!!hd.corporate_id} loiAdmin={admin && !admin.ok ? admin.loi : null} loiSheet={sheet && !sheet.ok ? sheet.loi : null} />}
+                  {hienHanh && <TheThamSo hdId={hd.id} dang={hienHanh.tham_so ?? {}} deXuat={hienHanh.de_xuat_agent ?? null} trangThai={hd.trang_thai} nhat={(nhatThamSo ?? []) as any[]} admin={admin} />}
+                  {ch.kh && <KeHoachCauHinh hdId={hd.id} kh={ch.kh} lienKet={!!hd.corporate_id} loiAdmin={ch.loiAdmin} loiBt={ch.loiBt}
+                    duocSua={duocSua} duocDay={duocDay} daKichHoat={hd.trang_thai === 'hieu_luc'} coBang={ch.coBang} nhat={ch.nhat} />}
                 </div>
                 <div className="max-w-[720px]">
                   <p className="label mb-1">Các phiên bản</p>
