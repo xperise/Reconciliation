@@ -6,6 +6,7 @@ import { goiMoHinh } from './ai-provider';
 import { PhongBan, TEN_PHONG_BAN, ThamSoHopDong } from './types';
 import { docCauHinhQuyTrinh } from './cau-hinh-db';
 import { themOrg } from './to-chuc';
+import { cheTenKhach } from './ten-khach-khac';
 
 /**
  * Agent đọc hợp đồng mới upload (PDF hợp đồng + phụ lục):
@@ -138,8 +139,11 @@ export async function docHopDong(hopDongId: string) {
     }
 
     // Cấu trúc quy tắc mẫu (từ hợp đồng đã kích hoạt gần nhất) để mã quy tắc thống nhất giữa các khách
-    const { data: mau } = await sb.from('tt_hop_dong').select('id').eq('org_id', hd.org_id).eq('trang_thai', 'hieu_luc').order('created_at').limit(1);
-    const { data: qtMau } = mau?.length ? await sb.from('tt_quy_tac').select('ma, phong_ban, nhom, noi_dung, cach_kiem, muc_do').eq('hop_dong_id', mau[0].id).order('ma') : { data: [] as any[] };
+    // Mẫu chỉ để thống nhất MÃ và loại kiểm tra: che tên khách mẫu (trước đây agent chép nguyên "…với VCB" sang khách khác).
+    const { data: mau } = await sb.from('tt_hop_dong').select('id, ma_khach, ten_khach').eq('org_id', hd.org_id).eq('trang_thai', 'hieu_luc').neq('id', hopDongId).order('created_at').limit(1);
+    const khachMau = mau?.length ? { ma: mau[0].ma_khach, ten: mau[0].ten_khach } : null;
+    const { data: qtMauGoc } = mau?.length ? await sb.from('tt_quy_tac').select('ma, phong_ban, nhom, noi_dung, cach_kiem, muc_do').eq('hop_dong_id', mau[0].id).order('ma') : { data: [] as any[] };
+    const qtMau = (qtMauGoc ?? []).map((q: any) => (khachMau ? { ...q, nhom: q.nhom ? cheTenKhach(q.nhom, khachMau) : q.nhom, noi_dung: cheTenKhach(q.noi_dung, khachMau) } : q));
 
     const svDoc = await skillChungVersion('doc_hop_dong', hd.org_id);
     const sysChung = svDoc.noi_dung;
@@ -157,8 +161,9 @@ export async function docHopDong(hopDongId: string) {
         const mauPb = (qtMau ?? []).filter((q: any) => q.phong_ban === pb).map((q: any) => `${q.ma} [${q.nhom}] ${q.noi_dung} (${q.cach_kiem}, ${q.muc_do})`).join('\n');
         const sys = `${sk.noi_dung}\n\nBạn đang đọc hợp đồng của một khách mới để lập bộ quy tắc kiểm bảng kê trong scope ${(cauHinh.roles.find((r) => r.key === pb)?.ten ?? pb)}. Chỉ dựa trên văn bản hợp đồng; điều hợp đồng không quy định thì ghi rõ "Hợp đồng không quy định" và nêu cách hiểu an toàn. Trả lời tiếng Việt.`;
         const yeuCau = (gioiHan: string) => `Rút các quy tắc thuộc scope ${(cauHinh.roles.find((r) => r.key === pb)?.ten ?? pb)} để kiểm bảng kê và hồ sơ thanh toán của khách này, rồi gọi công cụ ghi_quy_tac.
-Bộ quy tắc mẫu của phòng (dùng lại đúng MÃ nếu cùng loại kiểm tra; loại mới thì đánh mã ${tienTo(pb)}-xx tiếp theo):
+Bộ quy tắc mẫu của phòng — CHỈ để dùng lại đúng MÃ khi cùng loại kiểm tra (loại mới thì đánh mã ${tienTo(pb)}-xx tiếp theo):
 ${mauPb || '(chưa có mẫu)'}
+Mẫu lấy từ hợp đồng của khách khác: KHÔNG chép nội dung mẫu. Mỗi quy tắc phải viết lại theo đúng điều khoản của hợp đồng đang đọc (khách ${hd.ten_khach} — mã ${hd.ma_khach}), không nhắc tên hay mã khách nào khác; quy tắc mẫu nào hợp đồng này không có điều khoản tương ứng thì bỏ, không tự thêm.
 Mỗi quy tắc: nội dung, giá trị/ngưỡng cụ thể, căn cứ (Điều/Phụ lục), cách kiểm (tu_dong | head_xem | gd2), mức độ (chan_gui | giai_trinh | theo_doi).
 VIẾT GỌN: ${gioiHan}`;
         let out: any;

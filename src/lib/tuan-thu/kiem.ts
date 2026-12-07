@@ -148,7 +148,7 @@ export function kiemTra(x: DauVaoKiem): CanhBao[] {
     else if (moiDem > muc + 1) canXem.push(d.dong);
   }
   if (vuot.length) add({ ma_quy_tac: 'DM-04', phong_ban: 'demand', muc_do: 'chan_gui', loai: 'khach_san', dong: vuot, so_tien: tienVuot,
-    noi_dung: `${vuot.length} phòng vượt định mức ở mọi nhóm địa bàn, phần vượt ước ${fmt(tienVuot)}đ — cần tờ trình phê duyệt trước (Đ6.2), nếu không VCB không thanh toán phần vượt` });
+    noi_dung: `${vuot.length} phòng vượt định mức ở mọi nhóm địa bàn, phần vượt ước ${fmt(tienVuot)}đ — cần tờ trình phê duyệt trước (Đ6.2), nếu không khách không thanh toán phần vượt` });
   if (canXem.length) add({ ma_quy_tac: 'DM-04', phong_ban: 'demand', muc_do: 'giai_trinh', loai: 'khach_san', dong: canXem,
     noi_dung: `${canXem.length} phòng vượt định mức nhóm III; địa chỉ không khớp danh mục nhóm I–II (ước theo địa chỉ) — head xác nhận nhóm địa bàn` });
 
@@ -173,7 +173,7 @@ export function kiemTra(x: DauVaoKiem): CanhBao[] {
   // Giai đoạn 2: nói rõ là CHƯA kiểm, không im lặng coi như đạt
   for (const [ma, pb, nd] of [
     ['SP-01', 'supply', 'Chưa kiểm giá vé so với giá hãng — chưa có dữ liệu giá hãng tại thời điểm đặt'],
-    ['SP-02', 'supply', 'Chưa kiểm giá phòng so với giá khách sạn chào VCB — chưa có danh sách giá corporate'],
+    ['SP-02', 'supply', 'Chưa kiểm giá phòng so với giá khách sạn chào trực tiếp khách — chưa có danh sách giá corporate'],
     ['SP-04', 'supply', 'Chưa đối ứng giao dịch nhà cung cấp — chưa có dữ liệu NCC'],
     ['CEO-01', 'ceo', 'Chưa tính P&L từng giao dịch — chưa có giá vốn NCC'],
   ] as const) add({ ma_quy_tac: ma, phong_ban: pb, muc_do: 'theo_doi', dong: [], noi_dung: nd });
