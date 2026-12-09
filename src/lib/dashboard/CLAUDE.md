@@ -20,6 +20,7 @@ Commit prefix: `Dashboard · …`
   - Giá hệ thống quy theo Thành tiền bảng kê ÷ giá bán khi tỷ lệ < 98%; dòng hoàn → giá vốn âm.
   - Booking có dòng bán + hoàn cộng ~0 → giá vốn = 0.
 - **Net revenue** = GMV đã có giá vốn − giá vốn − **chiết khấu khách hàng** (`ops.ts`). Chiết khấu chỉ có ở Mobility: `data/route.ts` đọc `mlx_customers.loai_ck / chiet_khau` theo mã HĐ; `facts()` tính bằng `computeDiscount` của MLX trên GMV XPAY của khách trong tháng (SGS dùng tổng chuyến ≥ 700k, cột 6 của `MobDay`), chia về ngày = lũy kế đến ngày − đến hôm trước. Dòng "Chiết khấu khách hàng" ở Điều hành.
+- **GMV dự phóng hết tháng** (chỉ kỳ đang chạy, `projGmv` ở `ops.ts`): GMV tới ngày d × (GMV cả tháng trước ÷ GMV tháng trước tới ngày d); tháng trước không có / < 10% cả tháng → GMV ÷ d × số ngày. Dòng ở Điều hành (Hai mảng kinh doanh), cột ở Kết quả bán hàng (Tổng hợp / Hotel / Flight); tiêu đề có tooltip công thức.
 - **Phải thu Travel** = GMV bảng kê theo khách × kỳ; đã thu / ngày thu / hoá đơn / đến hạn lấy theo sổ phải thu.
 - **Phải trả:** mỗi NCC × kỳ một dòng `fin_ap` (`so_ct` = "DS <kỳ>"); NCC chưa có đối soát → ước tính theo giá hệ thống ("UT <kỳ>"). Đến hạn = cuối kỳ + payment term. Đã trả nhập ở `fin_ap_edit`.
 - **Kỳ** `T{MM}.{YYYY}` theo ngày giao dịch trên bảng kê; dòng huỷ/hoàn/đổi ở kỳ sau quy về kỳ của giao dịch đầu tiên của booking.
@@ -33,7 +34,7 @@ Commit prefix: `Dashboard · …`
 - **Mobility:** `data/route.ts` đọc `mob_state` và gọi `mobEffectivePlan` (`mobPlan.ts`); trang `page.tsx` nhúng `MobilityFrame`. Quyền `dbAll / dbTs / dbM` ở `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 01/12/2026_
+_Cập nhật: 09/12/2026_
 - Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn; ở tab Travel & SaaS card nằm ngay dưới Kết quả bán hàng, chú thích định nghĩa Tiền hoàn / Phí hủy / Giá vốn).
 - Migration 36 (kết quả nối), 37 (Trip ID) và 72 (Ghi chú) phải chạy tay trên môi trường.
 - Còn dở / nợ:

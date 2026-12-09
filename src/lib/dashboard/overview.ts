@@ -12,7 +12,7 @@ import type { VM } from "./views";
 import { drillPanel } from "./views";
 import type { SrcNccSum } from "./types";
 import { canonNcc, nccOfSrc, nccTen } from "./alias";
-import { dvCtx, tripBridge, hoanOf, HoanRow, gmvShow, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode } from "./ops";
+import { dvCtx, tripBridge, hoanOf, HoanRow, gmvShow, dimKey, grpKey, custInfo, groupArCustomers, makeWin, block, facts, mgOf, covOf, byDim, topRest, bridgeOf, nrByCustomer, onTimeSeg, invCol, Win, Dim, Block, Sum, Mode, projGmv, fullWin, PROJ_TIP, ZERO } from "./ops";
 
 /** Lựa chọn của người xem dành cho các màn hình này (nằm chung trong VM.st) */
 export interface OpsState { mode?: Mode; ngay?: string; dim?: string; dimAll?: string }
@@ -344,8 +344,15 @@ function homeOps(v: VM): string {
     const x = f(B.cur), cls = kind !== "pct" && x != null && x < 0 ? " c-critical" : "";
     return `<b class="num${cls}">${x == null ? "—" : kind === "money" ? tyN(x) : kind === "pct" ? pc(x, 2) : n0(x)}</b>` + cmpLines(B, f, kind);
   };
-  const rows: [string, (k: "ts" | "m" | "all") => string, boolean?][] = [
+  // GMV cả tháng trước (cho GMV dự phóng của kỳ đang chạy)
+  const FW = fullWin(W);
+  const PF: Record<"ts" | "m" | "all", Sum> = { ts: block(C, FW, "ts").prev, m: block(C, FW, "m").prev, all: block(C, FW, null).prev };
+  const rows: [string, (k: "ts" | "m" | "all") => string, boolean?, string?][] = [
     ["GMV", (k) => cell(k, (s) => gmvShow(s), "money"), true],
+    ...(W.cutDom != null ? [["GMV dự phóng hết tháng", (k: "ts" | "m" | "all") => {
+      const B = BS[k], pf = PF[k], p = projGmv(W, gmvShow(B.cur), B.prev ? gmvShow(B.prev) : 0, gmvShow(pf));
+      return `<b class="num">${tyN(p)}</b><div class="t2">cả kỳ ${kyAdd(W.ky, -1)} ${tyN(gmvShow(pf))} ${dPctTxt(dPct(p, gmvShow(pf)))}</div>`;
+    }, false, PROJ_TIP] as [string, (k: "ts" | "m" | "all") => string, boolean, string]] : []),
     ["Chiết khấu khách hàng", (k) => cell(k, (s) => k === "ts" ? s.ckT || 0 : k === "m" ? s.ck || 0 : (s.ck || 0) + (s.ckT || 0), "money")],
     [day ? "% đạt kế hoạch ngày" : "% đạt kế hoạch", (k) => { const B = BS[k]; if (B.noDaily) return "—"; const x = B.plan.gmv ? gmvShow(B.cur) / B.plan.gmv : null;
       return B.plan.gmv ? `<span class="num c-${stCls(x)}">${pc(x, 0)}</span><div class="t2">${tyN(B.plan.gmv)} kế hoạch</div>` : `<span class="c-muted small">chưa có kế hoạch</span>`; }],
@@ -364,7 +371,7 @@ function homeOps(v: VM): string {
     return `<th class="r">${lk}</th>`;
   };
   const F = facts(C);
-  const tbl = `<table class="cmp seg-cmp"><thead><tr><th>${esc(unitLabel())}</th>${cols.map(head).join("")}</tr></thead><tbody>${rows.map(([l, f, hl]) => `<tr${hl ? ' class="hl"' : ""}><td>${esc(l)}</td>${cols.map((k) => `<td class="r">${f(k)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const tbl = `<table class="cmp seg-cmp"><thead><tr><th>${esc(unitLabel())}</th>${cols.map(head).join("")}</tr></thead><tbody>${rows.map(([l, f, hl, tip]) => `<tr${hl ? ' class="hl"' : ""}><td${tip ? ` title="${esc(tip)}"` : ""}>${esc(l)}${tip ? ' <i class="ri-information-line c-muted"></i>' : ""}</td>${cols.map((k) => `<td class="r">${f(k)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const foot = `<div class="small" style="margin-top:6px">Net revenue = GMV − giá vốn − chiết khấu khách hàng (Mobility: theo loại chiết khấu từng khách ở Master data MLX — CK 4 / CK 5 lũy tiến, CK đặc biệt x%, SGS — tính trên GMV XPAY của khách trong tháng; chưa có loại CK thì dùng % cũ) · Margin = Net revenue ÷ GMV, cả hai tính trên phần GMV đã có giá vốn (Travel & SaaS: dòng bảng kê nối được file đối soát NCC). Mobility lấy giao dịch ở tab Mobility${F.mobTab ? "" : " (chưa đọc được — đang dùng số trong file template)"}, giá vốn theo % chiết khấu từng đơn vị cung cấp — sửa ở tab <a href="#" data-go="data">Dữ liệu</a>.${day ? " Travel & SaaS: ngày chưa up số lấy số ngày gần nhất trước đó." : W.cutDom ? ` Kỳ đang chạy: so với ngày 1–${W.cutDom} của kỳ trước (số chỉ có theo tháng thì so cả tháng).` : ""}</div>`;
   const cmpCard = card("Hai mảng kinh doanh", day ? `Ngày ${fmtDate(W.ngay)}` : `Kỳ ${W.curL}`, winNote(W), `<div class="tw">${tbl}</div>${carriedNote(BS.ts)}${foot}`);
 
@@ -425,24 +432,36 @@ function tsMain(v: VM): string {
   else {
     const showAll = S(v).dimAll === "1";
     const all = byDim(C, W, "ts", dim), rows = dim === "dv" || showAll ? all : topRest(all, 10);
+    // GMV dự phóng hết tháng (kỳ đang chạy): cần GMV cả tháng trước của từng dòng
+    const proj = W.cutDom != null;
+    const fullM = new Map<string, Sum>(proj ? byDim(C, fullWin(W), "ts", dim).map((r) => [r.k, r.cmp]) : []);
+    const shown = new Set(rows.map((r) => r.k));
+    const fullOf = (r: { k?: string }) => r.k === "__rest" ? all.filter((x) => !shown.has(x.k)).reduce((a, x) => a + gmvShow(fullM.get(x.k) || ZERO), 0)
+      : r.k === "__tot" ? gmvShow(block(C, fullWin(W), "ts").prev) : gmvShow(fullM.get(r.k || "") || ZERO);
+    const projCell = (r: { k?: string; cur: Sum; cmp: Sum }) => {
+      if (!proj) return "";
+      const f = fullOf(r), p = projGmv(W, gmvShow(r.cur), gmvShow(r.cmp), f);
+      return `<td class="r"><span class="num">${tyN(p)}</span><div class="t2">${f ? `${tyN(f)} ${dPctTxt(dPct(p, f))}` : "&nbsp;"}</div></td>`;
+    };
     const tg = sum(all, (r) => gmvShow(r.cur)), tn = sum(all, (r) => r.cur.nr);
     const cmpL = day ? "TB 7 ngày" : W.prevL;
     const share = (x: number, t: number) => { const p = t ? x / t : 0; return `<div class="sh"><span class="num">${pc(t ? x / t : null, 1)}</span><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div>`; };
     const line = (r: { k?: string; ten: string; sub: string; cur: Sum; cmp: Sum }, cls = "") => {
-      const isRest = r.k === "__rest", dr = r.k && !isRest ? ` data-drill="${esc(drillKey("ts", dim, r.k))}" title="Bấm để xem chi tiết"` : "";
+      const isRest = r.k === "__rest", dr = r.k && !isRest && r.k !== "__tot" ? ` data-drill="${esc(drillKey("ts", dim, r.k))}" title="Bấm để xem chi tiết"` : "";
       const name = isRest ? `<button type="button" class="lnk" data-st="dimAll" data-v="1">${esc(r.ten)} <i class="ri-arrow-down-s-line"></i> xem tất cả</button>` : `${esc(r.ten)}${r.sub ? `<div class="t2">${esc(r.sub)}</div>` : ""}`;
       const m = mgOf(r.cur), mc = mgOf(r.cmp);
       return `<tr class="${cls}"${dr}><td>${name}</td>` +
         `<td class="r"><span class="num">${tyN(gmvShow(r.cur))}</span><div class="t2">${tyN(gmvShow(r.cmp))} ${dPctTxt(dPct(gmvShow(r.cur), gmvShow(r.cmp)))}</div></td>` +
+        projCell(r) +
         `<td class="r"><span class="num">${r.cur.ckB ? tyN(r.cur.ckB) : "—"}</span><div class="t2">${r.cmp.ckB ? tyN(r.cmp.ckB) + " " + dPctTxt(dPct(r.cur.ckB || 0, r.cmp.ckB)) : "&nbsp;"}</div></td>` +
         `<td class="r"><span class="num${r.cur.nr < 0 ? " c-critical" : ""}">${tyN(r.cur.nr)}</span><div class="t2">${tyN(r.cmp.nr)} ${dPctTxt(dPct(r.cur.nr, r.cmp.nr))}</div></td>` +
         `<td class="r"><span class="num">${pc(m, 2)}</span><div class="t2">${pc(mc, 2)} ${dPtTxt(dPt(m, mc))}</div></td>` +
         `<td class="r">${share(gmvShow(r.cur), tg)}</td><td class="r">${share(r.cur.nr, tn)}</td>` +
         `<td class="r num${(covOf(r.cur) ?? 1) < 0.7 ? " c-critical" : ""}">${pc(covOf(r.cur), 0)}</td></tr>`;
     };
-    const tot = { ten: "Tổng Travel & SaaS", sub: "", cur: B.cur, cmp: day ? (B.avg as Sum) : B.prev };
-    body = rows.length ? `<div class="tw"><table class="cmp dimt"><thead><tr><th>${esc(DIM_L.find((x) => x[0] === dim)?.[1].replace("Theo ", "") || "")}</th><th class="r">GMV</th><th class="r" title="Tổng tiền chiết khấu khách hàng trên bảng kê">Chiết khấu</th><th class="r">Net revenue</th><th class="r">Margin</th><th class="r">Đóng góp GMV</th><th class="r">Đóng góp Net revenue</th><th class="r">Có giá vốn</th></tr></thead><tbody>${rows.map((r) => line(r, r.k === "__rest" ? "sub" : "")).join("")}${line(tot, "tot")}</tbody></table></div>` +
-      `<div class="small" style="margin-top:6px">Dòng nhỏ dưới mỗi số: ${esc(cmpL)} và mức tăng/giảm. Margin = Net revenue ÷ GMV, chênh lệch tính bằng điểm %.${dim === "kh" || dim === "ncc" ? (showAll ? ` Đang hiện cả ${all.length} dòng — <button type="button" class="lnk" data-st="dimAll" data-v="">thu gọn</button>.` : " Hiển thị 10 dòng lớn nhất, bấm “Còn lại” để xem tất cả.") : ""} Bấm vào một dòng để xem chi tiết.</div>`
+    const tot = { k: "__tot", ten: "Tổng Travel & SaaS", sub: "", cur: B.cur, cmp: day ? (B.avg as Sum) : B.prev };
+    body = rows.length ? `<div class="tw"><table class="cmp dimt"><thead><tr><th>${esc(DIM_L.find((x) => x[0] === dim)?.[1].replace("Theo ", "") || "")}</th><th class="r">GMV</th>${proj ? `<th class="r" title="${esc(PROJ_TIP)}">GMV dự phóng hết tháng <i class="ri-information-line"></i></th>` : ""}<th class="r" title="Tổng tiền chiết khấu khách hàng trên bảng kê">Chiết khấu</th><th class="r">Net revenue</th><th class="r">Margin</th><th class="r">Đóng góp GMV</th><th class="r">Đóng góp Net revenue</th><th class="r">Có giá vốn</th></tr></thead><tbody>${rows.map((r) => line(r, r.k === "__rest" ? "sub" : "")).join("")}${line(tot, "tot")}</tbody></table></div>` +
+      `<div class="small" style="margin-top:6px">Dòng nhỏ dưới mỗi số: ${esc(cmpL)} và mức tăng/giảm. Margin = Net revenue ÷ GMV, chênh lệch tính bằng điểm %.${proj ? ` GMV dự phóng: dòng nhỏ là GMV cả kỳ ${esc(kyAdd(W.ky, -1))} — rê chuột vào tiêu đề cột để xem công thức.` : ""}${dim === "kh" || dim === "ncc" ? (showAll ? ` Đang hiện cả ${all.length} dòng — <button type="button" class="lnk" data-st="dimAll" data-v="">thu gọn</button>.` : " Hiển thị 10 dòng lớn nhất, bấm “Còn lại” để xem tất cả.") : ""} Bấm vào một dòng để xem chi tiết.</div>`
       : empty("Chưa có GMV trong khoảng đang xem");
   }
   const sales = card("Kết quả bán hàng", `GMV, Net revenue, Margin ${day ? "hôm nay so với TB 7 ngày" : `kỳ ${W.curL} so với ${W.prevL}`}`, unitLabel() + " · " + winNote(W), sw + body + carriedNote(B));

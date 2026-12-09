@@ -256,6 +256,18 @@ export function planOf(C: Ctx, seg: Seg | null, ky: string, day?: string): Plan 
 }
 export const daysIn = (ky: string) => Number(kyEnd(ky).slice(8, 10));
 
+/* ---------------- GMV dự phóng hết kỳ (chỉ kỳ đang chạy) ----------------
+   Theo đà so với cùng kỳ tháng trước: dự phóng = GMV kỳ này tới ngày d × (GMV cả tháng trước ÷ GMV tháng trước tới ngày d).
+   Tháng trước không có số tới ngày d (hoặc quá ít, < 10% cả tháng) → bình quân ngày: GMV kỳ này ÷ d × số ngày của kỳ. */
+export const PROJ_TIP = "GMV dự phóng hết tháng = GMV kỳ này tới ngày d × (GMV cả tháng trước ÷ GMV tháng trước tới ngày d) — giữ đà tăng/giảm so với cùng kỳ tháng trước. Tháng trước không có (hoặc quá ít) số tới ngày d thì = GMV kỳ này ÷ d × số ngày của tháng.";
+export function projGmv(W: Win, cur: number, prevCut: number, prevFull: number): number | null {
+  if (W.mode === "ngay" || W.cutDom == null) return null;
+  if (prevCut > 0 && prevFull > 0 && prevCut >= prevFull * 0.1) return (cur * prevFull) / prevCut;
+  return (cur / W.cutDom) * daysIn(W.ky);
+}
+/** Cửa sổ cả kỳ trước (không cắt theo ngày) — để lấy GMV cả tháng trước */
+export const fullWin = (W: Win): Win => ({ ...W, cutDom: null });
+
 /* ---------------- Một khối số liệu: hiện tại + các mốc so sánh ---------------- */
 export interface Block {
   cur: Sum; prev: Sum; avg: Sum | null; plan: Plan;
