@@ -86,6 +86,16 @@ function header(rows: Cell[][], must: string[], scan = 15) {
   return null;
 }
 
+/* ---------------- bảng kê dựng từ dữ liệu hệ thống ----------------
+   Đồng bộ tự động (uts.ts) dựng lại đúng các cột của file statement (rows[0] là tiêu đề) rồi đọc như file tải lên. */
+export function readKhRows(name: string, rows: Cell[][]): SrcFile {
+  const base: SrcFile = { name, kind: "unknown", fileKey: fileKeyOf(name), rows: 0, from: null, to: null, kys: [], total: 0, totalL: "", notes: [], warns: [] };
+  const hk = header(rows, ["Tên công ty", "Ngày giao dịch", "Số hóa đơn"]);
+  if (hk) return readKh(base, rows, hk);
+  base.warns.push("Dữ liệu hệ thống không có cột bảng kê khách hàng");
+  return base;
+}
+
 /* ---------------- đọc một file ---------------- */
 export async function readSource(file: File, existing: Customer[], arCodes: string[] = []): Promise<SrcFile> {
   const X = await loadSheetJS();

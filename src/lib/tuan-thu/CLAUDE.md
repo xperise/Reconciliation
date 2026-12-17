@@ -35,6 +35,7 @@ Commit prefix: `Tuân thủ · …`
 ## Điểm chạm scope khác
 - **xperise:** `sendMail` (`@/lib/google/gmail`), `tplBangKe`, `refSubject`, `periodFull`, `signedUrl`, `pushNotify` (`@/lib/notify`), `@/lib/audit`; đọc `billing_groups` (`email_l1`) và `profiles`; bucket `bang-ke` dùng chung (`BUCKET_TT`). Gửi bảng kê ở Tuân thủ **không** ghi `tracking` / `send_log`.
 - Khung: nhánh `/tuan-thu` trong `src/app/(app)/{layout,shell}.tsx`, tab `tuanThu` trong `AppTabs.tsx`, `isTuanThuPath` trong `access.ts` (middleware cho qua, quyền kiểm ở trang).
+- **Travel dashboard:** `src/lib/dashboard/uts.ts` dùng (chỉ đọc) `statement-loc.ts`, `admin-session.ts`, `statement-map.ts` để tự lấy bảng kê Hotel / Flight — đổi chữ ký hoặc tên cột raw phải giữ tương thích.
 - **Mobility:** `api/dashboard/mobility/ai` dùng `ai-provider.ts` — đổi chữ ký `goiMoHinh` phải giữ tương thích.
 
 ## Trạng thái

@@ -1,0 +1,86 @@
+import { adminClient } from "@/lib/dashboard/server";
+import { readKhRows, type KhRow } from "@/lib/dashboard/sources";
+import { ghiKh, rebuild } from "@/lib/dashboard/rebuild";
+// Dùng chung (chỉ đọc) với Tuân thủ: gọi API statement của hệ thống bằng phiên dịch vụ admin và dựng cột như file statement
+import { chiaKhoang, layKhoang, thuLai, type DichVuStatement } from "@/lib/tuan-thu/statement-loc";
+import { tokenAdmin, xoaTokenAdmin } from "@/lib/tuan-thu/admin-session";
+import { khachSanSangRaw, veSangRaw } from "@/lib/tuan-thu/statement-map";
+
+/* ---------------- Bảng kê Hotel / Flight lấy tự động từ hệ thống ----------------
+   Thay cho việc tải file statement hằng ngày. Nguồn: API report statement của hệ thống (cùng nguồn với MCP Uts:
+   hotel_statement / flight_statement), lọc theo NGÀY ĐẶT (= cột "Ngày giao dịch" của file statement).
+   Mỗi dòng dựng lại đúng các cột của file (statement-map.ts của Tuân thủ) + "Email người đặt", rồi đọc bằng readKh
+   như file tải lên và ghi bằng ghiKh: thay các giao dịch (mã giao dịch / số vé + ngày) có trong lần lấy, dòng khác giữ nguyên.
+   Chỉ dòng doanh nghiệp trả (không lấy phần cá nhân tự trả). Xong thì dựng lại GMV & giá vốn.
+   Biến môi trường: UTS_CHATBOT_API_URL (địa chỉ report), UTS_ACCOUNT_API_URL + UTS_ADMIN_SERVICE_EMAIL / _PASSWORD. */
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** Ngày YYYY-MM-DD (giờ Việt Nam) → Unix giây đầu ngày */
+const unixVN = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 1000 - 7 * 3600;
+export const homNayVN = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+export const congNgay = (d: string, n: number) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n)).toISOString().slice(0, 10);
+
+function baseUrl(): string {
+  const u = process.env.UTS_CHATBOT_API_URL;
+  if (!u) throw new Error("Thiếu UTS_CHATBOT_API_URL (địa chỉ report statement của hệ thống) — đặt biến này trên Vercel.");
+  return u;
+}
+
+/** Lấy statement một dịch vụ theo ngày đặt, chia từng ngày, mỗi ngày thử lại tối đa 3 lần */
+async function layStatement(dv: DichVuStatement, tu: string, den: string): Promise<{ rows: unknown[]; loi: string[] }> {
+  const base = baseUrl(), out: unknown[] = [], loi: string[] = [];
+  for (const k of chiaKhoang(unixVN(tu), unixVN(den) + 86400 - 1)) {
+    try {
+      const rs = await thuLai(async () => {
+        const t = await tokenAdmin();
+        try { return await layKhoang(dv, k, t, { baseUrl: base, timeoutMs: 60_000, loaiNgay: "booking" }); }
+        catch (e) { if ((e as { code?: number })?.code === 401) xoaTokenAdmin(); throw e; }
+      }, 3);
+      out.push(...rs);
+    } catch (e) {
+      loi.push(`${dv} ${new Date((k.tu + 7 * 3600) * 1000).toISOString().slice(0, 10)}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return { rows: out, loi };
+}
+
+/** Dựng bảng (tiêu đề + dòng) như file statement rồi đọc bằng bộ đọc bảng kê */
+function sangKh(dv: "hotel" | "flight", api: unknown[]): { rows: KhRow[]; warns: string[]; notes: string[] } {
+  const raw = (dv === "hotel" ? khachSanSangRaw(api as never[], 1, "booking") : veSangRaw(api as never[], 1, "booking"))
+    .map((d, i): Record<string, string | number> => ({ ...d, "Email người đặt": String((api[i] as { booker_email?: string })?.booker_email || "") }));
+  if (!raw.length) return { rows: [], warns: [], notes: [] };
+  const cols = Object.keys(raw[0]);
+  const f = readKhRows(`He_thong_${dv}`, [cols, ...raw.map((d) => cols.map((c) => d[c] ?? null))]);
+  return { rows: f.kh || [], warns: f.warns, notes: f.notes };
+}
+
+export interface KqDongBo { tu: string; den: string; dv: Record<string, { api: number; ghi: number; thay: number; gmv: number }>; loi: string[]; canhBao: string[]; rebuild: unknown }
+
+/** Lấy bảng kê Hotel + Flight theo ngày đặt từ `tu` đến `den` (YYYY-MM-DD, giờ Việt Nam), ghi vào fin_src_kh và dựng lại */
+export async function dongBoUts(tu: string, den: string, opts: { nguoi?: string; dung?: boolean } = {}): Promise<KqDongBo> {
+  if (!ISO.test(tu) || !ISO.test(den) || tu > den) throw new Error("Khoảng ngày không hợp lệ (YYYY-MM-DD, từ ≤ đến)");
+  if (unixVN(den) - unixVN(tu) > 62 * 86400) throw new Error("Mỗi lần lấy tối đa 62 ngày");
+  const sb = adminClient(), now = new Date().toISOString();
+  const kq: KqDongBo = { tu, den, dv: {}, loi: [], canhBao: [], rebuild: null };
+  for (const dv of ["hotel", "flight"] as const) {
+    const { rows: api, loi } = await layStatement(dv, tu, den);
+    kq.loi.push(...loi);
+    const { rows, warns } = sangKh(dv, api);
+    kq.canhBao.push(...warns.map((w) => `${dv}: ${w}`));
+    // ngày nào lấy lỗi thì không ghi ngày đó (giữ số cũ)
+    const ngayLoi = new Set(loi.map((l) => l.split(" ")[1]?.replace(":", "")));
+    const ghi = rows.filter((r) => !ngayLoi.has(r.ngay));
+    // gom theo mã giao dịch / số vé để mọi dòng của một giao dịch nằm cùng một lô (ghiKh thay theo mã + ngày)
+    const nhom = new Map<string, KhRow[]>();
+    ghi.forEach((r) => { const k = r.ma_gd || r.so_ve || `${r.ngay}|${r.ten_cong_ty}|${r.gmv}`; const a = nhom.get(k) || []; a.push(r); nhom.set(k, a); });
+    let lo: KhRow[] = [], w = 0, t = 0;
+    const xa = async () => { if (!lo.length) return; const x = await ghiKh(sb, dv, lo, `Hệ thống · ${dv} ${tu}→${den}`, now); w += x.written; t += x.thay; lo = []; };
+    for (const a of Array.from(nhom.values())) { lo.push(...a); if (lo.length >= 500) await xa(); }
+    await xa();
+    kq.dv[dv] = { api: api.length, ghi: w, thay: t, gmv: Math.round(ghi.reduce((s, r) => s + (r.tong_tt ? r.tong_tt : r.gmv), 0)) };
+  }
+  if (opts.dung !== false) kq.rebuild = await rebuild(sb);
+  // nhật ký ở danh sách file đã nạp (tab Dữ liệu)
+  await sb.from("fin_uploads").insert({ file_name: `Đồng bộ hệ thống ${tu} → ${den}`, summary: { nguon: "uts", nguoi: opts.nguoi || "tự động", dv: kq.dv, loi: kq.loi.slice(0, 20) } });
+  return kq;
+}

@@ -103,6 +103,22 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
     catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
     finally { setBusy(""); }
   }
+  /** Lấy bảng kê Hotel / Flight từ hệ thống (thay file statement tải tay) theo ngày đặt, rồi dựng lại */
+  const [utsTu, setUtsTu] = useState(""), [utsDen, setUtsDen] = useState("");
+  async function syncUts() {
+    if (busy) return;
+    setBusy("Đang lấy bảng kê Hotel / Flight từ hệ thống và dựng lại…"); setRes(null);
+    try {
+      const r = await fetch("/api/dashboard/uts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tu: utsTu || undefined, den: utsDen || undefined }) });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+      if (j.rebuild) setRes(j.rebuild as Rebuild);
+      const dv = j.dv as Record<string, { api: number; ghi: number }>;
+      toast(`Đã lấy ${j.tu} → ${j.den}: Hotel ${n0(dv.hotel?.ghi || 0)} dòng, Flight ${n0(dv.flight?.ghi || 0)} dòng${j.loi?.length ? ` · ${j.loi.length} ngày lỗi (giữ số cũ): ${j.loi.slice(0, 3).join("; ")}` : ""}`, !!j.loi?.length);
+      await onDone();
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
+    finally { setBusy(""); }
+  }
   const loaded = data.src;
   return (
     <div className="card">
@@ -115,6 +131,15 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
           xperise_hotel_statement · xperise_flight_statement · Doi_soat_… · Performance_Dashboard_…spending (.csv) · GOC_CONG_NO_PHAI_THU…
           <input ref={inp} type="file" accept=".xlsx,.xls,.csv" multiple hidden onChange={(e) => pick(e.target.files)} />
         </label>
+      )}
+      {canEdit && (
+        <div style={{ marginTop: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <b className="small">Bảng kê Hotel / Flight từ hệ thống</b>
+          <span className="small">ngày đặt từ</span><input type="date" className="fld" value={utsTu} onChange={(e) => setUtsTu(e.target.value)} />
+          <span className="small">đến</span><input type="date" className="fld" value={utsDen} onChange={(e) => setUtsDen(e.target.value)} />
+          <button className="btn" disabled={!!busy} onClick={syncUts}><i className="ri-refresh-line" /> Lấy từ hệ thống</button>
+          <span className="small c-muted">Tự chạy mỗi sáng (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Không cần tải file statement Hotel / Flight nữa.</span>
+        </div>
       )}
       {files.length > 0 && (
         <div style={{ marginTop: 14 }}>

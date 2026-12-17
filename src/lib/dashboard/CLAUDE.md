@@ -12,6 +12,7 @@ Commit prefix: `Dashboard · …`
 - **Dùng chung với Mobility:** `server.ts` (`guard`, `adminClient`), `calc.ts`, `ops.ts` (`mobCfg`), `routes.ts`, `util.ts`, `types.ts` — giữ tương thích khi sửa.
 
 ## Logic nghiệp vụ
+- **Đồng bộ từ hệ thống** (`uts.ts`, từ 17/12/2026): bảng kê Hotel / Flight lấy tự động từ API report statement (cùng nguồn MCP Uts `hotel_statement` / `flight_statement`) theo ngày đặt — cron `api/cron/dashboard-uts` 6h sáng (7 ngày gần nhất), nút "Lấy từ hệ thống" ở tab Dữ liệu (`api/dashboard/uts`, chọn khoảng ≤ 62 ngày). Dựng cột như file statement bằng `statement-map.ts` của Tuân thủ + "Email người đặt", đọc bằng `readKhRows` → `ghiKh` (thay theo mã + ngày, như nạp file) → `rebuild`. Ngày lấy lỗi giữ số cũ. Ghi nhật ký `fin_uploads`. Biến: `UTS_CHATBOT_API_URL`, `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/_PASSWORD`. Giá NCC theo booking (Performance Dashboard) **chưa** có trên API/MCP — vẫn tải file .csv. `ghiKh` + `rebuild` nằm ở `rebuild.ts` (chuyển từ `api/dashboard/nguon`).
 - **Nguồn** (`sources.ts` nhận diện theo dòng tiêu đề, không theo tên file): bảng kê KH hotel/flight; đối soát NCC (cột "Bảng kê" = số NCC tính, "Ledger" = số trên bảng kê KH); sổ phải thu (CNO PTHU + danh mục KHACH HANG); Performance Dashboard `.csv` (giá NCC hệ thống). B1 và Be đã bỏ (dựng lại sẽ xoá dòng cũ).
 - **GMV** = Tổng thành tiền; thiếu hoặc = 0 mà Thành tiền ≠ 0 → Thành tiền + phí DV − chiết khấu (`gmvOf`).
   - Hiển thị: tổng hợp Travel & SaaS (Điều hành, Tổng hợp) hiện **GMV có chiết khấu** = GMV + dòng "Chiết khấu khách hàng" (`gmvShow`, trường `ckT` của fin_gmv.chiet_khau). Tab Hotel / Flight giữ GMV trừ chiết khấu (`ckT` = 0). Kỳ nào fin_gmv chưa có chiet_khau (chưa dựng lại) thì `facts()` lấy thẳng từ `fin_src_kh` (`ckKh` của `data/route.ts`). Bảng Kết quả bán hàng (Tổng hợp / Hotel / Flight) có cột **Chiết khấu** = `ckB` (chiết khấu bảng kê theo mảng; tab Hotel/Flight chỉ cột này, GMV không cộng). Net revenue và margin không đổi.
@@ -31,10 +32,11 @@ Commit prefix: `Dashboard · …`
 
 ## Điểm chạm scope khác
 - **xperise / Master Data:** `masterSync.ts` đọc/ghi `billing_groups`, `customers` (PM, tên khác; thêm khách Travel còn thiếu). `data/route.ts` đọc tracking gửi bảng kê. Migration 33, 34 thuộc xperise.
+- **Tuân thủ:** `uts.ts` dùng (chỉ đọc) `statement-loc.ts` (`layKhoang`, `chiaKhoang`, `thuLai`), `admin-session.ts` (`tokenAdmin`), `statement-map.ts` (`khachSanSangRaw`, `veSangRaw`) — đổi chữ ký / tên cột ở đó phải giữ tương thích.
 - **Mobility:** `data/route.ts` đọc `mob_state` và gọi `mobEffectivePlan` (`mobPlan.ts`); trang `page.tsx` nhúng `MobilityFrame`. Quyền `dbAll / dbTs / dbM` ở `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 09/12/2026_
+_Cập nhật: 17/12/2026_
 - Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn; ở tab Travel & SaaS card nằm ngay dưới Kết quả bán hàng, chú thích định nghĩa Tiền hoàn / Phí hủy / Giá vốn).
 - Migration 36 (kết quả nối), 37 (Trip ID) và 72 (Ghi chú) phải chạy tay trên môi trường.
 - Còn dở / nợ:
