@@ -2,9 +2,9 @@ import { adminClient } from "@/lib/dashboard/server";
 import { readKhRows, type KhRow } from "@/lib/dashboard/sources";
 import { ghiKh, rebuild } from "@/lib/dashboard/rebuild";
 // Dùng chung (chỉ đọc) với Tuân thủ: gọi API statement của hệ thống bằng phiên dịch vụ admin và dựng cột như file statement
-import { chiaKhoang, layKhoang, thuLai, type DichVuStatement } from "@/lib/tuan-thu/statement-loc";
-import { tokenAdmin, xoaTokenAdmin } from "@/lib/tuan-thu/admin-session";
-import { khachSanSangRaw, veSangRaw } from "@/lib/tuan-thu/statement-map";
+import { chiaKhoang, layKhoang, thuLai, type DichVuStatement } from "@/lib/uts/statement-loc";
+import { tokenAdmin, xoaTokenAdmin } from "@/lib/uts/admin-session";
+import { khachSanSangRaw, veSangRaw } from "@/lib/uts/statement-map";
 
 /* ---------------- Bảng kê Hotel / Flight lấy tự động từ hệ thống ----------------
    Thay cho việc tải file statement hằng ngày. Nguồn: API report statement của hệ thống (cùng nguồn với MCP Uts:

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/dashboard/server";
 import { errMsg, fail } from "@/lib/dashboard/mobility";
-import { goiMoHinh, TEN_MO_HINH } from "@/lib/tuan-thu/ai-provider";
+import { goiMoHinh, TEN_MO_HINH } from "@/lib/uts/ai-provider";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;

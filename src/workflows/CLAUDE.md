@@ -30,8 +30,8 @@ File này đặt ở `src/workflows/` vì scope không có một thư mục riê
 - **Master Data:** `billing_groups` = nhóm đối soát, `customers` = pháp nhân; `pm` (33), `customers.ten_khac` (34).
 
 ## Điểm chạm scope khác
-- Master Data được đọc bởi Travel (`src/lib/dashboard/masterSync.ts` — có ghi khách Travel còn thiếu), MLX (`src/lib/mlx/{masterData,matching}.ts`), Tuân thủ (`hop-dong/moi`, `actions.ts`, `agent.ts`, `cong-cu.ts`, `xu-ly.ts`). Đổi cột `billing_groups` / `customers` → kiểm cả ba.
-- Lib chung (`gmail`, `notify`, `audit`, `storage`, `period`, `email-templates`) được Tuân thủ gọi — giữ chữ ký hàm.
+- Master Data được đọc bởi Travel (`src/lib/dashboard/masterSync.ts` — có ghi khách Travel còn thiếu), MLX (`src/lib/mlx/{masterData,matching}.ts`). Đổi cột `billing_groups` / `customers` → kiểm cả ba.
+- Tuân thủ đã gỡ (17/12/2026); mã dùng chung còn lại ở `src/lib/uts/` thuộc scope này.
 - Khung (`layout`, `shell`, `AppTabs`, `middleware`, `access`) có nhánh cho từng tab; scope khác được thêm nhánh của mình.
 - Workstream và Hướng dẫn **không** thuộc scope này (xem CLAUDE.md gốc).
 

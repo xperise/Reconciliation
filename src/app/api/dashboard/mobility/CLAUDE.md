@@ -22,14 +22,14 @@ Commit prefix: `Mobility · …`
 - **Lộ trình 26/10 → 31/12** (khối `RM`): 3.000 DN, 3 thẻ/DN, 797.680 đ/chuyến, GMV T12 = 60 tỷ; hệ số T7 0,25, CN 0,10. RM ghi đè `S.plan`.
 - **Ký HĐ:** lũy kế từ `KY0 = 2026-10-26`; ký trước mốc / không có ngày ký thì không tính. Target theo PIC ở `kyhd.picT`. PIC đã nghỉ = chưa phân công.
 - **Phí nền tảng:** % nhập ở hồ sơ khách; phí ước tính = GMV × %. Lọc khách có/không phí ở Nhập liệu và Tổng quan.
-- **Hỏi AI** (`ai/route.ts`): server chỉ gọi model qua `goiMoHinh` (dùng chung `src/lib/tuan-thu/ai-provider`). Công cụ (`tim_khach, xem_khach, loc_khach, hoi_chon, de_xuat_ghi, tong_quan`) chạy trong trình duyệt trên dữ liệu đang xem. Ghi chỉ là đề xuất; mốc làm đổi KPI (đồng ý ký, ký PL/HĐ, khởi tạo XPAY) phải người dùng xác nhận.
+- **Hỏi AI** (`ai/route.ts`): server chỉ gọi model qua `goiMoHinh` (dùng chung `src/lib/uts/ai-provider`). Công cụ (`tim_khach, xem_khach, loc_khach, hoi_chon, de_xuat_ghi, tong_quan`) chạy trong trình duyệt trên dữ liệu đang xem. Ghi chỉ là đề xuất; mốc làm đổi KPI (đồng ý ký, ký PL/HĐ, khởi tạo XPAY) phải người dùng xác nhận.
 - **Bắt buộc:** sửa `mobility.html` → tăng `MOBILITY_BUILD` trong `MobilityFrame.tsx` (dạng `YYYYMMDD` + chữ). `mcc.html` / `lo-trinh` có số phiên bản riêng khai trong `mobility.html`.
 
 ## Điểm chạm scope khác
 - **Travel/Tổng quan:** `src/app/api/dashboard/data/route.ts` đọc `mob_state.tx/merge/plan`; `src/lib/dashboard/ops.ts` (`mobCfg`: giá vốn = GMV × (1 − %CK NCC)). `mobPlan.ts` **chép nguyên khối RM** từ `mobility.html` → đổi lộ trình phải sửa cả hai.
 - **Tổng quan · Điều hành:** dòng "Chiết khấu khách hàng" của cột Mobility = rule CK ở `mlx_customers` (đọc trong `api/dashboard/data`) áp trên GMV XPAY theo tháng; Net revenue Mobility trừ khoản này.
 - **MLX:** `mlx_customers.ma_hop_dong` = mã khách Mobility. `mlx-sync` (cập nhật tên/MST/địa chỉ, tạo mới), `mlx-rename` (đổi mã, 409 nếu trùng), `mlx-reconcile` (khớp MST rồi tên, mặc định dry-run). Lỗi đồng bộ không được chặn việc ghi Mobility.
-- **Tuân thủ:** `mobTaxi.ts` import `tokenAdmin` (`admin-session.ts`) và `danhSachCongTyAdmin` (`corporate-api.ts`) — chỉ dùng, không sửa. Cần env `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/PASSWORD`, `UTS_CORPORATE_API_URL`.
+- **Mã chung `src/lib/uts/`** (trước thuộc Tuân thủ, đã gỡ 17/12/2026): `mobTaxi.ts` import `tokenAdmin` (`admin-session.ts`) và `danhSachCongTyAdmin` (`corporate-api.ts`) — chỉ dùng, không sửa. Cần env `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/PASSWORD`, `UTS_CORPORATE_API_URL`.
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái

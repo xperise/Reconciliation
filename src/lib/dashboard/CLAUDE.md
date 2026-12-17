@@ -32,7 +32,7 @@ Commit prefix: `Dashboard · …`
 
 ## Điểm chạm scope khác
 - **xperise / Master Data:** `masterSync.ts` đọc/ghi `billing_groups`, `customers` (PM, tên khác; thêm khách Travel còn thiếu). `data/route.ts` đọc tracking gửi bảng kê. Migration 33, 34 thuộc xperise.
-- **Tuân thủ:** `uts.ts` dùng (chỉ đọc) `statement-loc.ts` (`layKhoang`, `chiaKhoang`, `thuLai`), `admin-session.ts` (`tokenAdmin`), `statement-map.ts` (`khachSanSangRaw`, `veSangRaw`) — đổi chữ ký / tên cột ở đó phải giữ tương thích.
+- **Mã chung `src/lib/uts/`** (trước thuộc Tuân thủ, đã gỡ 17/12/2026): `uts.ts` dùng (chỉ đọc) `statement-loc.ts` (`layKhoang`, `chiaKhoang`, `thuLai`), `admin-session.ts` (`tokenAdmin`), `statement-map.ts` (`khachSanSangRaw`, `veSangRaw`) — đổi chữ ký / tên cột ở đó phải giữ tương thích.
 - **Mobility:** `data/route.ts` đọc `mob_state` và gọi `mobEffectivePlan` (`mobPlan.ts`); trang `page.tsx` nhúng `MobilityFrame`. Quyền `dbAll / dbTs / dbM` ở `src/lib/access.ts`.
 
 ## Trạng thái

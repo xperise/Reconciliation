@@ -1,5 +1,5 @@
-import { tokenAdmin, xoaTokenAdmin } from "@/lib/tuan-thu/admin-session";
-import { danhSachCongTyAdmin } from "@/lib/tuan-thu/corporate-api";
+import { tokenAdmin, xoaTokenAdmin } from "@/lib/uts/admin-session";
+import { danhSachCongTyAdmin } from "@/lib/uts/corporate-api";
 
 /**
  * Giao dịch taxi XPAY lấy thẳng từ Card Core (thay cho upload bảng kê Excel mỗi ngày).

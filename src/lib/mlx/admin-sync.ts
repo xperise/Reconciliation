@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { danhSachCongTyAdmin } from '@/lib/tuan-thu/corporate-api';
+import { danhSachCongTyAdmin } from '@/lib/uts/corporate-api';
 
 /**
  * Đồng bộ master data khách hàng MLX từ admin (tên, MST, địa chỉ).

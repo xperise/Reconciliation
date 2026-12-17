@@ -1,11 +1,11 @@
 // Kiểm thử ngày xuất bảng kê theo cấu hình admin: đọc corporate_export_configs, chọn tham số API, cột "Ngày tính kỳ"
 const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
 const tr=(code,names)=>new Function("exports",ts.transpileModule(code,{compilerOptions:{module:1,target:99}}).outputText+`; return {${names}};`)({});
-const ca=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/corporate-api.ts"),"utf8");
+const ca=fs.readFileSync(path.join(__dirname,"../src/lib/uts/corporate-api.ts"),"utf8");
 const A=tr(ca.match(/export const NGAY_BANG_KE_MAC_DINH[\s\S]*?;\n/)[0]+ca.match(/export function loaiNgayTuAdmin[\s\S]*?\n}\n/)[0]+ca.match(/export function cheDoTuCauHinhXuat[\s\S]*?\n}\n/)[0],"loaiNgayTuAdmin, cheDoTuCauHinhXuat");
-const sl=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/statement-loc.ts"),"utf8");
+const sl=fs.readFileSync(path.join(__dirname,"../src/lib/uts/statement-loc.ts"),"utf8");
 const L=tr(sl.match(/const NGAY_HO_TRO[\s\S]*?;\n/)[0]+sl.match(/const MAC_DINH_LOC[\s\S]*?;\n/)[0]+sl.match(/export function loaiNgayDung[\s\S]*?\n}\n/)[0],"loaiNgayDung");
-const sm=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/statement-map.ts"),"utf8");
+const sm=fs.readFileSync(path.join(__dirname,"../src/lib/uts/statement-map.ts"),"utf8");
 const M=tr(sm.slice(sm.indexOf("export function unixSangNgay"),sm.indexOf("/** Tạo file .xlsx")),"khachSanSangRaw, veSangRaw");
 let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};
 

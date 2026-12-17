@@ -1,6 +1,6 @@
 // Kiểm thử chuyển dữ liệu statement API → file raw (statement-map.ts): tiền theo khách, VAT, phí, chiết khấu, hoá đơn, người duyệt
 const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs"),path=require("path");
-const src=fs.readFileSync(path.join(__dirname,"../src/lib/tuan-thu/statement-map.ts"),"utf8");
+const src=fs.readFileSync(path.join(__dirname,"../src/lib/uts/statement-map.ts"),"utf8");
 // Lấy phần thuần (không import): từ unixSangNgay tới hết veSangRaw
 const a=src.indexOf("export function unixSangNgay"), b=src.indexOf("/** Tạo file .xlsx");
 const mod=new Function("exports",ts.transpileModule(src.slice(a,b),{compilerOptions:{module:1,target:99}}).outputText+"; return {khachSanSangRaw, veSangRaw, soHoaDon};")({});

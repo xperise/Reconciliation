@@ -1,5 +1,5 @@
 const ts=(() => { try { return require("typescript"); } catch { return require("/tmp/node_modules/typescript"); } })(),fs=require("fs");
-const src=fs.readFileSync(__dirname+"/../src/lib/tuan-thu/statement-loc.ts","utf8");
+const src=fs.readFileSync(__dirname+"/../src/lib/uts/statement-loc.ts","utf8");
 fs.writeFileSync("/tmp/statement-loc.js",ts.transpileModule(src,{compilerOptions:{module:1,target:99}}).outputText);
 const M=require("/tmp/statement-loc.js");
 let f=0; const ok=(c,n)=>{console.log(c?"OK  ":"FAIL",n); if(!c) f++;};

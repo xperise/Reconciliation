@@ -1,24 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/cron/tuan-thu-tom-tat?loai=ngay",
-      "schedule": "0 1 * * *"
-    },
-    {
-      "path": "/api/cron/tuan-thu-tom-tat?loai=tuan",
-      "schedule": "0 1 * * 1"
-    },
-    {
-      "path": "/api/cron/statement-sync",
-      "schedule": "0 17 * * *"
-    },
-    {
       "path": "/api/cron/master-data-sync",
       "schedule": "0 18 * * *"
-    },
-    {
-      "path": "/api/cron/khach-tu-admin",
-      "schedule": "0 19 * * *"
     },
     {
       "path": "/api/cron/dashboard-uts",

@@ -55,5 +55,5 @@ export const isGuidePath = (path: string) => path === '/guide' || path === '/huo
 /** Tab Workstream: trang /workstream và các tệp tĩnh public/workstream/* chạy trong khung */
 export const isWorkstreamPath = (path: string) => path === '/workstream' || path.startsWith('/workstream/');
 
-/** Phần Tuân thủ bảng kê: quyền kiểm ở trang (bảng tt_thanh_vien, SQL 38), middleware chỉ cho qua */
+/** Phần Tuân thủ bảng kê đã gỡ (17/12/2026): middleware chuyển mọi đường /tuan-thu về trang chủ */
 export const isTuanThuPath = (path: string) => path === '/tuan-thu' || path.startsWith('/tuan-thu/');

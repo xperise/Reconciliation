@@ -40,9 +40,9 @@ const VAI_TRO: Record<string, string> = {
   admin: 'Quản trị', ke_toan: 'Kế toán', pm: 'PM', high_level: 'Cấp quản lý',
 };
 
-export function Shell({ role, email, userId, soChoDuyet, thongBao, access, tuanThu = false, children }: {
+export function Shell({ role, email, userId, soChoDuyet, thongBao, access, children }: {
   role: string; email: string; userId: string; soChoDuyet: number;
-  thongBao: any[]; access?: TabAccess; tuanThu?: boolean; children: React.ReactNode;
+  thongBao: any[]; access?: TabAccess; children: React.ReactNode;
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -70,8 +70,6 @@ export function Shell({ role, email, userId, soChoDuyet, thongBao, access, tuanT
   const laHd = path === '/huong-dan' || path.startsWith('/huong-dan/');
   // Tab Workstream: ứng dụng chạy trong khung riêng, có thanh tab riêng
   const laWs = path === '/workstream' || path.startsWith('/workstream/');
-  // Tuân thủ bảng kê: có thanh tab riêng (layout của /tuan-thu tự bọc .page)
-  const laTt = path === '/tuan-thu' || path.startsWith('/tuan-thu/');
 
   const isOn = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
 
@@ -90,10 +88,10 @@ export function Shell({ role, email, userId, soChoDuyet, thongBao, access, tuanT
       <header className="topbar">
         <img src={LOGO} alt="xperise" className="topbar-logo" />
         <span className="topbar-div" />
-        <span className="topbar-name">{laMlx ? 'Bảng kê MLX' : laDash ? 'Dashboard quản trị' : laHd ? 'Hướng dẫn sử dụng' : laWs ? 'Workstream' : laTt ? 'Tuân thủ bảng kê' : 'Đối soát bảng kê'}</span>
+        <span className="topbar-name">{laMlx ? 'Bảng kê MLX' : laDash ? 'Dashboard quản trị' : laHd ? 'Hướng dẫn sử dụng' : laWs ? 'Workstream' : 'Đối soát bảng kê'}</span>
 
         <div className="ml-auto flex items-center gap-3 no-print">
-          <AppTabs xperise={access?.xperise ?? true} mlx={access?.mlx ?? true} dashboard={access?.dashboard ?? false} guide={access?.guide ?? true} workstream={access?.workstream ?? false} tuanThu={tuanThu} />
+          <AppTabs xperise={access?.xperise ?? true} mlx={access?.mlx ?? true} dashboard={access?.dashboard ?? false} guide={access?.guide ?? true} workstream={access?.workstream ?? false} />
           <Bell items={thongBao} userId={userId} />
           <div className="text-right leading-tight hidden sm:block">
             <div className="text-[11.5px] text-[var(--ink-2)] font-semibold">{email}</div>
@@ -103,7 +101,7 @@ export function Shell({ role, email, userId, soChoDuyet, thongBao, access, tuanT
         </div>
       </header>
 
-      {!laMlx && !laDash && !laHd && !laWs && !laTt && (
+      {!laMlx && !laDash && !laHd && !laWs && (
         <>
           {/* Hàng 1: nhóm tab */}
           <nav className="tabs no-print" aria-label="Nhóm chức năng">
@@ -143,7 +141,7 @@ export function Shell({ role, email, userId, soChoDuyet, thongBao, access, tuanT
       )}
 
       {/* Trang MLX tự có khung & lề riêng, không bọc thêm .page để tránh lề đôi */}
-      {laTt ? children : laMlx || laDash || laHd || laWs ? <main>{children}</main> : <main className="page">{children}</main>}
+      {laMlx || laDash || laHd || laWs ? <main>{children}</main> : <main className="page">{children}</main>}
     </>
   );
 }
