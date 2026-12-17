@@ -4,7 +4,7 @@ import { dongBoUts, homNayVN, congNgay } from "@/lib/dashboard/uts";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Hằng ngày: lấy lại bảng kê Hotel / Flight 7 ngày đặt gần nhất từ hệ thống (bắt kịp hủy / đổi / số hóa đơn mới cấp)
+/** Hằng ngày 7h sáng giờ Việt Nam (0:00 UTC, vercel.json): lấy lại bảng kê Hotel / Flight 7 ngày đặt gần nhất từ hệ thống (bắt kịp hủy / đổi / số hóa đơn mới cấp)
  *  rồi dựng lại GMV & giá vốn. ?tu=&den= (YYYY-MM-DD) để lấy bù. Cần CRON_SECRET. */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;

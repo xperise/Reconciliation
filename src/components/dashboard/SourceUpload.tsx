@@ -138,7 +138,7 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
           <span className="small">ngày đặt từ</span><input type="date" className="fld" value={utsTu} onChange={(e) => setUtsTu(e.target.value)} />
           <span className="small">đến</span><input type="date" className="fld" value={utsDen} onChange={(e) => setUtsDen(e.target.value)} />
           <button className="btn" disabled={!!busy} onClick={syncUts}><i className="ri-refresh-line" /> Lấy từ hệ thống</button>
-          <span className="small c-muted">Tự chạy mỗi sáng (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Không cần tải file statement Hotel / Flight nữa.</span>
+          <span className="small c-muted">Tự chạy 7h sáng mỗi ngày (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Không cần tải file statement Hotel / Flight nữa.</span>
         </div>
       )}
       {files.length > 0 && (
