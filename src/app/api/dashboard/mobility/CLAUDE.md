@@ -5,8 +5,8 @@ Commit prefix: `Mobility · …`
 ## File
 - App iframe: `public/dashboard/mobility.html` (~4.400 dòng; dòng 117 là base64 ~800KB của Action 7 ngày — grep nhớ lọc dòng dài), `mcc.html`, `lo-trinh-ky-hop-dong.html`
 - Khung: `src/components/dashboard/MobilityFrame.tsx`, `MobCostConfig.tsx`
-- Lib: `src/lib/dashboard/mobility.ts` (docPath, quyền), `mobPlan.ts`, `cards.ts`
-- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,mlx-sync,mlx-rename,mlx-reconcile}`; `src/app/api/admin/mob-card-key`
+- Lib: `src/lib/dashboard/mobility.ts` (docPath, quyền), `mobPlan.ts`, `cards.ts`, `mobTaxi.ts` (Card Core)
+- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,taxi,mlx-sync,mlx-rename,mlx-reconcile}`; `src/app/api/admin/mob-card-key`
 - `src/components/mlx/MobilitySync.tsx` (nằm trong thư mục MLX nhưng thuộc scope này)
 - Migration 19, 21
 
@@ -17,6 +17,7 @@ Commit prefix: `Mobility · …`
   - `mob_company`, `mob_card`: số thẻ/pantoken mã hoá AES-256-GCM bằng env `MOB_CARD_KEY` (`cards.ts`). Chỉ Quản trị/Kế toán xem đầy đủ, mọi lần xem đều ghi nhật ký.
 - **Cầu nối:** cuối `mobility.html` có shim thay `window.claude` (db/artifact/cards/downloads) bằng gọi `/api/dashboard/mobility/*`.
 - **Tab:** Tổng quan, Top 300, MCC → XPAY, Tiến độ khách hàng, Tiến độ ký HĐ, Tiến độ Active XPAY, Action 7 ngày, Tệp khách hàng mục tiêu, Cập nhật số liệu. Lộ trình 60 tỷ (`zoom`) và `kyhd` đã ẩn, link cũ về `ov`.
+- **Lấy giao dịch từ hệ thống** (nút "Lấy từ hệ thống" ở Cập nhật số liệu): `taxi/route.ts` gọi Card Core `GET /ops/reports/transactions?product_type=taxi_trip` (env `UTS_CARD_CORE_API_URL`, token phiên dịch vụ của Tuân thủ), đổi sang tên cột file Excel rồi đi chung đường `preview()` → `save()` với upload tay. Lấy từ 2 ngày trước giao dịch cuối đến hôm nay. "Số giao dịch" = trường Card Core trùng nhiều nhất với giao dịch đã có (lưu `S.taxiIdField`); có dữ liệu ngày cũ mà khớp < 50% thì dừng, không nhập. Tên công ty tra ở Corporate API theo `corporate_id`.
 - **KPI** (`computeActuals`): GMV, chuyến, thẻ, DN từ `S.tx`, bỏ khách thanh lý (LIQ). DN/thẻ active 30N = số không trùng có giao dịch trong 30 ngày; thẻ/DN = cards30 ÷ cos30.
 - **Lộ trình 26/10 → 31/12** (khối `RM`): 3.000 DN, 3 thẻ/DN, 797.680 đ/chuyến, GMV T12 = 60 tỷ; hệ số T7 0,25, CN 0,10. RM ghi đè `S.plan`.
 - **Ký HĐ:** lũy kế từ `KY0 = 2026-10-26`; ký trước mốc / không có ngày ký thì không tính. Target theo PIC ở `kyhd.picT`. PIC đã nghỉ = chưa phân công.
@@ -28,11 +29,13 @@ Commit prefix: `Mobility · …`
 - **Travel/Tổng quan:** `src/app/api/dashboard/data/route.ts` đọc `mob_state.tx/merge/plan`; `src/lib/dashboard/ops.ts` (`mobCfg`: giá vốn = GMV × (1 − %CK NCC)). `mobPlan.ts` **chép nguyên khối RM** từ `mobility.html` → đổi lộ trình phải sửa cả hai.
 - **Tổng quan · Điều hành:** dòng "Chiết khấu khách hàng" của cột Mobility = rule CK ở `mlx_customers` (đọc trong `api/dashboard/data`) áp trên GMV XPAY theo tháng; Net revenue Mobility trừ khoản này.
 - **MLX:** `mlx_customers.ma_hop_dong` = mã khách Mobility. `mlx-sync` (cập nhật tên/MST/địa chỉ, tạo mới), `mlx-rename` (đổi mã, 409 nếu trùng), `mlx-reconcile` (khớp MST rồi tên, mặc định dry-run). Lỗi đồng bộ không được chặn việc ghi Mobility.
+- **Tuân thủ:** `mobTaxi.ts` import `tokenAdmin` (`admin-session.ts`) và `danhSachCongTyAdmin` (`corporate-api.ts`) — chỉ dùng, không sửa. Cần env `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/PASSWORD`, `UTS_CORPORATE_API_URL`.
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 30/11/2026 · build `20261126d`_
-- Mới: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
+_Cập nhật: 17/12/2026 · build `20261217a`_
+- Mới: lấy giao dịch taxi từ Card Core thay upload tay (17/12) — **chưa chạy thử với API thật**; cần env `UTS_CARD_CORE_API_URL` trên Vercel. Bước sau: cron tự lấy + lưu khi đã xác nhận khớp số giao dịch.
+- Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
   - `api/admin/mob-card-key` là trang **TẠM** — xoá sau khi đã lưu khoá.
   - Tab Lộ trình 60 tỷ, Lộ trình ký HĐ chỉ ẩn, code vẫn còn.

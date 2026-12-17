@@ -1657,7 +1657,7 @@ function renderUpload() {
             <option value="manual" ${md === 'manual' ? 'selected' : ''}>Nhập tay${ml ? ` (${n0(ml.v)} · ngày ${dmy(ml.d)})` : ''}</option>
             <option value="auto" ${md === 'auto' ? 'selected' : ''} ${ac == null ? 'disabled' : ''}>Đếm theo thẻ trên hệ thống${ac == null ? (CARDST === 'loading' ? ' (đang tải dữ liệu thẻ…)' : CARDST === 'err' ? ` (lỗi: ${esc(CARDMSG)})` : ' (chưa tải được dữ liệu thẻ)') : ` (${n0(ac)} thẻ${cardsCount.liq ? `, đã loại ${n0(cardsCount.liq)} thẻ DN thanh lý` : ''})`}</option></select>
           <input type="number" id="mk" value="${cs.v == null ? '' : cs.v}" ${md === 'auto' ? 'disabled' : ''}><span class="lbl">Đang dùng: <b>${cs.src === 'cards' ? 'đếm thẻ trên hệ thống' : cs.src === 'manual' ? `số nhập tay ngày ${dmy(cs.d)}` : 'chưa có số'}</b>. Đếm theo thẻ = tổng thẻ XPAY trong Hồ sơ doanh nghiệp của mọi khách, <b>không tính thẻ của doanh nghiệp thanh lý</b>${cardsCount.liq ? ` (đang loại ${n0(cardsCount.liq)} thẻ)` : ''}; số tự cập nhật khi thêm / gỡ thẻ.</span></div>`; })()}</div>
-    <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="bprev">Kiểm tra file</button><button class="btn pri" id="bsave" ${PENDING ? '' : 'disabled'}>Lưu & cập nhật dashboard</button></div>
+    <div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="bprev">Kiểm tra file</button><button class="btn" id="bapi" title="Lấy giao dịch taxi XPAY từ Card Core, từ 2 ngày trước ngày giao dịch cuối đến hôm nay. Xem trước rồi bấm Lưu như upload file.">Lấy từ hệ thống</button><button class="btn pri" id="bsave" ${PENDING ? '' : 'disabled'}>Lưu & cập nhật dashboard</button></div>
     <div class="log" id="ulog" style="margin-top:12px">${PENDING ? esc(PENDING.log) : 'Chọn file rồi bấm "Kiểm tra file".'}</div><div id="unkp">${unkPanel()}</div></div>`;
   h += mergeCard();
   return h;
@@ -1673,8 +1673,9 @@ const isoOf = v => {
   if (typeof v === 'number') { const x = new Date(Math.round((v - 25569) * 864e5)); return x.toISOString().slice(0, 10); }
   const m = String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
 };
-async function preview() {
-  const log = [], fx = $('ftx').files, fd = $('fdrv').files[0];
+async function preview(ev) {
+  const api = !!(ev && ev.currentTarget && ev.currentTarget.id === 'bapi');
+  const log = [], fx = api ? [] : $('ftx').files, fd = api ? null : $('fdrv').files[0];
   const mVals = {appendix: Number($('mct').value) || null, onboard: Number($('mob').value) || null, cards_issued: Number($('mk').value) || null};
   const MDL = {latest: 'theo số cập nhật gần nhất', auto: 'tự động từ tab Tiến độ khách hàng', manual: 'số nhập tay'}, LB = {appendix: 'Phụ lục đã ký', onboard: 'DN đã khởi tạo XPAY', cards_issued: 'Thẻ đã phát hành'}, SID = {appendix: 'mctm', onboard: 'mobm', cards_issued: 'mkm'};
   const MDL2 = Object.assign({}, MDL, {cards_issued_auto: 'đếm theo thẻ trên hệ thống'});
@@ -1682,17 +1683,14 @@ async function preview() {
   const modeChg = modes.length > 0;
   const mChg = Object.entries(mVals).filter(([k, v]) => v != null && !(SID[k] && $(SID[k]).value === 'auto') && v !== (manualLast(LASTDAY, k) || {}).v && !(SID[k] && $(SID[k]).value === 'latest' && v === manualAt(LASTDAY, k)));
   const mTxt = [...modes, ...mChg.map(([k, v]) => `${LB[k]} nhập tay ${n0(v)}`)].join('; ');
-  if (!fx.length && !fd) {
+  if (!fx.length && !fd && !api) {
     if (!mChg.length && !modeChg) { $('ulog').textContent = 'Chưa chọn file nào và số nhập tay / cách tính không thay đổi.'; return; }
     PENDING = {add: [], drv: null, fill: [], log: `Cập nhật cho ngày ${dmy(LASTDAY)}: ${mTxt}.`};
     $('ulog').textContent = PENDING.log; $('bsave').disabled = false; return;
   }
   try { await loadScript(XLSX_URL); } catch (e) { $('ulog').textContent = e.message; return; }
   const have = new Set(S.tx.map(t => t[1])); const BYID = {}; S.tx.forEach(t => BYID[t[1]] = t); const add = [], fill = [], fillH = []; let zero = 0, dup = 0, bad = 0, test = 0;
-  for (const f of fx) {
-    const wb = XLSX.read(await f.arrayBuffer(), {type: 'array', cellDates: true});
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: null, raw: true});
-    if (!rows.length || !('Số giao dịch' in rows[0]) || !('Số tiền' in rows[0])) { log.push(`✗ ${f.name}: không đúng mẫu bảng kê (thiếu cột "Số giao dịch"/"Số tiền").`); continue; }
+  const eat = (rows, label) => {
     let n = 0;
     for (const r of rows) {
       const id = String(r['Số giao dịch'] || '').trim(), amt = Number(String(r['Số tiền']).replace(/[^\d.-]/g, '')), d = isoOf(r['Ngày đi thực tế'] || r['Ngày giao dịch']);
@@ -1705,9 +1703,37 @@ async function preview() {
       const comp = String(r['Công ty'] || '').trim();
       add.push([d, id, companyKey(comp), String(r['Số thẻ'] || '').trim().slice(-4), amt, driverId(r['Mã NV'], r['BS Xe']), String(r['Đơn vị phát sinh'] || '').trim(), comp, String(r['Ngày giao dịch'] instanceof Date ? isoOf(r['Ngày giao dịch']) : r['Ngày giao dịch'] || ''), String(r['Điểm đón/Ghi chú'] || '').trim(), String(r['Điểm trả'] || '').trim(), String(r['Khoảng cách (km)'] || '').trim(), holder]);
     }
-    log.push(`✓ ${f.name}: ${rows.length} dòng → ${n} giao dịch mới.`);
+    log.push(`✓ ${label}: ${rows.length} dòng → ${n} giao dịch mới.`);
+  };
+  for (const f of fx) {
+    const wb = XLSX.read(await f.arrayBuffer(), {type: 'array', cellDates: true});
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval: null, raw: true});
+    if (!rows.length || !('Số giao dịch' in rows[0]) || !('Số tiền' in rows[0])) { log.push(`✗ ${f.name}: không đúng mẫu bảng kê (thiếu cột "Số giao dịch"/"Số tiền").`); continue; }
+    eat(rows, f.name);
   }
-  if (fx.length) log.push(`Bỏ qua: ${test} giao dịch merchant test (CYGNUS), ${dup} trùng số giao dịch, ${zero} giao dịch 0đ, ${bad} dòng thiếu số giao dịch / ngày.` + (fill.length ? ` Bổ sung điểm đón/trả cho ${fill.length} giao dịch cũ.` : ''));
+  if (api) {   // Card Core: GET /api/dashboard/mobility/taxi — cột đã đổi sang tên cột file Excel
+    const last = S.tx.length ? S.tx[S.tx.length - 1][0] : TODAY;
+    const from = new Date(Date.parse(last) - 2 * 864e5).toISOString().slice(0, 10);
+    $('ulog').textContent = `Đang lấy giao dịch từ hệ thống (${dmy(from)} → ${dmy(TODAY)})…`;
+    let j;
+    try { const r = await fetch(`/api/dashboard/mobility/taxi?from=${from}&to=${TODAY}`, {credentials: 'same-origin', cache: 'no-store'}); j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status)); }
+    catch (e) { $('ulog').textContent = 'Không lấy được giao dịch từ hệ thống: ' + (e.message || e); return; }
+    const rows = j.rows || [];
+    // "Số giao dịch" của file Excel ứng với trường nào của Card Core: chọn trường trùng nhiều nhất với giao dịch đã có
+    const F = ['capture_external_ref', 'external_ref', 'auth_external_ref', 'booking_ref', 'capture_id'];
+    const hit = F.map(f => rows.filter(r => r.ids[f] && have.has(r.ids[f])).length);
+    const old = rows.filter(r => isoOf(r['Ngày đi thực tế'] || r['Ngày giao dịch']) <= last).length;
+    let fi = hit.indexOf(Math.max(...hit));
+    if (!hit[fi]) fi = F.indexOf(S.taxiIdField || '');
+    if (old && fi >= 0 && hit[fi] < old * 0.5) fi = -1;   // có dữ liệu ngày cũ mà không khớp được nửa → không đoán
+    if (fi < 0) { $('ulog').textContent = `Lấy được ${rows.length} giao dịch nhưng không khớp được số giao dịch với dữ liệu đã có (${old} giao dịch trong các ngày đã nhập; khớp theo ${F.map((f, i) => f + ' ' + hit[i]).join(', ')}). Chưa nhập để tránh trùng — báo lại để kiểm tra.`; return; }
+    S.taxiIdField = F[fi];
+    const noName = rows.filter(r => !r['Công ty']).length;
+    rows.forEach(r => { r['Số giao dịch'] = r.ids[F[fi]]; if (!r['Công ty']) r['Công ty'] = r.corporate_id ? 'DN ' + r.corporate_id : ''; });
+    eat(rows, `Card Core ${dmy(from)} → ${dmy(TODAY)} (khớp số giao dịch theo ${F[fi]}${hit[fi] ? `: ${hit[fi]} trùng` : ''})`);
+    if (noName) log.push(`⚠ ${noName} giao dịch không tra được tên công ty${j.loiTen ? ' (' + j.loiTen + ')' : ''} — tạm ghi theo mã DN.`);
+  }
+  if (fx.length || api) log.push(`Bỏ qua: ${test} giao dịch merchant test (CYGNUS), ${dup} trùng số giao dịch, ${zero} giao dịch 0đ, ${bad} dòng thiếu số giao dịch / ngày.` + (fill.length ? ` Bổ sung điểm đón/trả cho ${fill.length} giao dịch cũ.` : ''));
   let drv = null;
   if (fd) {
     const wb = XLSX.read(await fd.arrayBuffer(), {type: 'array', cellDates: true});
@@ -3892,6 +3918,7 @@ function bind() {
   if ($('bfull')) $('bfull').onclick = () => { CH.full = !CH.full; render(); };
   if ($('blog')) $('blog').onclick = () => { CH.log = !CH.log; render(); };
   if ($('bprev')) $('bprev').onclick = preview;
+  if ($('bapi')) $('bapi').onclick = preview;
   if ($('bsave')) $('bsave').onclick = save;
   bindUnk();
   const mgSave = async (fn, what) => { const m = $('mgmsg'); if (!window.confirm(what)) return; fn();
