@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/dashboard-uts",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/mobility-taxi",
+      "schedule": "0 23 * * *"
     }
   ]
 }

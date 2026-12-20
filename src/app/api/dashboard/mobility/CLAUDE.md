@@ -6,7 +6,7 @@ Commit prefix: `Mobility · …`
 - App iframe: `public/dashboard/mobility.html` (~4.400 dòng; dòng 117 là base64 ~800KB của Action 7 ngày — grep nhớ lọc dòng dài), `mcc.html`, `lo-trinh-ky-hop-dong.html`
 - Khung: `src/components/dashboard/MobilityFrame.tsx`, `MobCostConfig.tsx`
 - Lib: `src/lib/dashboard/mobility.ts` (docPath, quyền), `mobPlan.ts`, `cards.ts`, `mobTaxi.ts` (Card Core)
-- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,taxi,mlx-sync,mlx-rename,mlx-reconcile}`; `src/app/api/admin/mob-card-key`
+- API: `src/app/api/dashboard/mobility/{state,db,import,cards,ai,taxi,mlx-sync,mlx-rename,mlx-reconcile}`; cron `src/app/api/cron/mobility-taxi`; `src/app/api/admin/mob-card-key`
 - `src/components/mlx/MobilitySync.tsx` (nằm trong thư mục MLX nhưng thuộc scope này)
 - Migration 19, 21
 
@@ -17,7 +17,9 @@ Commit prefix: `Mobility · …`
   - `mob_company`, `mob_card`: số thẻ/pantoken mã hoá AES-256-GCM bằng env `MOB_CARD_KEY` (`cards.ts`). Chỉ Quản trị/Kế toán xem đầy đủ, mọi lần xem đều ghi nhật ký.
 - **Cầu nối:** cuối `mobility.html` có shim thay `window.claude` (db/artifact/cards/downloads) bằng gọi `/api/dashboard/mobility/*`.
 - **Tab:** Tổng quan, Top 300, MCC → XPAY, Tiến độ khách hàng, Tiến độ ký HĐ, Tiến độ Active XPAY, Action 7 ngày, Tệp khách hàng mục tiêu, Cập nhật số liệu. Lộ trình 60 tỷ (`zoom`) và `kyhd` đã ẩn, link cũ về `ov`.
-- **Lấy giao dịch từ hệ thống** (nút "Lấy từ hệ thống" ở Cập nhật số liệu): `taxi/route.ts` gọi Card Core `GET /ops/reports/transactions?product_type=taxi_trip` (env `UTS_CARD_CORE_API_URL`, token phiên dịch vụ của Tuân thủ), đổi sang tên cột file Excel rồi đi chung đường `preview()` → `save()` với upload tay. Lấy từ 2 ngày trước giao dịch cuối đến hôm nay. "Số giao dịch" = trường Card Core trùng nhiều nhất với giao dịch đã có (lưu `S.taxiIdField`); có dữ liệu ngày cũ mà khớp < 50% thì dừng, không nhập. Tên công ty tra ở Corporate API theo `corporate_id`.
+- **Lấy giao dịch từ hệ thống** (Card Core `GET /ops/reports/transactions?product_type=taxi_trip`, env `UTS_CARD_CORE_API_URL`, token phiên dịch vụ `src/lib/uts/admin-session`; tên công ty tra Corporate API theo `corporate_id`). Lấy từ 2 ngày trước giao dịch cuối đến hôm nay. "Số giao dịch" = trường Card Core trùng nhiều nhất với giao dịch đã có (lưu `S.taxiIdField`); có dữ liệu ngày cũ mà khớp < 50% thì dừng, không nhập.
+  - **Tự động:** cron `api/cron/mobility-taxi` 6h sáng VN (23:00 UTC, `vercel.json`) gọi `dongBoTaxi()` (`mobTaxi.ts`) ghi thẳng `mob_state` (khoá version, đụng thì đọc lại). Luật lọc + gán mã (`boGanMa`) **chép từ `preview()`/`companyKey()` của `mobility.html`** — đổi một bên phải sửa bên kia. Công ty chưa khớp → mã tạm `XPAY-…`, trang tự gộp theo tên khi mở hoặc gộp tay. Không có giao dịch mới thì không ghi. Trạng thái lần chạy ở `S.taxiSync`, hiện ở đầu tab Cập nhật số liệu. `?from=&to=` để lấy bù.
+  - **Tay:** nút "Lấy từ hệ thống" (`taxi/route.ts`) → đi chung `preview()` → `save()` với upload file.
 - **KPI** (`computeActuals`): GMV, chuyến, thẻ, DN từ `S.tx`, bỏ khách thanh lý (LIQ). DN/thẻ active 30N = số không trùng có giao dịch trong 30 ngày; thẻ/DN = cards30 ÷ cos30.
 - **Lộ trình 26/10 → 31/12** (khối `RM`): 3.000 DN, 3 thẻ/DN, 797.680 đ/chuyến, GMV T12 = 60 tỷ; hệ số T7 0,25, CN 0,10. RM ghi đè `S.plan`.
 - **Ký HĐ:** lũy kế từ `KY0 = 2026-10-26`; ký trước mốc / không có ngày ký thì không tính. Target theo PIC ở `kyhd.picT`. PIC đã nghỉ = chưa phân công.
@@ -33,8 +35,8 @@ Commit prefix: `Mobility · …`
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 17/12/2026 · build `20261217a`_
-- Mới: lấy giao dịch taxi từ Card Core thay upload tay (17/12) — **chưa chạy thử với API thật**; cần env `UTS_CARD_CORE_API_URL` trên Vercel. Bước sau: cron tự lấy + lưu khi đã xác nhận khớp số giao dịch.
+_Cập nhật: 20/12/2026 · build `20261220a`_
+- Mới: cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
 - Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
   - `api/admin/mob-card-key` là trang **TẠM** — xoá sau khi đã lưu khoá.
