@@ -58,6 +58,35 @@ export interface KqDongBo { tu: string; den: string; dv: Record<string, { api: n
 
 /** Lấy bảng kê Hotel + Flight theo ngày đặt từ `tu` đến `den` (YYYY-MM-DD, giờ Việt Nam), ghi vào fin_src_kh và dựng lại */
 export async function dongBoUts(tu: string, den: string, opts: { nguoi?: string; dung?: boolean } = {}): Promise<KqDongBo> {
+  const nguoi = opts.nguoi || "tự động", batDau = Date.now(), sb = adminClient();
+  console.log(`[dashboard-uts] bắt đầu ${tu} → ${den} (${nguoi})`);
+  // ghi dấu "đang chạy" ngay từ đầu: lần chạy bị cắt giữa chừng (quá thời gian) vẫn để lại dấu vết ở tab Dữ liệu
+  let id: number | null = null;
+  try {
+    const r = await sb.from("fin_uploads").insert({ file_name: `Đồng bộ hệ thống ${tu} → ${den} — đang chạy`, summary: { nguon: "uts", nguoi, bat_dau: new Date().toISOString() } }).select("id").single();
+    id = (r.data as { id: number } | null)?.id ?? null;
+  } catch { /* bỏ qua */ }
+  const ghiLog = async (file_name: string, summary: Record<string, unknown>) => {
+    try {
+      if (id != null) await sb.from("fin_uploads").update({ file_name, summary, uploaded_at: new Date().toISOString() }).eq("id", id);
+      else await sb.from("fin_uploads").insert({ file_name, summary });
+    } catch { /* bỏ qua */ }
+  };
+  try {
+    const kq = await chayDongBo(tu, den, opts);
+    const giay = Math.round((Date.now() - batDau) / 1000);
+    console.log(`[dashboard-uts] xong ${tu} → ${den} sau ${giay}s`, JSON.stringify({ dv: kq.dv, loi: kq.loi.slice(0, 5) }));
+    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den}`, { nguon: "uts", nguoi, giay, dv: kq.dv, loi: kq.loi.slice(0, 20) });
+    return kq;
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    console.error(`[dashboard-uts] lỗi ${tu} → ${den}: ${m}`);
+    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den} — LỖI`, { nguon: "uts", nguoi, loi: [m] });
+    throw e;
+  }
+}
+
+async function chayDongBo(tu: string, den: string, opts: { nguoi?: string; dung?: boolean }): Promise<KqDongBo> {
   if (!ISO.test(tu) || !ISO.test(den) || tu > den) throw new Error("Khoảng ngày không hợp lệ (YYYY-MM-DD, từ ≤ đến)");
   if (unixVN(den) - unixVN(tu) > 62 * 86400) throw new Error("Mỗi lần lấy tối đa 62 ngày");
   const sb = adminClient(), now = new Date().toISOString();
@@ -80,7 +109,5 @@ export async function dongBoUts(tu: string, den: string, opts: { nguoi?: string;
     kq.dv[dv] = { api: api.length, ghi: w, thay: t, gmv: Math.round(ghi.reduce((s, r) => s + (r.tong_tt ? r.tong_tt : r.gmv), 0)) };
   }
   if (opts.dung !== false) kq.rebuild = await rebuild(sb);
-  // nhật ký ở danh sách file đã nạp (tab Dữ liệu)
-  await sb.from("fin_uploads").insert({ file_name: `Đồng bộ hệ thống ${tu} → ${den}`, summary: { nguon: "uts", nguoi: opts.nguoi || "tự động", dv: kq.dv, loi: kq.loi.slice(0, 20) } });
   return kq;
 }
