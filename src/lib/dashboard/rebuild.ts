@@ -11,7 +11,8 @@ const KY = /^T\d{2}\.\d{4}$/;
 const chk = (e: { message: string } | null, what: string) => { if (e) throw new Error(`${what}: ${e.message}`); };
 
 /** Nạp lại bảng kê: chỉ thay các giao dịch (mã giao dịch / số vé + ngày giao dịch) có trong lô mới, dòng khác giữ nguyên. */
-export async function ghiKh(sb: Sb, loai: "hotel" | "flight" | "transport", rows0: KhRow[], fileName: string | null, now: string): Promise<{ written: number; thay: number }> {
+export async function ghiKh(sb: Sb, loai: "hotel" | "flight" | "transport", rows0: KhRow[], fileName: string | null, now: string): Promise<{ written: number; thay: number; canChay?: string }> {
+  let thieu102 = false;
   // Nạp lại: chỉ thay các giao dịch có trong file mới (cùng mã giao dịch / số vé), dòng khác của kỳ giữ nguyên.
   // Client chia lô theo mã giao dịch nên các dòng của một giao dịch luôn nằm cùng một lô.
   const rows = (rows0 || []).filter((r) => KY.test(r.ky) && r.ngay).map((r) => ({ ...r, loai, file_name: fileName, uploaded_at: now }));
@@ -36,11 +37,13 @@ export async function ghiKh(sb: Sb, loai: "hotel" | "flight" | "transport", rows
   }
   if (rows.length) {
     let { error } = await sb.from("fin_src_kh").insert(rows);
+    // chưa chạy migration 102 (giá vốn hệ thống): ghi không có cột đó
+    if (error && /gia_von_ht/.test(error.message)) { thieu102 = true; ({ error } = await sb.from("fin_src_kh").insert(rows.map(({ gia_von_ht: _v, ...r }) => { void _v; return r; }))); }
     // chưa chạy migration 35 / 37 (cột email, trip_id): ghi không có các cột đó
     if (error && /email|trip_id|ghi_chu/.test(error.message)) ({ error } = await sb.from("fin_src_kh").insert(rows.map(({ email: _e, trip_id: _t, ghi_chu: _g, ...r }) => { void _e; void _t; void _g; return r; })));
     chk(error, "Ghi bảng kê");
   }
-  return { written: rows.length, thay };
+  return { written: rows.length, thay, ...(thieu102 ? { canChay: "102_dashboard_gia_von_he_thong.sql" } : {}) };
 }
 
 /* --------------------------------------------------------------------------
@@ -241,7 +244,17 @@ export async function rebuild(sb: Sb) {
   // Thứ tự nguồn giá vốn: 0 đối soát NCC → 1 chi khách sạn trực tiếp B1 → 2 giá NCC trên hệ thống.
   // Dòng bảng kê đã có giá vốn từ nguồn đứng trước thì nguồn sau không cộng thêm.
   const tier = (n: Ncc) => (n.khop?.startsWith("HT:") ? 2 : n.khop?.startsWith("B1:") ? 1 : 0);
-  const TIER_L = ["Đối soát NCC", "Chi KS trực tiếp B1", "Giá NCC hệ thống", "Be (margin 6%)"];
+  const TIER_L = ["Đối soát NCC", "Chi KS trực tiếp B1", "Giá NCC hệ thống", "Be (margin 6%)", "Giá vốn hệ thống (statement)"];
+  // Giá vốn theo từng dòng lấy từ hệ thống (statement cost_amount, migration 102): đứng sau đối soát NCC / B1.
+  // Khác giá bán → dùng trước Performance Dashboard (Performance Dashboard chỉ còn để lấy NCC của booking đó).
+  // Bằng đúng giá bán (có thể hệ thống chưa có giá NCC) → chỉ dùng khi Performance Dashboard không có booking đó.
+  const gvHt = new Map<number, number>(), gvHtTin = new Set<number>();
+  kh.forEach((r) => {
+    const c = (r as Kh & { gia_von_ht?: number | null }).gia_von_ht;
+    if (c == null || r.loai === "transport" || !Number.isFinite(Number(c))) return;
+    gvHt.set(r.id, Number(c));
+    if (Math.abs(Number(c) - (Number(r.gmv) + Number(r.phi_dv || 0))) >= 1) gvHtTin.add(r.id);
+  });
   const coveredBy = new Map<number, number>();
   const nccMain = new Map<number, number>();
   const kyStmt = new Map<number, string>();
@@ -272,6 +285,16 @@ export async function rebuild(sb: Sb) {
     if (!rs.length) {
       ttNoi.set(n.id, !hits.size ? "Không nối được — booking không có trên bảng kê khách hàng" : t === 0 && Array.from(hits).some((r) => (coveredBy.get(r.id) ?? t) >= t) ? "Không nối được — khách trên đối soát khác khách trên bảng kê" : "Không dùng — booking đã có giá vốn từ đối soát NCC");
       if (t === 2) htMiss++; else if (!hits.size) { nccMiss++; nccMissAmt += n.bang_ke; } return;
+    }
+    // Performance Dashboard của booking đã có giá vốn statement: chỉ lấy NCC; phải trả tính theo giá vốn statement
+    if (t === 2 && rs.some((r) => gvHtTin.has(r.id))) {
+      const m0 = rs.slice().sort((x, y) => Math.abs(gmvOf(y)) - Math.abs(gmvOf(x)))[0];
+      nccMain.set(n.id, m0.id);
+      if (m0.ky !== n.ky) kyStmt.set(n.id, m0.ky);
+      htHit++; htUsed.add(n.id); htAmt.set(n.id, rs.reduce((s, r) => s + (gvHt.get(r.id) ?? 0), 0));
+      rs.forEach((r) => { if (!nccOf.has(r.id) && n.ncc) nccOf.set(r.id, nccOfSrc(supAll, n)); });
+      ttNoi.set(n.id, "Lấy NCC — giá vốn theo statement hệ thống");
+      return;
     }
     rs.forEach((r) => { coveredBy.set(r.id, t); srcOf.set(r.id, t); });
     nccMain.set(n.id, rs.slice().sort((x, y) => Math.abs(gmvOf(y)) - Math.abs(gmvOf(x)))[0].id);
@@ -307,6 +330,13 @@ export async function rebuild(sb: Sb) {
       // NCC: B1 → Xperise_Manual; tên gọi khác / XPERISE:<mã> → NCC tổng hợp (HNH_Manual, Xperise_Manual)
       if (!nccOf.has(r.id) && (n.ncc || t === 1)) nccOf.set(r.id, nccOfSrc(supAll, n));
     });
+  });
+
+  // giá vốn statement: dòng chưa có đối soát NCC / B1
+  kh.forEach((r) => {
+    const c = gvHt.get(r.id);
+    if (c == null || (srcOf.get(r.id) ?? 9) < 2) return;
+    if (gvHtTin.has(r.id) || !gv.has(r.id)) { gv.set(r.id, c); srcOf.set(r.id, 4); }
   });
 
   /* --- gộp theo ngày × khách × NCC × dịch vụ --- */
@@ -346,7 +376,7 @@ export async function rebuild(sb: Sb) {
   // Ghi kết quả nối vào dòng nguồn (chưa chạy migration 36 thì bỏ qua)
   let luuNoi = true;
   try {
-    const TIER = ["Đối soát NCC", "Chi KS trực tiếp B1", "Giá NCC hệ thống (Performance Dashboard)"];
+    const TIER = ["Đối soát NCC", "Chi KS trực tiếp B1", "Giá NCC hệ thống (Performance Dashboard)", "Be (margin 6%)", "Giá vốn hệ thống (statement)"];
     // chỉ ghi lại dòng có kết quả nối thay đổi so với lần trước (lần đầu thì ghi hết)
     const doi = (a: Record<string, unknown>, b: Record<string, unknown>, ks: string[]) => ks.some((k) => String(a[k] ?? "") !== String(b[k] ?? ""));
     const rowsKh = kh.map((r) => {

@@ -114,7 +114,7 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
       if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
       if (j.rebuild) setRes(j.rebuild as Rebuild);
       const dv = j.dv as Record<string, { api: number; ghi: number }>;
-      toast(`Đã lấy ${j.tu} → ${j.den}: Hotel ${n0(dv.hotel?.ghi || 0)} dòng, Flight ${n0(dv.flight?.ghi || 0)} dòng${j.loi?.length ? ` · ${j.loi.length} ngày lỗi (giữ số cũ): ${j.loi.slice(0, 3).join("; ")}` : ""}`, !!j.loi?.length);
+      toast(`Đã lấy ${j.tu} → ${j.den}: Hotel ${n0(dv.hotel?.ghi || 0)} dòng, Flight ${n0(dv.flight?.ghi || 0)} dòng${j.loi?.length ? ` · ${j.loi.length} ngày lỗi (giữ số cũ): ${j.loi.slice(0, 3).join("; ")}` : ""}${j.canhBao?.length ? ` · ${j.canhBao.join("; ")}` : ""}`, !!j.loi?.length || !!j.canhBao?.some((c: string) => /cần chạy/.test(c)));
       await onDone();
     } catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
     finally { setBusy(""); }
@@ -141,7 +141,7 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
           <span className="small">ngày đặt từ</span><input type="date" className="fld" value={utsTu} onChange={(e) => setUtsTu(e.target.value)} />
           <span className="small">đến</span><input type="date" className="fld" value={utsDen} onChange={(e) => setUtsDen(e.target.value)} />
           <button className="btn" disabled={!!busy} onClick={syncUts}><i className="ri-refresh-line" /> Lấy từ hệ thống</button>
-          <span className="small c-muted">Tự chạy 7h sáng mỗi ngày (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Không cần tải file statement Hotel / Flight nữa.</span>
+          <span className="small c-muted">Tự chạy 7h sáng mỗi ngày (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Lấy cả GMV và giá vốn từng dòng — không cần tải file statement Hotel / Flight hay Performance Dashboard nữa (Performance Dashboard chỉ còn để biết NCC của booking).</span>
           <div className="small" style={{ flexBasis: "100%" }}>
             {lanUts ? <>Lần lấy gần nhất: <b className={/LỖI|đang chạy/.test(lanUts.file_name || "") || ttUts?.loi?.length ? "c-critical" : ""}>{new Date(lanUts.uploaded_at).toLocaleString("vi-VN")}</b> · {ttUts?.nguoi || "—"} · {lanUts.file_name}{ttUts?.loi?.length ? ` · ${ttUts.loi.slice(0, 2).join("; ")}` : ""}{/đang chạy/.test(lanUts.file_name || "") && Date.now() - new Date(lanUts.uploaded_at).getTime() > 10 * 60_000 ? " · không chạy xong (có thể bị cắt vì quá thời gian 5 phút)" : ""}</> : "Chưa có lần lấy nào được ghi lại."}
           </div>

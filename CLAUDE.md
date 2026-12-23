@@ -4,7 +4,7 @@
 - Next.js 14 (App Router, TypeScript) · React 18 · Tailwind
 - Supabase (Postgres + Auth + RLS + Storage) · Gmail API · OpenAI/Anthropic (`src/lib/uts/ai-provider.ts`) · Vercel
 - Excel: `exceljs`, `xlsx`, `jszip`
-- Migration chạy **tay** trên Supabase SQL Editor theo số thứ tự: `supabase/01–07*.sql` rồi `supabase/migrations/NN_*.sql` (mới nhất: 101). Migration mới lấy số kế tiếp.
+- Migration chạy **tay** trên Supabase SQL Editor theo số thứ tự: `supabase/01–07*.sql` rồi `supabase/migrations/NN_*.sql` (mới nhất: 102). Migration mới lấy số kế tiếp.
 - Kiểm tra bằng `npx tsc --noEmit`, `npm run build` và `npm test` (chạy mọi `scripts/test-*.cjs`, hiện là test của `src/lib/uts`).
 - Mã, giao diện, commit đều viết **tiếng Việt**.
 

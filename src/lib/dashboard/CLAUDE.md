@@ -7,16 +7,16 @@ Commit prefix: `Dashboard · …`
 - Lib (thư mục này): `calc, ops, overview, views, insight, charts, alias, masterSync, sources, parse, spec, exportTs, routes, util, types, server`
 - API `src/app/api/dashboard/`: `nguon` (nạp nguồn + dựng lại GMV/phải trả — lõi), `data`, `nhap` (nhập tay), `congno`, `upload`, `xuat`, `snapshot`, `alert`, `me`
 - `src/components/dashboard/{DataTab,SourceUpload}.tsx`, `public/dashboard/templates/*.xlsx`
-- Migration 14–18, 22, 30–32, 35–37, 72 (bảng `fin_*`, `fin_src_kh`, `fin_src_ncc`)
+- Migration 14–18, 22, 30–32, 35–37, 72, 102 (bảng `fin_*`, `fin_src_kh`, `fin_src_ncc`)
 - **Không thuộc scope này:** `mobility.ts`, `mobPlan.ts`, `cards.ts`, `api/dashboard/mobility/**` (scope Mobility).
 - **Dùng chung với Mobility:** `server.ts` (`guard`, `adminClient`), `calc.ts`, `ops.ts` (`mobCfg`), `routes.ts`, `util.ts`, `types.ts` — giữ tương thích khi sửa.
 
 ## Logic nghiệp vụ
-- **Đồng bộ từ hệ thống** (`uts.ts`, từ 17/12/2026): bảng kê Hotel / Flight lấy tự động từ API report statement (cùng nguồn MCP Uts `hotel_statement` / `flight_statement`) theo ngày đặt — cron `api/cron/dashboard-uts` 7h sáng (0:00 UTC) (7 ngày gần nhất), nút "Lấy từ hệ thống" ở tab Dữ liệu (`api/dashboard/uts`, chọn khoảng ≤ 62 ngày). Dựng cột như file statement bằng `statement-map.ts` của Tuân thủ + "Email người đặt", đọc bằng `readKhRows` → `ghiKh` (thay theo mã + ngày, như nạp file) → `rebuild`. Ngày lấy lỗi giữ số cũ. Nhật ký `fin_uploads`: ghi dòng "— đang chạy" lúc bắt đầu, cập nhật khi xong / "— LỖI"; tab Dữ liệu hiện lần lấy gần nhất cạnh nút (đang chạy > 10 phút = bị cắt). Log Vercel có tiền tố `[dashboard-uts]`. Biến: `UTS_CHATBOT_API_URL`, `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/_PASSWORD`. Giá NCC theo booking (Performance Dashboard) **chưa** có trên API/MCP — vẫn tải file .csv. `ghiKh` + `rebuild` nằm ở `rebuild.ts` (chuyển từ `api/dashboard/nguon`).
+- **Đồng bộ từ hệ thống** (`uts.ts`, từ 17/12/2026): bảng kê Hotel / Flight lấy tự động từ API report statement (cùng nguồn MCP Uts `hotel_statement` / `flight_statement`) theo ngày đặt — cron `api/cron/dashboard-uts` 7h sáng (0:00 UTC) (7 ngày gần nhất), nút "Lấy từ hệ thống" ở tab Dữ liệu (`api/dashboard/uts`, chọn khoảng ≤ 62 ngày). Dựng cột như file statement bằng `statement-map.ts` của Tuân thủ + "Email người đặt", đọc bằng `readKhRows` → `ghiKh` (thay theo mã + ngày, như nạp file) → `rebuild`. Ngày lấy lỗi giữ số cũ. Nhật ký `fin_uploads`: ghi dòng "— đang chạy" lúc bắt đầu, cập nhật khi xong / "— LỖI"; tab Dữ liệu hiện lần lấy gần nhất cạnh nút (đang chạy > 10 phút = bị cắt). Log Vercel có tiền tố `[dashboard-uts]`. Biến: `UTS_CHATBOT_API_URL`, `UTS_ACCOUNT_API_URL`, `UTS_ADMIN_SERVICE_EMAIL/_PASSWORD`. Giá vốn từng dòng: trường `cost_amount` của statement (từ 23/12/2026) → `fin_src_kh.gia_von_ht` (migration 102; chưa chạy thì ghi không có cột, báo "cần chạy 102"). Statement không có tên NCC → NCC vẫn lấy từ Performance Dashboard nếu có tải. `ghiKh` + `rebuild` nằm ở `rebuild.ts` (chuyển từ `api/dashboard/nguon`).
 - **Nguồn** (`sources.ts` nhận diện theo dòng tiêu đề, không theo tên file): bảng kê KH hotel/flight; đối soát NCC (cột "Bảng kê" = số NCC tính, "Ledger" = số trên bảng kê KH); sổ phải thu (CNO PTHU + danh mục KHACH HANG); Performance Dashboard `.csv` (giá NCC hệ thống). B1 và Be đã bỏ (dựng lại sẽ xoá dòng cũ).
 - **GMV** = Tổng thành tiền; thiếu hoặc = 0 mà Thành tiền ≠ 0 → Thành tiền + phí DV − chiết khấu (`gmvOf`).
   - Hiển thị: tổng hợp Travel & SaaS (Điều hành, Tổng hợp) hiện **GMV có chiết khấu** = GMV + dòng "Chiết khấu khách hàng" (`gmvShow`, trường `ckT` của fin_gmv.chiet_khau). Tab Hotel / Flight giữ GMV trừ chiết khấu (`ckT` = 0). Kỳ nào fin_gmv chưa có chiet_khau (chưa dựng lại) thì `facts()` lấy thẳng từ `fin_src_kh` (`ckKh` của `data/route.ts`). Bảng Kết quả bán hàng (Tổng hợp / Hotel / Flight) có cột **Chiết khấu** = `ckB` (chiết khấu bảng kê theo mảng; tab Hotel/Flight chỉ cột này, GMV không cộng). Net revenue và margin không đổi.
-- **Giá vốn**, ưu tiên: đối soát NCC → giá hệ thống.
+- **Giá vốn**, ưu tiên: đối soát NCC → (B1) → giá vốn statement hệ thống (`gia_von_ht`) khi khác giá bán → Performance Dashboard → giá vốn statement bằng giá bán (có thể hệ thống chưa có giá NCC). Booking có cả statement lẫn Performance: Performance chỉ cấp NCC, phải trả tính theo statement. Nguồn hiện "Giá vốn hệ thống (statement)".
   - Đối soát chỉ nối khi tên khách khớp bảng kê.
   - Giá hệ thống quy theo Thành tiền bảng kê ÷ giá bán khi tỷ lệ < 98%; dòng hoàn → giá vốn âm.
   - Booking có dòng bán + hoàn cộng ~0 → giá vốn = 0.
@@ -36,9 +36,10 @@ Commit prefix: `Dashboard · …`
 - **Mobility:** `data/route.ts` đọc `mob_state` và gọi `mobEffectivePlan` (`mobPlan.ts`); trang `page.tsx` nhúng `MobilityFrame`. Quyền `dbAll / dbTs / dbM` ở `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 20/12/2026_
+_Cập nhật: 23/12/2026_
 - Mới: NCC hotel theo Booking source; sửa 504 khi nạp sổ phải thu; tab Accommodation / Flight; Trip ID; hoàn hủy trong kỳ (cột Ghi chú bảng kê, migration 72; card ở Tổng hợp / Hotel / Flight, tác động margin = phí hủy − tiền hoàn − giá vốn; ở tab Travel & SaaS card nằm ngay dưới Kết quả bán hàng, chú thích định nghĩa Tiền hoàn / Phí hủy / Giá vốn).
-- Migration 36 (kết quả nối), 37 (Trip ID) và 72 (Ghi chú) phải chạy tay trên môi trường.
+- Migration 36 (kết quả nối), 37 (Trip ID), 72 (Ghi chú) và 102 (giá vốn hệ thống) phải chạy tay trên môi trường.
+- Còn thiếu từ hệ thống: tên NCC theo booking (phải trả "UT" và chiều NCC vẫn cần Performance Dashboard).
 - Còn dở / nợ:
   - Tab Dòng tiền đang ẩn.
   - Phải trả "UT" chỉ là ước tính.

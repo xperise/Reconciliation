@@ -11,6 +11,7 @@ import { khachSanSangRaw, veSangRaw } from "@/lib/uts/statement-map";
    hotel_statement / flight_statement), lọc theo NGÀY ĐẶT (= cột "Ngày giao dịch" của file statement).
    Mỗi dòng dựng lại đúng các cột của file (statement-map.ts của Tuân thủ) + "Email người đặt", rồi đọc bằng readKh
    như file tải lên và ghi bằng ghiKh: thay các giao dịch (mã giao dịch / số vé + ngày) có trong lần lấy, dòng khác giữ nguyên.
+   Giá vốn từng dòng: trường cost_amount → cột "Giá vốn hệ thống" (fin_src_kh.gia_von_ht, migration 102); statement không có tên NCC.
    Chỉ dòng doanh nghiệp trả (không lấy phần cá nhân tự trả). Xong thì dựng lại GMV & giá vốn.
    Biến môi trường: UTS_CHATBOT_API_URL (địa chỉ report), UTS_ACCOUNT_API_URL + UTS_ADMIN_SERVICE_EMAIL / _PASSWORD. */
 
@@ -47,7 +48,11 @@ async function layStatement(dv: DichVuStatement, tu: string, den: string): Promi
 /** Dựng bảng (tiêu đề + dòng) như file statement rồi đọc bằng bộ đọc bảng kê */
 function sangKh(dv: "hotel" | "flight", api: unknown[]): { rows: KhRow[]; warns: string[]; notes: string[] } {
   const raw = (dv === "hotel" ? khachSanSangRaw(api as never[], 1, "booking") : veSangRaw(api as never[], 1, "booking"))
-    .map((d, i): Record<string, string | number> => ({ ...d, "Email người đặt": String((api[i] as { booker_email?: string })?.booker_email || "") }));
+    .map((d, i): Record<string, string | number> => {
+      const a = api[i] as { booker_email?: string; cost_amount?: number | null };
+      // giá vốn của dòng theo hệ thống (cost_amount, có cả dòng hủy / hoàn); chưa có trường thì để trống
+      return { ...d, "Email người đặt": String(a?.booker_email || ""), "Giá vốn hệ thống": a?.cost_amount == null || !Number.isFinite(Number(a.cost_amount)) ? "" : Math.round(Number(a.cost_amount)) };
+    });
   if (!raw.length) return { rows: [], warns: [], notes: [] };
   const cols = Object.keys(raw[0]);
   const f = readKhRows(`He_thong_${dv}`, [cols, ...raw.map((d) => cols.map((c) => d[c] ?? null))]);
@@ -103,7 +108,8 @@ async function chayDongBo(tu: string, den: string, opts: { nguoi?: string; dung?
     const nhom = new Map<string, KhRow[]>();
     ghi.forEach((r) => { const k = r.ma_gd || r.so_ve || `${r.ngay}|${r.ten_cong_ty}|${r.gmv}`; const a = nhom.get(k) || []; a.push(r); nhom.set(k, a); });
     let lo: KhRow[] = [], w = 0, t = 0;
-    const xa = async () => { if (!lo.length) return; const x = await ghiKh(sb, dv, lo, `Hệ thống · ${dv} ${tu}→${den}`, now); w += x.written; t += x.thay; lo = []; };
+    const xa = async () => { if (!lo.length) return; const x = await ghiKh(sb, dv, lo, `Hệ thống · ${dv} ${tu}→${den}`, now); w += x.written; t += x.thay; lo = [];
+      if (x.canChay && !kq.canhBao.some((c) => c.includes(x.canChay as string))) kq.canhBao.push(`Chưa lưu được giá vốn hệ thống — cần chạy ${x.canChay}`); };
     for (const a of Array.from(nhom.values())) { lo.push(...a); if (lo.length >= 500) await xa(); }
     await xa();
     kq.dv[dv] = { api: api.length, ghi: w, thay: t, gmv: Math.round(ghi.reduce((s, r) => s + (r.tong_tt ? r.tong_tt : r.gmv), 0)) };
