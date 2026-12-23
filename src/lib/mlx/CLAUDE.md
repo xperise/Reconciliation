@@ -3,7 +3,7 @@
 Commit prefix: `MLX · …`
 
 ## File
-- Lib (thư mục này): `parseRaw, parseBe, config, normalize, matching, aliases, dupes, loaiCk, discount, buildStatement, download, history, masterData, supabase, types`
+- Lib (thư mục này): `parseRaw, parseBe, config, normalize, matching, aliases, dupes, loaiCk, discount, buildStatement, download, history, masterData, phanLoai, supabase, types`
 - UI: `src/components/mlx/{ConverterView,MasterDataGrid,CustomerPicker,HistoryView,MlxNav}.tsx`, `mlx.module.css`
 - Trang: `src/app/(app)/mlx/{layout,page}.tsx`, `master-data/`, `lich-su/`
 - Migration 11, 12, 16_mlx, 26, 27, 28
@@ -23,15 +23,18 @@ Commit prefix: `MLX · …`
 - **Xuất** (`buildStatement.ts`): sheet "mã - tên" — dòng 1–3 pháp nhân (`ISSUER`), 4–7 tiêu đề / kỳ / khách / địa chỉ (gộp B→M), dòng 9 tiêu đề cột, dữ liệu từ dòng 10, rồi dòng Tổng, bảng tổng hợp (VAT 8%), chữ ký; thêm sheet "Chiết khấu" diễn giải. Tên file `maHD_tên.xlsx`; nhiều file → `Bang_ke_MLX_*.zip` (`download.ts`).
 - **Lịch sử / chống trùng** (`history.ts`): SHA-256 từng file raw; `findRelated` tra hash theo **lô 100** (gửi cả trăm hash một URL sẽ lỗi Bad Request) + bản cùng kỳ. `saveStatement` lưu bucket `mlx-bang-ke` + bảng `mlx_statements`, "thay bản cũ" thì xoá bản cũ. Trang Lịch sử đọc view `mlx_statement_periods`.
 - **Master data:** lưu qua RPC `mlx_luu_master_data`, chỉ gửi dòng đã đổi / bỏ.
+- **Phân loại Travel / Mobility** (`phanLoai.ts`): Mobility = có trong danh sách Tiến độ khách hàng (đọc bằng `loadMobility()` của `MobilitySync.tsx`), ghép mã HĐ → MST duy nhất → tên chuẩn hoá duy nhất; còn lại Travel. Chỉ hiển thị, không lưu DB. Nút "Xuất khách Mobility": khách đã ghép + khách Mobility chưa có trong master data, cột Email nhận hóa đơn để trống ở cuối.
 - Bảng: `mlx_customers`, `mlx_statements`, `mlx_loai_ck`, `mlx_alias`; bucket `mlx-bang-ke`.
 
 ## Điểm chạm scope khác
 - **Mobility → MLX** (do scope Mobility làm): khoá `mlx_customers.ma_hop_dong` = mã khách Mobility; route `src/app/api/dashboard/mobility/{mlx-sync,mlx-rename,mlx-reconcile}` (`mlx-reconcile` dùng `nameKey` từ `dupes.ts`). Đổi cấu trúc `mlx_customers` hoặc `nameKey` → báo scope Mobility.
+- **Đọc Mobility (chỉ đọc):** `MasterDataGrid` gọi `loadMobility()` (`MobilitySync.tsx`, scope Mobility) → cần quyền `dbM`; thiếu quyền thì chỉ báo "chưa phân loại được".
 - **Quyền tab:** `mlx` / `xem_mlx` trong `src/lib/access.ts`, `src/middleware.ts`, `AppTabs.tsx` (xperise).
 
 ## Trạng thái
-_Cập nhật: 30/11/2026_
-- Mới: tra lịch sử theo lô 100 hash (sửa nút Xác nhận bị khoá do Bad Request).
+_Cập nhật: 23/12/2026_
+- Mới: cột Loại (Travel/Mobility), lọc theo loại, nút Xuất khách Mobility (có cột Email nhận hóa đơn) ở Master data (23/12).
+- Trước đó: tra lịch sử theo lô 100 hash (sửa nút Xác nhận bị khoá do Bad Request).
 - Còn dở / nợ:
   - Lib vẫn tự báo "chạy SQL xx" khi thiếu bảng — migration có thể chưa áp ở mọi môi trường.
   - `supabase.ts` nên chuyển sang helper Supabase chung (`src/lib/supabase/*`).

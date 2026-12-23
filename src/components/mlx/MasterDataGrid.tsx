@@ -9,7 +9,8 @@ import { saveAlias } from '@/lib/mlx/aliases';
 import { getSupabase } from '@/lib/mlx/supabase';
 import { loadLoaiCk, makeLookup, parseLoaiCkFile, saveLoaiCk, type LoaiCkRow } from '@/lib/mlx/loaiCk';
 import { loadExcelJS } from '@/lib/mlx/download';
-import MobilitySync from './MobilitySync';
+import MobilitySync, { loadMobility } from './MobilitySync';
+import { ghepMobility, xuatExcelMobility, type MobKhach } from '@/lib/mlx/phanLoai';
 import { companyKey } from '@/lib/mlx/normalize';
 import type { MlxCustomer } from '@/lib/mlx/types';
 
@@ -87,6 +88,12 @@ export default function MasterDataGrid() {
   const [sortCk, setSortCk] = useState<0 | 1 | -1>(0);
   const [upMsg, setUpMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [fData, setFData] = useState('');
+  /** Phân loại khách: Mobility = có trong danh sách Tiến độ khách hàng (Dashboard Mobility), còn lại Travel */
+  const [mobs, setMobs] = useState<MobKhach[] | null>(null);
+  const [mobErr, setMobErr] = useState('');
+  const [fLoai, setFLoai] = useState<'' | 'MOB' | 'TRAVEL'>('');
+  const taiMobility = () => { setMobErr(''); loadMobility().then(setMobs).catch((e: Error) => { setMobs(null); setMobErr(e.message); }); };
+  useEffect(taiMobility, []);
   /** số dòng hiển thị (master data có thể hàng nghìn khách) */
   const [lim, setLim] = useState(300);
   /** dòng đã gộp (bị xoá) → dòng giữ lại: chuyển phần ghi nhớ tên sang dòng giữ lại khi lưu */
@@ -316,11 +323,23 @@ export default function MasterDataGrid() {
     }
   }
 
+  const mobOf = useMemo(() => (mobs ? ghepMobility(rows.filter((r) => !isBlank(r)), (r) => r._k, mobs) : new Map<string, MobKhach>()), [rows, mobs]);
+  const nMob = mobOf.size, nTravel = rows.filter((r) => !isBlank(r)).length - nMob;
+  const mobChuaCo = useMemo(() => { if (!mobs) return []; const used = new Set([...mobOf.values()].map((m) => m.key)); return mobs.filter((m) => !used.has(m.key)); }, [mobs, mobOf]);
+  async function xuatMobility() {
+    if (!mobs) return;
+    const ExcelJS = await loadExcelJS();
+    const coMlx = rows.filter((r) => mobOf.has(r._k)).map((r) => ({ ...r, mob: mobOf.get(r._k) }));
+    const blob = await xuatExcelMobility(ExcelJS, coMlx, mobChuaCo);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Khach_Mobility_${new Date().toISOString().slice(0, 10)}.xlsx`; a.click();
+  }
+
   const q = companyKey(search);
   const ORD: Record<CkKind, number> = { '': 0, CK4: 1, CK5: 2, DB: 3, SGS: 4, KHAC: 5 };
   const visibleAll = rows
     .map((r, i) => ({ r, i, ck: ckOf(r.chiet_khau) }))
     .filter(({ r }) => !q || FIELDS.some((f) => companyKey(r[f.key]).includes(q)))
+    .filter(({ r }) => !fLoai || (fLoai === 'MOB') === mobOf.has(r._k))
     .filter(({ r, ck }) => !fCk || (fCk === 'NONE' ? !isBlank(r) && !ck.kind : ck.kind === fCk))
     .filter(({ r }) => !fData || (fData === 'dup' ? dupOf.has(r._k) : fData === 'new' ? !r.id && !isBlank(r) : fData === 'nohd' ? !r.ma_hop_dong.trim() : fData === 'nokh' ? !r.ma_khach_hang.trim() : fData === 'nomst' ? !r.mst.trim() : fData === 'noaddr' ? !r.dia_chi.trim() : fData === 'noshort' ? !r.ten_viet_tat.trim() : true) && !isBlank(r))
     .sort((a, b) => !sortCk ? ((a.r.id ? 1 : 0) - (b.r.id ? 1 : 0) || a.i - b.i) : sortCk * (ORD[a.ck.kind] - ORD[b.ck.kind] || (a.ck.kind === 'DB' ? (parsePct(a.ck.x) || 0) - (parsePct(b.ck.x) || 0) : 0)) || a.i - b.i);
@@ -414,7 +433,9 @@ export default function MasterDataGrid() {
             <div className={s.eyebrow}>Master data</div>
             <h2 className={s.title}>Khách hàng MLX</h2>
             <div className={s.note}>
-              {rows.filter((r) => !isBlank(r)).length} khách · Tên file xuất = Mã hợp đồng_Tên công ty · Copy dữ liệu từ Excel rồi dán vào ô bất kỳ (theo thứ tự cột
+              {rows.filter((r) => !isBlank(r)).length} khách
+              {mobs ? <> (<b>{nMob}</b> Mobility · <b>{nTravel}</b> Travel{mobChuaCo.length ? <> · {mobChuaCo.length} khách Mobility chưa có trong master data</> : null})</> : mobErr ? <span style={{ color: '#b91c1c' }}> (chưa phân loại được Travel/Mobility: {mobErr} <button className={s.iconBtn} style={{ width: 'auto', textDecoration: 'underline' }} onClick={taiMobility}>Thử lại</button>)</span> : ' (đang tải phân loại Mobility…)'}
+              {' '}· Tên file xuất = Mã hợp đồng_Tên công ty · Copy dữ liệu từ Excel rồi dán vào ô bất kỳ (theo thứ tự cột
               bên dưới) · cột Chiết khấu dán được chữ như “CK 5”, “CK đặc biệt 7%”, “SGS”
             </div>
           </div>
@@ -425,6 +446,12 @@ export default function MasterDataGrid() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            <select className={s.input} style={{ width: 'auto' }} value={fLoai} onChange={(e) => setFLoai(e.target.value as typeof fLoai)} disabled={!mobs}
+              title={mobs ? 'Mobility = có trong danh sách Tiến độ khách hàng (Dashboard Mobility), ghép theo mã hợp đồng → MST → tên' : mobErr || 'Đang tải danh sách khách Mobility…'}>
+              <option value="">Loại khách: tất cả</option>
+              <option value="MOB">Mobility ({nMob})</option>
+              <option value="TRAVEL">Travel ({nTravel})</option>
+            </select>
             <select className={s.input} style={{ width: 'auto' }} value={fCk} onChange={(e) => setFCk(e.target.value as typeof fCk)} title="Lọc theo chiết khấu">
               <option value="">Chiết khấu: tất cả</option>
               <option value="NONE">Chưa chọn ({demLoai('NONE')})</option>
@@ -444,7 +471,8 @@ export default function MasterDataGrid() {
               <option value="noshort">Thiếu tên viết tắt</option>
               <option value="new">Dòng mới chưa lưu</option>
             </select>
-            {(fCk || fData || search) && <button className={s.iconBtn} style={{ width: 'auto', textDecoration: 'underline' }} onClick={() => { setFCk(''); setFData(''); setSearch(''); }}>Xoá lọc</button>}
+            {(fCk || fData || fLoai || search) && <button className={s.iconBtn} style={{ width: 'auto', textDecoration: 'underline' }} onClick={() => { setFCk(''); setFData(''); setFLoai(''); setSearch(''); }}>Xoá lọc</button>}
+            <button className={s.btn} onClick={xuatMobility} disabled={!mobs} title="Excel khách Mobility (đã có + chưa có trong master data), cột Email nhận hóa đơn ở cuối để team điền">Xuất khách Mobility</button>
             <button className={s.btn} onClick={taiTemplate} disabled={tableMissing} title="Tải file Excel cùng cột với bảng, kèm dữ liệu hiện có">Tải template</button>
             <label className={s.btn} style={{ cursor: tableMissing ? 'default' : 'pointer' }} title="Upload file theo template: cập nhật khách có sẵn, thêm khách mới">
               Upload file
@@ -518,6 +546,7 @@ export default function MasterDataGrid() {
               <thead>
                 <tr>
                   <th style={{ width: 40 }}>#</th>
+                  <th style={{ width: 84 }}>Loại</th>
                   {FIELDS.map((f) => (
                     <th key={f.key} style={{ minWidth: f.width, textAlign: f.numeric ? 'right' : 'left', cursor: f.key === 'chiet_khau' ? 'pointer' : undefined }}
                       onClick={f.key === 'chiet_khau' ? () => setSortCk((x) => (x === 0 ? 1 : x === 1 ? -1 : 0)) : undefined}
@@ -532,6 +561,9 @@ export default function MasterDataGrid() {
                 {visible.slice(0, lim).map(({ r, i, ck }) => (
                   <tr key={r._k} style={dupOf.has(r._k) ? { background: dups[dupOf.get(r._k)!].strong ? '#fdecec' : '#fff4e5', boxShadow: `inset 3px 0 0 ${dups[dupOf.get(r._k)!].strong ? '#e83c3f' : '#e8a600'}` } : !isBlank(r) && !ck.kind ? { background: '#fff7e6', boxShadow: 'inset 3px 0 0 #e8a600' } : undefined}>
                     <td className={s.rowNo}>{i + 1}</td>
+                    <td style={{ fontSize: 12, padding: '0 6px', whiteSpace: 'nowrap' }} title={mobOf.get(r._k) ? `Mobility: ${mobOf.get(r._k)!.key} · ${mobOf.get(r._k)!.name}` : undefined}>
+                      {!mobs ? '' : mobOf.has(r._k) ? <b style={{ color: '#0d6e63' }}>Mobility</b> : <span style={{ color: '#6b7280' }}>Travel</span>}
+                    </td>
                     {FIELDS.map((f, fi) => f.key === 'chiet_khau' ? (
                       <td key={f.key} className={issues.bad.has(`${r._k}:chiet_khau`) ? s.cellInvalid : ''}>
                         {(() => { const c = ckOf(r.chiet_khau), gy = !c.kind ? goiY(r) : '';
