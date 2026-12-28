@@ -45,6 +45,13 @@ html,body{margin:0;background:#f7f7fa}
 .xd th.l,.xd td.l{text-align:left}
 .xd td.name{font-weight:600;white-space:normal;min-width:200px}
 .xd td .def{display:block;font-weight:400;font-size:11px;color:var(--ink-2)}
+.xd .stt6{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.xd .stt6.open{display:block}
+.xd .stt3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;line-height:1.45}
+.xd .pchip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;margin:2px 4px 2px 0;border-radius:999px;font-size:12px;font-weight:600;background:var(--color-surface-primary);color:var(--color-action-theme-primary-active);border:1px solid color-mix(in srgb,var(--accent) 25%,transparent)}
+.xd .pchip.cs{background:color-mix(in srgb,var(--watch) 12%,transparent);color:var(--ink);border-color:color-mix(in srgb,var(--watch) 35%,transparent)}
+.xd .pchip button{border:0;background:none;padding:0 0 0 2px;cursor:pointer;color:inherit;font-size:13px;line-height:1;opacity:.6}
+.xd .pchip button:hover{opacity:1}
 .xd tr.sec td{background:var(--color-surface-primary);color:var(--color-action-theme-primary-active);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left}
 .xd td.adj{background:#fff7e0;font-weight:700}
 .xd .pill{display:inline-block;padding:3px 9px;border-radius:9999px;font-size:11px;font-weight:600}
@@ -2300,6 +2307,7 @@ const isWd = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w >
 const tgtW = (p, kind, d) => { const a = (KPI_W[p] || {})[kind]; const i = weekIdx(d); return a && i >= 0 && i < a.length ? a[i] : 0; };
 const tgtD = (p, kind, d) => isWd(d) ? tgtW(p, kind, d) / 5 : 0;
 const bucketOf = k => { let h = 0; for (const c of String(k)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'b' + String(h % 32).padStart(2, '0'); };
+const picArr = v => Array.isArray(v) ? v.filter(Boolean).map(String) : v ? String(v).split(/\s*[,;\/]\s*/).filter(Boolean) : [];   // PIC BD / PIC CS: một khách có thể nhiều người
 let DBX = {}, CFG = {cats: []}, DBST = 'loading', DBW = null, CR = {view: 'dash', who: '', grp: '', todo: '', res: '', q: '', open: null, day: TODAY, sec: {}};
 try { const w = localStorage.getItem('xpay_who'); if (w != null) CR.who = w; } catch (e) {}
 const cats = () => [...new Set([...CAT0, ...(CFG.cats || [])])];
@@ -2327,7 +2335,7 @@ function crmRows(d) {
     r.hd = ms.hd == null ? '' : ms.hd; r.signed = done(r.pl) || done(r.hd);
     r.vc = ms.vc == null ? '' : ms.vc;
     r.meetT = e.meetT || '';   // giờ của mốc Meeting (đã xong)
-    r.pfOn = !!(e.pf && e.pf.on); r.pfPct = r.pfOn ? (+e.pf.pct || 0) : 0; r.picM = e.picM || ''; r.picK = e.picK || '';   // PIC Call / Setup meeting · PIC ký PLHĐ / HĐ (PIC chính = người triển khai active XPAY)
+    r.pfOn = !!(e.pf && e.pf.on); r.pfPct = r.pfOn ? (+e.pf.pct || 0) : 0; r.picM = e.picM || ''; r.picK = e.picK || ''; r.bd = picArr(e.bd); r.cs = picArr(e.cs); r.stt = e.stt && e.stt.t ? e.stt : null;   // PIC Call / Setup meeting · PIC ký PLHĐ / HĐ (PIC chính = người triển khai active XPAY)
     r.cts = ctOf(k); r.ct0 = r.cts[0] || null;   // khách đồng ý ký bằng lời (verbal confirm), chưa ký xong
     r.mtgs = mtgOf(acts, d);
     r.mnext = r.mtgs.filter(m => m.st === 'soon').map(m => m.md).sort()[0] || '';   // lịch meeting sắp tới
@@ -2821,11 +2829,11 @@ const msDone = (r, k) => k === 'first' ? !!r.first : done(r[k]);
 const msMatch = (r, k, v) => msDone(r, k) === (v === 'y');
 /* danh sách khách theo mọi bộ lọc đang chọn ở Nhập liệu — dùng chung cho bảng và file xuất */
 function crmFilter(ALL, d) {
-  let R = crmScope(ALL);
+  let R = CR.who && CR.who !== '_none' ? ALL.filter(r => r.pic === CR.who || r.bd.includes(CR.who) || r.cs.includes(CR.who)) : crmScope(ALL);   // danh sách: khách mình là PIC chính, BD hoặc CS
   if (CR.grp) R = R.filter(r => String(r.grp) === CR.grp || (CR.grp.includes('|') && String(r.grp) === CR.grp.split('|')[0] && r.stage === +CR.grp.split('|')[1]));
   if (CR.todo) R = R.filter(r => r.todo[CR.todo]);
   if (CR.res) R = R.filter(r => r.acts.some(a => (a.res || 'Khác') === CR.res && a.d >= addD(d, -29)));
-  const q = fold(CR.q); if (q) R = R.filter(r => fold(r.name).includes(q) || r.key.includes(q) || fold(r.gname).includes(q) || r.cts.some(c => fold([c.n, c.e, c.p, c.r].join(' ')).includes(q)));
+  const q = fold(CR.q); if (q) R = R.filter(r => fold(r.name).includes(q) || r.key.includes(q) || fold(r.gname).includes(q) || r.cts.some(c => fold([c.n, c.e, c.p, c.r].join(' ')).includes(q)) || fold([...r.bd, ...r.cs, r.stt ? r.stt.t : ''].join(' ')).includes(q));
   for (const [k] of MSF) { const v = (CR.ms || {})[k]; if (v) R = R.filter(r => msMatch(r, k, v)); }
   if (CR.nsf) R = R.filter(r => (r.ns || isoOk(r.nx)) && (r.ns || 'Liên hệ lại') === CR.nsf);
   if (CR.pf) R = R.filter(r => CR.pf === 'y' ? r.pfOn : !r.pfOn);
@@ -2866,6 +2874,10 @@ function newCoModal() {
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="nc_x">Huỷ</button><button class="btn pri" id="nc_ok" ${F.busy ? 'disabled' : ''}>${F.busy ? 'Đang lưu…' : 'Lưu khách hàng'}</button></div>
     </div></div>`;
 }
+/* PIC BD / PIC CS và Status gần nhất (cập nhật từ file tổng hợp hoặc nhập tay) */
+const picBC = r => r.bd.length || r.cs.length ? `<span class="def">BD ${r.bd.length ? esc(r.bd.join(', ')) : '—'} · CS ${r.cs.length ? esc(r.cs.join(', ')) : '—'}</span>` : '';
+const sttSrc = s => `${isoOk(s.d) ? dmy(s.d) : ''}${s.src ? ' · ' + esc(s.src) : ''}${s.by ? ' · ' + esc(s.by) : ''}`;
+const sttCell = r => r.stt ? `<div class="stt3" title="${esc(r.stt.t)}">${esc(r.stt.t)}</div><span class="def">${sttSrc(r.stt)}</span>` : '<span class="lbl">—</span>';
 function crmInput(ALL, d) {
   const R = crmFilter(ALL, d), q = fold(CR.q);
   const SEL = CR.msel || (CR.msel = new Set());
@@ -2922,12 +2934,12 @@ function crmInput(ALL, d) {
       </tbody></table>
       <div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px"><button class="btn" id="tm_add">+ Thêm người</button><span style="display:flex;gap:8px"><button class="btn" id="tm_x">Huỷ</button><button class="btn pri" id="tm_ok">Lưu danh sách</button></span></div>
     </div></div>`; }
-  const row = r => `<tr class="hit" data-cropen="${esc(r.key)}" style="cursor:pointer${SEL.has(r.key) ? ';background:var(--color-surface-primary)' : ''}"><td class="l name" style="min-width:240px;padding-left:34px;color:var(--accent);position:relative">${ed && CANWRITE ? `<input type="checkbox" class="crsel" data-sel="${esc(r.key)}" ${SEL.has(r.key) ? 'checked' : ''} title="Chọn để gộp" style="position:absolute;left:10px;top:12px;cursor:pointer">` : ''}${esc(r.name)}${r.isNew ? ' <span class="pill p-stable" style="font-size:10.5px">mới thêm</span>' : ''}${r.pfOn ? ` <span class="pill p-high" style="font-size:10.5px" title="Khách có phí nền tảng">phí ${nf(r.pfPct, 1)}%</span>` : ''}<span class="def">HĐ ${esc(r.key)}${r.gname ? ' · ' + esc(r.gname) + (r.grank ? ' #' + r.grank : '') : ''}</span></td><td class="l">${r.pic ? esc(r.pic) : '<b style="color:var(--critical)">Chưa phân công</b>'}</td>
+  const row = r => `<tr class="hit" data-cropen="${esc(r.key)}" style="cursor:pointer${SEL.has(r.key) ? ';background:var(--color-surface-primary)' : ''}"><td class="l name" style="min-width:240px;padding-left:34px;color:var(--accent);position:relative">${ed && CANWRITE ? `<input type="checkbox" class="crsel" data-sel="${esc(r.key)}" ${SEL.has(r.key) ? 'checked' : ''} title="Chọn để gộp" style="position:absolute;left:10px;top:12px;cursor:pointer">` : ''}${esc(r.name)}${r.isNew ? ' <span class="pill p-stable" style="font-size:10.5px">mới thêm</span>' : ''}${r.pfOn ? ` <span class="pill p-high" style="font-size:10.5px" title="Khách có phí nền tảng">phí ${nf(r.pfPct, 1)}%</span>` : ''}<span class="def">HĐ ${esc(r.key)}${r.gname ? ' · ' + esc(r.gname) + (r.grank ? ' #' + r.grank : '') : ''}</span></td><td class="l" style="white-space:nowrap">${r.pic ? esc(r.pic) : '<b style="color:var(--critical)">Chưa phân công</b>'}${picBC(r)}</td>
     <td class="l" style="min-width:170px;font-size:12px;white-space:normal">${r.ct0 ? `<b>${esc(r.ct0.n || r.ct0.r || 'Liên hệ')}</b>${r.ct0.p ? `<span class="def">${esc(ctFirst(r.ct0.p))}</span>` : ''}${r.ct0.e ? `<span class="def">${esc(ctFirst(r.ct0.e))}</span>` : ''}${r.cts.length > 1 ? `<span class="def">+${r.cts.length - 1} người</span>` : ''}` : '<span class="lbl">—</span>'}</td>
     ${['vc', 'pl', 'hd', 'xp', 'call', 'meet'].map(f => `<td class="l">${done(r[f]) ? `<span class="c-stable">✓</span> ${isoOk(r[f]) ? dm(r[f]) : ''}${f === 'call' && r.calls.length > 1 ? `<span class="def">${r.calls.length} lần</span>` : ''}` : '<span class="lbl">—</span>'}</td>`).join('')}
     <td class="l">${r.first ? dmy(r.first) : '<span class="lbl">chưa</span>'}</td><td>${r.gmv ? money(r.gmv) : '—'}<span class="def">${r.gmv30 ? '30N ' + nf(r.gmv30 / UNIT.div, UNIT.dec) : r.gmv ? 'ngừng 30N' : ''}</span></td><td class="l" style="white-space:normal;min-width:170px;font-size:12px">${PS[r.key] ? `${esc(PS[r.key].route)} <span class="lbl">(${PS[r.key].rn}/${PS[r.key].n} chuyến)</span><span class="def">${esc(PS[r.key].p)} · ${PS[r.key].band}${PS[r.key].short ? ' · <b style="color:var(--critical)">thiếu xe</b>' : ''}</span>` : (((S.cs || {})[r.key] || {}).custom || []).length ? '<span class="pill p-mute">CS đã khai báo</span>' : '<span class="lbl">—</span>'}</td>
-    <td class="l" style="white-space:normal;max-width:160px">${r.lastRes ? esc(r.lastRes) : '<span class="lbl">—</span>'}${r.st ? `<span class="def" style="color:var(--critical)">${esc(r.st)}</span>` : ''}</td><td class="l" style="white-space:normal;min-width:190px;font-size:12px">${r.ns || isoOk(r.nx) ? `<b class="${isoOk(r.nx) && r.nx <= d ? 'c-critical' : ''}">${esc(r.ns || 'Liên hệ lại')}</b><span class="def">${isoOk(r.nx) ? (r.nx < d ? 'quá hạn · ' : r.nx === d ? 'hôm nay · ' : '') + wd(r.nx) + ' ' + dmy(r.nx) : 'chưa có ngày'}</span>` : `<span class="lbl">${esc(r.sug[0])}</span>`}</td></tr>`;
-  const NC = 14; let body = '';
+    <td class="l" style="white-space:normal;max-width:160px">${r.lastRes ? esc(r.lastRes) : '<span class="lbl">—</span>'}${r.st ? `<span class="def" style="color:var(--critical)">${esc(r.st)}</span>` : ''}</td><td class="l" style="white-space:normal;min-width:230px;max-width:300px;font-size:12px">${sttCell(r)}</td><td class="l" style="white-space:normal;min-width:190px;font-size:12px">${r.ns || isoOk(r.nx) ? `<b class="${isoOk(r.nx) && r.nx <= d ? 'c-critical' : ''}">${esc(r.ns || 'Liên hệ lại')}</b><span class="def">${isoOk(r.nx) ? (r.nx < d ? 'quá hạn · ' : r.nx === d ? 'hôm nay · ' : '') + wd(r.nx) + ' ' + dmy(r.nx) : 'chưa có ngày'}</span>` : `<span class="lbl">${esc(r.sug[0])}</span>`}</td></tr>`;
+  const NC = 15; let body = '';
   if (q || CR.res || CR.todo || CR.grp.includes('|')) body = R.sort((a, b) => a.grp - b.grp || b.gmv - a.gmv || b.pot - a.pot).slice(0, 300).map(row).join('') + (R.length > 300 ? `<tr><td colspan="${NC}" class="l lbl">Hiện 300 / ${n0(R.length)} khách, lọc thêm để thu hẹp.</td></tr>` : '');
   else for (const g of [1, 2, 3, 4, 5, 9]) { const A = R.filter(r => r.grp === g); if (!A.length) continue;
     const sorter = g === 2 ? (a, b) => (a.grank || 999) - (b.grank || 999) || b.pot - a.pot : g === 3 ? (a, b) => b.pot - a.pot || b.b.peak - a.b.peak : (a, b) => b.gmv - a.gmv || b.ml69 - a.ml69 || (b.b.peak || 0) - (a.b.peak || 0);
@@ -2940,7 +2952,7 @@ function crmInput(ALL, d) {
       body += B.slice(0, mx).map(row).join('');
       if (B.length > mx) body += `<tr><td colspan="${NC}" class="l"><button class="btn crmore" data-crg="${esc(sid)}" style="padding:4px 10px">Xem thêm 50 / còn ${n0(B.length - mx)} khách</button></td></tr>`; } }
   h += `<div class="card" id="crtable"><div class="hd"><div><div class="eyebrow">Nhập liệu</div><h2 class="card-title">Tiến độ từng pháp nhân</h2></div><div class="card-note">bấm khách để cập nhật mốc, người liên hệ, ghi cuộc gọi / meeting · tìm được theo tên, SĐT, email người liên hệ · ${ed ? 'lưu trực tiếp, ai mở dashboard cũng thấy ngay' : 'chế độ chỉ xem'}</div></div>
-    <div class="tw"><table><thead><tr><th class="l">Doanh nghiệp</th><th class="l">PIC</th><th class="l">Người liên hệ</th><th class="l" title="Khách đồng ý ký bằng lời, chưa ký xong">Đồng ý ký (verbal)</th><th class="l">Ký phụ lục</th><th class="l">Ký HĐ mới</th><th class="l">Khởi tạo XPAY</th><th class="l">Gọi khách</th><th class="l">Meeting</th><th class="l">Doanh thu đầu</th><th>GMV lũy kế</th><th class="l">Pattern di chuyển 30 ngày</th><th class="l">Kết quả gần nhất</th><th class="l">Next step <span class="def">chưa có thì hiện gợi ý</span></th></tr></thead><tbody>${body || `<tr><td colspan="${NC}" class="l lbl">Không có khách phù hợp.</td></tr>`}</tbody></table></div>
+    <div class="tw"><table><thead><tr><th class="l">Doanh nghiệp</th><th class="l">PIC</th><th class="l">Người liên hệ</th><th class="l" title="Khách đồng ý ký bằng lời, chưa ký xong">Đồng ý ký (verbal)</th><th class="l">Ký phụ lục</th><th class="l">Ký HĐ mới</th><th class="l">Khởi tạo XPAY</th><th class="l">Gọi khách</th><th class="l">Meeting</th><th class="l">Doanh thu đầu</th><th>GMV lũy kế</th><th class="l">Pattern di chuyển 30 ngày</th><th class="l">Kết quả gần nhất</th><th class="l">Status gần nhất</th><th class="l">Next step <span class="def">chưa có thì hiện gợi ý</span></th></tr></thead><tbody>${body || `<tr><td colspan="${NC}" class="l lbl">Không có khách phù hợp.</td></tr>`}</tbody></table></div>
     <div class="hint">Nhóm tự xếp theo thứ tự: 1) đã ký phụ lục (ngày vào tủ) hoặc ký hợp đồng mới, chưa khởi tạo XPAY; 2) Top 200 (mọi pháp nhân của nhóm client); 3) đã khởi tạo XPAY, 30 ngày chưa có giao dịch, xếp theo tiềm năng; 4) chưa ký phụ lục nhưng có giao dịch Mai Linh T6–T9; 5) còn lại, chia theo phân loại Mai Linh. Đổi nhóm, người phụ trách trong cửa sổ cập nhật. Doanh thu đầu và GMV lấy tự động từ bảng kê.</div></div>`;
   return h;
 }
@@ -3018,6 +3030,9 @@ function crmDrawer(r, d) {
       <div style="display:flex;gap:8px;align-items:center;flex-shrink:0"><div class="tabs" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px">${[['input', 'Nhập liệu'], ['profile', 'Hồ sơ doanh nghiệp']].map(([k, l]) => `<button class="tab ${(CR.ptab || 'input') === k ? 'on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div>${ed ? '<button class="btn pri" id="crsaveall" title="Lưu mọi thay đổi: mốc, phân công, mục tiêu active, lần liên hệ, next step, thông tin doanh nghiệp">Lưu</button>' : ''}<button class="btn" id="crclose">✕</button></div></div>
     <div class="lbl" id="crsavemsg" style="text-align:right;min-height:16px;margin-top:4px"></div>
     <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px">${[['GMV lũy kế', r.gmv ? money(r.gmv) : '—'], ['GMV 30 ngày', r.gmv30 ? money(r.gmv30) : '—'], ['Chuyến', n0(r.trips)], ['Giao dịch Mai Linh T6–T9', r.ml69 ? money(r.ml69) : '—']].map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v" style="font-size:19px">${v}</div></div>`).join('')}</div>
+    ${r.bd.length || r.cs.length || r.stt ? `<div class="card" style="margin-top:12px;padding:14px 20px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start">
+      <div><div class="eyebrow">Phụ trách</div>${[['bd', 'BD'], ['cs', 'CS']].map(([f, l]) => `<div style="display:flex;align-items:baseline;gap:8px;margin-top:8px"><span class="lbl" style="width:22px;flex-shrink:0">${l}</span><div>${r[f].length ? r[f].map(p => `<span class="pchip ${f}">${esc(p)}</span>`).join('') : '<span class="lbl">—</span>'}</div></div>`).join('')}</div>
+      <div style="border-left:1px solid var(--line);padding-left:20px;min-width:0"><div class="eyebrow">Status gần nhất${r.stt ? `<span style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink-2)"> · ${sttSrc(r.stt)}</span>` : ''}</div>${r.stt ? `<div class="stt6" style="margin-top:8px;font-size:13.5px;line-height:1.55;white-space:pre-line">${esc(r.stt.t)}</div>${r.stt.t.length > 320 || r.stt.t.split('\n').length > 6 ? `<button type="button" class="btn" style="margin-top:6px;padding:3px 10px;font-size:12px" onclick="const t=this.previousElementSibling;t.classList.toggle('open');this.textContent=t.classList.contains('open')?'Thu gọn':'Xem đầy đủ'">Xem đầy đủ</button>` : ''}` : '<div class="lbl" style="margin-top:8px">Chưa có status.</div>'}</div></div>` : ''}
     ${CR.ptab === 'profile' ? `<div class="card" style="margin-top:12px;padding:14px 20px"><h3 style="margin:0 0 8px;font-size:14px">Người liên hệ (key person) <span class="lbl" style="font-weight:400">· ${ctSum(r)}</span></h3>${ctBody(r, ed)}</div>` + profView(r) + pfCard : `<div class="banner" style="margin-top:12px"><b>Gợi ý xử lý</b><ul>${r.sug.map(s => `<li class="watch">${esc(s)}</li>`).join('')}</ul></div>
     <div class="lbl" id="crmmsg" style="margin:8px 2px;min-height:16px">${ed ? '' : DBST === 'ok' ? 'Bạn chỉ có quyền xem.' : 'Chưa kết nối được dữ liệu nhập, chưa lưu được.'}</div>
     ${(() => {
@@ -3051,7 +3066,7 @@ ${ms('hd', 'Ký hợp đồng mới', 'khách mới ký hợp đồng XPAY')}${m
         <input id="cat_nsnew" placeholder="Tên next step mới" style="${inp};width:100%;display:none;grid-column:1 / -1"></div>
       ${r.acts.length ? `<div class="tw" style="margin-top:10px"><table><thead><tr><th class="l">Ngày</th><th class="l">Loại</th><th class="l">Người</th><th class="l">Kết quả</th><th class="l">Chi tiết</th><th></th></tr></thead><tbody>${r.acts.map(a => `<tr><td class="l">${isoOk(a.d) ? dmy(a.d) : esc(a.d)}</td><td class="l">${actLab(a.t)}${a.t === 'mset' ? (m => `<span class="def">${isoOk(a.md) ? 'hẹn ' + dmy(a.md) + (a.mt ? ' ' + a.mt : '') + ' · ' : ''}${m ? MST[m.st][1] : ''}</span>`)(r.mtgs.find(m => m.set === a)) : ''}${a.t === 'meet' && (a.with || []).length ? `<span class="def">cùng ${a.with.map(esc).join(', ')}</span>` : ''}</td><td class="l">${esc(a.who || '')}</td><td class="l">${esc(a.res || '')}</td><td class="l" style="white-space:normal;min-width:220px">${esc(a.det || '')}</td><td>${a.seed ? '<span class="lbl">file giao thẻ</span>' : ed ? `<a data-cadel="${esc(a.id)}" style="cursor:pointer;color:var(--critical)">xóa</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="hint">Chưa có lần liên hệ nào.</div>'}`)
       + sec('pat', 'Pattern di chuyển', tr.length ? `${n0(tr.length)} chuyến toàn bộ${ps ? ` · 30 ngày: ${esc(ps.route)} (${ps.rn} chuyến), ${esc(ps.p)}, ${ps.band}` : ''}` : 'chưa có chuyến XPAY', secOn('pat') ? (tr.length ? kpiRow(tr) : '') + custPatterns(r.key, tr) : '')
-      + sec('asg', 'Phân công, phân loại', `PIC ${r.pic ? esc(r.pic) : '<b style="color:var(--critical)">chưa phân công</b>'}${r.picM || r.picK ? ` · call/meeting ${esc(r.picM || '—')} · ký ${esc(r.picK || '—')}` : ''} · nhóm ${r.grp === 9 ? 'Đã thanh lý' : r.grp}${r.grpM ? ' (chọn tay)' : ' (tự động)'}${r.st ? ' · ' + esc(r.st) : ''}${r.note ? ' · có ghi chú' : ''}`, `
+      + sec('asg', 'Phân công, phân loại', `PIC ${r.pic ? esc(r.pic) : '<b style="color:var(--critical)">chưa phân công</b>'}${r.picM || r.picK ? ` · call/meeting ${esc(r.picM || '—')} · ký ${esc(r.picK || '—')}` : ''}${r.bd.length ? ' · BD ' + esc(r.bd.join(', ')) : ''}${r.cs.length ? ' · CS ' + esc(r.cs.join(', ')) : ''} · nhóm ${r.grp === 9 ? 'Đã thanh lý' : r.grp}${r.grpM ? ' (chọn tay)' : ' (tự động)'}${r.st ? ' · ' + esc(r.st) : ''}${r.note ? ' · có ghi chú' : ''}`, `
 
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         <label class="lbl">Người phụ trách chính · triển khai active XPAY<select id="crf_pic" ${dis} style="width:100%"><option value="">Chưa phân công</option>${PICS.map(p => `<option ${r.pic === p ? 'selected' : ''}>${p}</option>`).join('')}</select></label>
@@ -3059,6 +3074,9 @@ ${ms('hd', 'Ký hợp đồng mới', 'khách mới ký hợp đồng XPAY')}${m
         <label class="lbl">Tình trạng đặc biệt<select id="crf_st" ${dis} style="width:100%">${SPECIAL.map(s => `<option value="${s}" ${r.st === s ? 'selected' : ''}>${s || '—'}</option>`).join('')}</select></label></div>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">${(() => { const ppl = picPeople([r.picM, r.picK]);
         return [['picM', 'PIC Call / Setup meeting'], ['picK', 'PIC ký PLHĐ / Hợp đồng']].map(([f, l]) => `<label class="lbl">${l}<select id="crf_${f}" ${dis} style="width:100%"><option value="">— chưa phân công</option>${ppl.map(p => `<option ${r[f] === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`).join(''); })()}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px">${(() => { const ppl = picPeople([...r.bd, ...r.cs]);
+        return [['bd', 'PIC BD · có thể nhiều người'], ['cs', 'PIC CS · có thể nhiều người']].map(([f, l]) => `<div class="lbl">${l}<div id="crf_${f}w" data-picv="${esc(r[f].join('|'))}" style="display:flex;flex-wrap:wrap;align-items:center;gap:2px;min-height:38px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-top:2px">${r[f].map(p => `<span class="pchip ${f === 'cs' ? 'cs' : ''}">${esc(p)}${dis ? '' : `<button type="button" data-picdel="${f}" data-v="${esc(p)}" title="Bỏ ${esc(p)}">×</button>`}</span>`).join('')}${dis ? (r[f].length ? '' : '<span class="lbl">—</span>') : `<select data-picadd="${f}" style="border:0;background:none;font-size:12.5px;color:var(--ink-2);padding:2px 4px;min-width:96px"><option value="">+ Thêm người</option>${ppl.filter(p => !r[f].includes(p)).map(p => `<option>${esc(p)}</option>`).join('')}</select>`}</div></div>`).join(''); })()}</div>
+      <label class="lbl" style="display:block;margin-top:8px">Status gần nhất${r.stt ? ` <span style="font-weight:400">· ${sttSrc(r.stt)}</span>` : ''}<textarea id="crf_stt" placeholder="Tình trạng mới nhất của khách (ghi ngày nếu cần, vd 28/12: khách đã nhận thẻ…)" ${dis} style="${inp};width:100%;margin-top:2px;min-height:64px">${esc(r.stt ? r.stt.t : '')}</textarea></label>
       <textarea id="crf_note" placeholder="Ghi chú chung" ${dis} style="${inp};width:100%;margin-top:8px;min-height:50px">${esc(r.note)}</textarea>
       `);
     })()}`}
@@ -3744,6 +3762,12 @@ function bindDrawer() {
   document.onkeydown = e => { if (e.key === 'Escape' && CR.open) close(); };
   const k = CR.open, msg = t => { if ($('crmmsg')) $('crmmsg').textContent = t; };
   document.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => keep(() => { CR.ptab = b.dataset.ptab; }));
+  const picSet = (f, fn) => { const w = $('crf_' + f + 'w'); if (!w) return; const v = fn((w.dataset.picv || '').split('|').filter(Boolean)); w.dataset.picv = v.join('|');
+    w.querySelectorAll('.pchip').forEach(x => x.remove()); const sel = w.querySelector('select');
+    v.forEach(p => { const s = document.createElement('span'); s.className = 'pchip' + (f === 'cs' ? ' cs' : ''); s.textContent = p; const b = document.createElement('button'); b.type = 'button'; b.textContent = '×'; b.title = 'Bỏ ' + p; b.onclick = () => picSet(f, a => a.filter(x => x !== p)); s.appendChild(b); w.insertBefore(s, sel); });
+    if (sel) [...sel.options].forEach(o => { if (o.value) o.hidden = v.includes(o.value); }); };
+  document.querySelectorAll('[data-picdel]').forEach(b => b.onclick = () => picSet(b.dataset.picdel, a => a.filter(x => x !== b.dataset.v)));
+  document.querySelectorAll('[data-picadd]').forEach(s => s.onchange = () => { const v = s.value; s.value = ''; if (v) picSet(s.dataset.picadd, a => a.includes(v) ? a : [...a, v]); });
   if ($('coedit')) $('coedit').onclick = () => keep(() => { CR.coEdit = k; if (CARDST === 'ok' && !CARDD[k]) CARDD[k] = null; });
   if ($('cocancel')) $('cocancel').onclick = () => keep(() => { CR.coEdit = null; });
   if ($('cosave')) $('cosave').onclick = async () => {
@@ -3854,6 +3878,8 @@ function bindDrawer() {
     const patch = {ms, pic: $('crf_pic').value === (c[2] || '') ? null : $('crf_pic').value, grp: $('crf_grp').value || null, st: st === stAuto ? null : st, note: $('crf_note').value.trim()};
     { const mt = document.querySelector('[data-mst="meet"]'); if (mt && mt.value !== (r.meetT || (r.meets[0] && r.meets[0].mt) || '')) patch.meetT = mt.value || null; }
     ['picM', 'picK'].forEach(f => { if ($('crf_' + f)) { const v = $('crf_' + f).value; if (v !== (r[f] || '')) patch[f] = v || null; } });
+    ['bd', 'cs'].forEach(f => { const w = $('crf_' + f + 'w'); if (!w) return; const v = (w.dataset.picv || '').split('|').filter(Boolean); if (v.join('|') !== r[f].join('|')) patch[f] = v.length ? v : null; });
+    if ($('crf_stt')) { const t = $('crf_stt').value.trim(); if (t !== (r.stt ? r.stt.t : '')) patch.stt = t ? {t, d: TODAY, src: 'Nhập tay', by: myPic() || (PICS.includes(CR.who) ? CR.who : '') || null} : null; }
     const tc = $('crf_tconf') ? $('crf_tconf').value : ''; if (tc && tc !== confOf(k)) { patch.tconf = tc; patch.tconfAt = TODAY; }
     if ($('crf_pfon')) { const on = $('crf_pfon').checked, pct = Math.min(100, Math.max(0, +$('crf_pfpct').value || 0)); if (on !== !!r.pfOn || (on && pct !== r.pfPct)) patch.pf = {on, pct: on ? pct : 0}; }
     const tv = $('crf_tact') ? $('crf_tact').value : r.tact; if (tv !== r.tact) { patch.tact = tv || null; patch.tactSet = tv ? TODAY : null; }
