@@ -5,6 +5,7 @@ import { ghiKh, rebuild } from "@/lib/dashboard/rebuild";
 import { chiaKhoang, layKhoang, thuLai, type DichVuStatement } from "@/lib/uts/statement-loc";
 import { tokenAdmin, xoaTokenAdmin } from "@/lib/uts/admin-session";
 import { khachSanSangRaw, veSangRaw } from "@/lib/uts/statement-map";
+import { mcpBat, layHet } from "@/lib/dashboard/utsMcp";
 
 /* ---------------- Bảng kê Hotel / Flight lấy tự động từ hệ thống ----------------
    Thay cho việc tải file statement hằng ngày. Nguồn: API report statement của hệ thống (cùng nguồn với MCP Uts:
@@ -13,6 +14,7 @@ import { khachSanSangRaw, veSangRaw } from "@/lib/uts/statement-map";
    như file tải lên và ghi bằng ghiKh: thay các giao dịch (mã giao dịch / số vé + ngày) có trong lần lấy, dòng khác giữ nguyên.
    Giá vốn từng dòng: trường cost_amount → cột "Giá vốn hệ thống" (fin_src_kh.gia_von_ht, migration 102); statement không có tên NCC.
    Chỉ dòng doanh nghiệp trả (không lấy phần cá nhân tự trả). Xong thì dựng lại GMV & giá vốn.
+   Nguồn ưu tiên: Uts MCP khi có UTS_MCP_URL (+ UTS_MCP_TOKEN) — xem utsMcp.ts; không có thì API report.
    Biến môi trường: UTS_CHATBOT_API_URL (địa chỉ report), UTS_ACCOUNT_API_URL + UTS_ADMIN_SERVICE_EMAIL / _PASSWORD. */
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,6 +31,15 @@ function baseUrl(): string {
 
 /** Lấy statement một dịch vụ theo ngày đặt, chia từng ngày, mỗi ngày thử lại tối đa 3 lần */
 async function layStatement(dv: DichVuStatement, tu: string, den: string): Promise<{ rows: unknown[]; loi: string[] }> {
+  // Có UTS_MCP_URL → lấy qua Uts MCP (hotel_statement / flight_statement: cùng trường như API report, có cost_amount)
+  if (mcpBat() && dv !== "be") {
+    const out: unknown[] = [], loi: string[] = [];
+    for (let d = tu; d <= den; d = congNgay(d, 1)) {
+      try { out.push(...(await thuLai(() => layHet(`${dv}_statement`, { booking_date_from: d, booking_date_to: d }), 3))); }
+      catch (e) { loi.push(`${dv} ${d} (MCP): ${e instanceof Error ? e.message : String(e)}`); }
+    }
+    return { rows: out, loi };
+  }
   const base = baseUrl(), out: unknown[] = [], loi: string[] = [];
   for (const k of chiaKhoang(unixVN(tu), unixVN(den) + 86400 - 1)) {
     try {
