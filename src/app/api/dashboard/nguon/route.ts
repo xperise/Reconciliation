@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminClient, guard, fetchAll } from "@/lib/dashboard/server";
 import type { KhRow, NccRow, ArRow, DmRow } from "@/lib/dashboard/sources";
-import { rebuild, ghiKh } from "@/lib/dashboard/rebuild";
-import { syncTravelToMaster } from "@/lib/dashboard/masterSync";
+import { rebuild, ghiKh, ghiDm, ghiAr } from "@/lib/dashboard/rebuild";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -77,53 +76,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, written: rows.length, thay });
     }
 
-    if (b.action === "dm") {
-      // Gộp với danh mục hiện có: khách cũ giữ nhóm, PM, sales, mã nhóm đối soát, ghi chú; chỉ cập nhật tên và payment term
-      const cur = new Map((await fetchAll<Record<string, unknown>>("fin_customers")).map((c) => [String(c.ma_kh), c]));
-      let moi = 0;
-      const rows = (b.rows || []).filter((r) => r.ma_kh && r.ten_kh).map((r) => {
-        const o = cur.get(r.ma_kh);
-        if (!o) moi++;
-        return { ...(o || { nhom: "N1", pm: null, sales: null, ma_he_thong: null, ghi_chu: "Thêm từ sổ công nợ phải thu" }), ma_kh: r.ma_kh,
-          ten_kh: r.ten_kh, ten_viet_tat: r.ten_viet_tat || (o?.ten_viet_tat as string) || null,
-          credit_term: r.credit_term ?? (o?.credit_term as number | null) ?? null, updated_at: now };
-      });
-      for (let i = 0; i < rows.length; i += 500) { const { error } = await sb.from("fin_customers").upsert(rows.slice(i, i + 500), { onConflict: "ma_kh" }); chk(error, "Ghi danh mục khách hàng"); }
-      // khách Travel chưa có ở Master Data (tab Xperise) thì thêm vào đó
-      let master: unknown = null;
-      try { master = await syncTravelToMaster(); } catch (e) { master = { loi: e instanceof Error ? e.message : String(e) }; }
-      return NextResponse.json({ ok: true, written: rows.length, moi, master });
-    }
+    if (b.action === "dm") return NextResponse.json({ ok: true, ...(await ghiDm(sb, b.rows || [], now)) });
 
-    if (b.action === "ar") {
-      // Nạp lại: chỉ thay các hóa đơn có trong file mới (cùng khách + số hóa đơn; dòng không số hóa đơn: cùng khách + kỳ).
-      // Hóa đơn / kỳ không có trong file giữ nguyên. Client chia lô theo khách nên một khách luôn nằm cùng một lô.
-      const rows = (b.rows || []).filter((r) => r.ma_kh && KY.test(r.ky) && r.ngay_den_han);
-      // Gom truy vấn theo hóa đơn / theo kỳ (không theo từng khách) để mỗi lô chạy trong vài giây
-      let thay = 0, suaTay = 0;
-      // số hóa đơn có thể trùng giữa các khách (khác ký hiệu) → chỉ xóa trong các khách của lô này
-      const hd = Array.from(new Set(rows.map((r) => r.so_ct).filter(Boolean) as string[]));
-      const khLo = Array.from(new Set(rows.map((r) => r.ma_kh)));
-      for (let i = 0; i < hd.length; i += 300) {
-        const part = hd.slice(i, i + 300);
-        const r1 = await sb.from("fin_ar").delete({ count: "exact" }).in("so_ct", part).in("ma_kh", khLo); chk(r1.error, "Thay hóa đơn cũ"); thay += r1.count || 0;
-        const r2 = await sb.from("fin_ar_edit").delete({ count: "exact" }).in("so_ct", part).in("ma_kh", khLo); chk(r2.error, "Bỏ sửa tay theo hóa đơn"); suaTay += r2.count || 0;
-      }
-      // theo kỳ: dòng không số hóa đơn, dòng thêm tay, số tiền sửa tay ở mức kỳ — của các khách có trong lô
-      const byKy = new Map<string, { all: Set<string>; khongHd: Set<string> }>();
-      rows.forEach((r) => { const o = byKy.get(r.ky) || { all: new Set<string>(), khongHd: new Set<string>() }; o.all.add(r.ma_kh); if (!r.so_ct) o.khongHd.add(r.ma_kh); byKy.set(r.ky, o); });
-      for (const [ky, o] of Array.from(byKy.entries())) {
-        const all = Array.from(o.all), khong = Array.from(o.khongHd);
-        if (khong.length) { const r = await sb.from("fin_ar").delete({ count: "exact" }).eq("ky", ky).is("so_ct", null).in("ma_kh", khong); chk(r.error, "Thay dòng cũ"); thay += r.count || 0; }
-        const r0 = await sb.from("fin_ar_edit").delete({ count: "exact" }).eq("ky", ky).eq("tu_tao", true).in("ma_kh", all); chk(r0.error, "Bỏ dòng thêm tay"); suaTay += r0.count || 0;
-        // file là số chuẩn cho tiền & ngày thu; giữ ngày gửi bảng kê, cờ đã gửi, ghi chú
-        const r2 = await sb.from("fin_ar_edit").update({ so_tien: null, da_thu: null, ngay_thu_du: null, ngay_thu_gan_nhat: null, ngay_den_han: null, ngay_hd: null, updated_at: now })
-          .eq("ky", ky).eq("so_ct", "").eq("tu_tao", false).in("ma_kh", all);
-        chk(r2.error, "Bỏ số tiền sửa tay");
-      }
-      for (let i = 0; i < rows.length; i += 1000) { const { error } = await sb.from("fin_ar").insert(rows.slice(i, i + 1000).map((r) => ({ ...r, ngay_gui_bk: null }))); chk(error, "Ghi công nợ phải thu"); }
-      return NextResponse.json({ ok: true, written: rows.length, thay, suaTay });
-    }
+    if (b.action === "ar") return NextResponse.json({ ok: true, ...(await ghiAr(sb, b.rows || [], now)) });
 
     if (b.action === "guibk") {
       // Đánh dấu đã gửi bảng kê ở mức kỳ — chỉ bật cờ, không ghi ngày gửi, không đụng các ô khác

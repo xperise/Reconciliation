@@ -119,6 +119,22 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
     } catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
     finally { setBusy(""); }
   }
+  /** Lấy sổ công nợ phải thu từ Google Drive ngay (thay tải tay file GOC_CONG_NO) */
+  async function syncCongNo() {
+    if (busy) return;
+    setBusy("Đang lấy sổ công nợ phải thu từ Google Drive và dựng lại…"); setRes(null);
+    try {
+      const r = await fetch("/api/dashboard/congno-drive", { method: "POST" });
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+      if (j.rebuild) setRes(j.rebuild as Rebuild);
+      toast(j.boQua || `Đã lấy sổ công nợ (${j.file}): ${n0(j.dong || 0)} dòng${j.khachMoi ? `, ${j.khachMoi} khách mới` : ""}`);
+      await onDone();
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), true); }
+    finally { setBusy(""); }
+  }
+  const lanCn = data.uploads.find((u) => /^Công nợ phải thu từ Google Drive/.test(u.file_name || ""));
+  const ttCn = lanCn?.summary as { nguoi?: string; dong?: number; loi?: string[] } | undefined;
   // lần đồng bộ hệ thống gần nhất (tự động 7h sáng hoặc bấm tay) — ghi ở fin_uploads
   const lanUts = data.uploads.find((u) => /^Đồng bộ hệ thống/.test(u.file_name || ""));
   const ttUts = lanUts?.summary as { nguoi?: string; qua?: string; loi?: string[] } | undefined;
@@ -144,6 +160,16 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
           <span className="small c-muted">Tự chạy 7h sáng mỗi ngày (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Lấy cả GMV và giá vốn từng dòng — không cần tải file statement Hotel / Flight hay Performance Dashboard nữa (Performance Dashboard chỉ còn để biết NCC của booking).</span>
           <div className="small" style={{ flexBasis: "100%" }}>
             {lanUts ? <>Lần lấy gần nhất: <b className={/LỖI|đang chạy/.test(lanUts.file_name || "") || ttUts?.loi?.length ? "c-critical" : ""}>{new Date(lanUts.uploaded_at).toLocaleString("vi-VN")}</b> · {ttUts?.nguoi || "—"}{ttUts?.qua ? ` · qua ${ttUts.qua}` : ""} · {lanUts.file_name}{ttUts?.loi?.length ? ` · ${ttUts.loi.slice(0, 2).join("; ")}` : ""}{/đang chạy/.test(lanUts.file_name || "") && Date.now() - new Date(lanUts.uploaded_at).getTime() > 10 * 60_000 ? " · không chạy xong (có thể bị cắt vì quá thời gian 5 phút)" : ""}</> : "Chưa có lần lấy nào được ghi lại."}
+          </div>
+        </div>
+      )}
+      {canEdit && (
+        <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <b className="small">Công nợ phải thu từ Google Drive</b>
+          <button className="btn" disabled={!!busy} onClick={syncCongNo}><i className="ri-refresh-line" /> Lấy công nợ ngay</button>
+          <span className="small c-muted">Tự lấy 22h30 mỗi tối từ file GOC_CONG_NO trên Drive (file chưa đổi thì bỏ qua). Không cần tải file công nợ tay nữa.</span>
+          <div className="small" style={{ flexBasis: "100%" }}>
+            {lanCn ? <>Lần lấy gần nhất: <b className={/LỖI|đang chạy/.test(lanCn.file_name || "") ? "c-critical" : ""}>{new Date(lanCn.uploaded_at).toLocaleString("vi-VN")}</b> · {ttCn?.nguoi || "—"}{ttCn?.dong != null ? ` · ${n0(ttCn.dong)} dòng` : ""}{ttCn?.loi?.length ? ` · ${ttCn.loi.join("; ")}` : ""}{/đang chạy/.test(lanCn.file_name || "") && Date.now() - new Date(lanCn.uploaded_at).getTime() > 10 * 60_000 ? " · không chạy xong (có thể bị cắt vì quá 5 phút)" : ""}</> : "Chưa có lần lấy nào."}
           </div>
         </div>
       )}
