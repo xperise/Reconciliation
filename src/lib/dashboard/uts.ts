@@ -92,12 +92,12 @@ export async function dongBoUts(tu: string, den: string, opts: { nguoi?: string;
     const kq = await chayDongBo(tu, den, opts);
     const giay = Math.round((Date.now() - batDau) / 1000);
     console.log(`[dashboard-uts] xong ${tu} → ${den} sau ${giay}s`, JSON.stringify({ dv: kq.dv, loi: kq.loi.slice(0, 5) }));
-    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den}`, { nguon: "uts", nguoi, giay, dv: kq.dv, loi: kq.loi.slice(0, 20) });
+    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den}`, { nguon: "uts", qua: mcpBat() ? "MCP" : "API report", nguoi, giay, dv: kq.dv, loi: kq.loi.slice(0, 20) });
     return kq;
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
     console.error(`[dashboard-uts] lỗi ${tu} → ${den}: ${m}`);
-    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den} — LỖI`, { nguon: "uts", nguoi, loi: [m] });
+    await ghiLog(`Đồng bộ hệ thống ${tu} → ${den} — LỖI`, { nguon: "uts", qua: mcpBat() ? "MCP" : "API report", nguoi, loi: [m] });
     throw e;
   }
 }

@@ -121,7 +121,7 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
   }
   // lần đồng bộ hệ thống gần nhất (tự động 7h sáng hoặc bấm tay) — ghi ở fin_uploads
   const lanUts = data.uploads.find((u) => /^Đồng bộ hệ thống/.test(u.file_name || ""));
-  const ttUts = lanUts?.summary as { nguoi?: string; loi?: string[] } | undefined;
+  const ttUts = lanUts?.summary as { nguoi?: string; qua?: string; loi?: string[] } | undefined;
   const loaded = data.src;
   return (
     <div className="card">
@@ -143,7 +143,7 @@ export default function SourceUpload({ data, canEdit, onDone, toast }: { data: D
           <button className="btn" disabled={!!busy} onClick={syncUts}><i className="ri-refresh-line" /> Lấy từ hệ thống</button>
           <span className="small c-muted">Tự chạy 7h sáng mỗi ngày (7 ngày đặt gần nhất). Để trống ngày = 7 ngày gần nhất. Lấy cả GMV và giá vốn từng dòng — không cần tải file statement Hotel / Flight hay Performance Dashboard nữa (Performance Dashboard chỉ còn để biết NCC của booking).</span>
           <div className="small" style={{ flexBasis: "100%" }}>
-            {lanUts ? <>Lần lấy gần nhất: <b className={/LỖI|đang chạy/.test(lanUts.file_name || "") || ttUts?.loi?.length ? "c-critical" : ""}>{new Date(lanUts.uploaded_at).toLocaleString("vi-VN")}</b> · {ttUts?.nguoi || "—"} · {lanUts.file_name}{ttUts?.loi?.length ? ` · ${ttUts.loi.slice(0, 2).join("; ")}` : ""}{/đang chạy/.test(lanUts.file_name || "") && Date.now() - new Date(lanUts.uploaded_at).getTime() > 10 * 60_000 ? " · không chạy xong (có thể bị cắt vì quá thời gian 5 phút)" : ""}</> : "Chưa có lần lấy nào được ghi lại."}
+            {lanUts ? <>Lần lấy gần nhất: <b className={/LỖI|đang chạy/.test(lanUts.file_name || "") || ttUts?.loi?.length ? "c-critical" : ""}>{new Date(lanUts.uploaded_at).toLocaleString("vi-VN")}</b> · {ttUts?.nguoi || "—"}{ttUts?.qua ? ` · qua ${ttUts.qua}` : ""} · {lanUts.file_name}{ttUts?.loi?.length ? ` · ${ttUts.loi.slice(0, 2).join("; ")}` : ""}{/đang chạy/.test(lanUts.file_name || "") && Date.now() - new Date(lanUts.uploaded_at).getTime() > 10 * 60_000 ? " · không chạy xong (có thể bị cắt vì quá thời gian 5 phút)" : ""}</> : "Chưa có lần lấy nào được ghi lại."}
           </div>
         </div>
       )}
