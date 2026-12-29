@@ -110,7 +110,7 @@ export async function layGiaoDichMcp(from: string, to: string) {
       "Công ty": s(r.corporate_display_name),
       corporate_id: s(r.corporate_id),
       "Số thẻ": s(r.pan_masked).replace(/\D/g, "").slice(-4),
-      "Mã NV": "",   // MCP không có mã tài xế → tính theo biển số
+      "Mã NV": "",   // MCP không có mã tài xế → boSungCardCore điền; không ghép được thì tính theo biển số
       "BS Xe": s(r.plate_number),
       "Tên in trên Thẻ": "",
       "Điểm đón/Ghi chú": s(r.pickup_location),
@@ -121,10 +121,44 @@ export async function layGiaoDichMcp(from: string, to: string) {
   return { rows, loiTen: "" };
 }
 
-/** Nguồn giao dịch: Uts MCP nếu có UTS_MCP_URL, không thì Card Core. */
+const bs = (v: string) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const ngay = (v: string) => (String(v || "").match(/\d{1,2}\/\d{1,2}\/\d{4}/) || [""])[0];
+
+/**
+ * MCP thiếu mã tài xế (Mã NV) và tên in trên thẻ → bổ sung từ Card Core cùng khoảng ngày.
+ * Ghép theo mã giao dịch (mọi trường mã của hai bên), không được thì theo biển số + số tiền + ngày.
+ * Dòng ghép được nhận thêm các mã của Card Core (capture_external_ref…) để bỏ trùng với giao dịch đã lưu trước đây.
+ */
+async function boSungCardCore(rows: Awaited<ReturnType<typeof layGiaoDichMcp>>["rows"], from: string, to: string) {
+  let cc: Awaited<ReturnType<typeof layGiaoDichTaxi>>["rows"];
+  try { cc = (await layGiaoDichTaxi(from, to)).rows; } catch (e) { return `không bổ sung được từ Card Core: ${e instanceof Error ? e.message : String(e)}`; }
+  const theoMa = new Map<string, (typeof cc)[number]>(), theoXe = new Map<string, (typeof cc)[number]>();
+  for (const c of cc) {
+    for (const v of Object.values(c.ids)) if (v) theoMa.set(v, c);
+    theoXe.set(`${bs(c["BS Xe"])}|${Math.round(Number(c["Số tiền"]))}|${ngay(c["Ngày giao dịch"])}`, c);
+  }
+  let ghep = 0;
+  for (const r of rows) {
+    const c = Object.values(r.ids).map((v) => (v ? theoMa.get(v) : undefined)).find(Boolean)
+      || theoXe.get(`${bs(r["BS Xe"])}|${Math.round(Number(r["Số tiền"]))}|${ngay(r["Ngày giao dịch"])}`);
+    if (!c) continue;
+    ghep++;
+    r["Mã NV"] = r["Mã NV"] || c["Mã NV"];
+    r["Tên in trên Thẻ"] = r["Tên in trên Thẻ"] || c["Tên in trên Thẻ"];
+    r["Số thẻ"] = r["Số thẻ"] || c["Số thẻ"];
+    for (const [k, v] of Object.entries(c.ids)) if (v && !r.ids[k]) r.ids[k] = v;
+  }
+  return `bổ sung mã tài xế / tên thẻ từ Card Core: ${ghep}/${rows.length} chuyến`;
+}
+
+/** Nguồn giao dịch: Uts MCP (GMV, chuyến) + Card Core bổ sung trường MCP thiếu; hoặc chỉ Card Core. */
 export async function layNguon(from: string, to: string, nguon: "mcp" | "cardcore") {
-  return nguon === "mcp" ? { ...(await layGiaoDichMcp(from, to)), fields: [...MCP_ID_FIELDS] as string[], nguon }
-    : { ...(await layGiaoDichTaxi(from, to)), fields: [...ID_FIELDS] as string[], nguon };
+  if (nguon === "mcp") {
+    const m = await layGiaoDichMcp(from, to);
+    const boSung = await boSungCardCore(m.rows, from, to);
+    return { ...m, boSung, fields: [...MCP_ID_FIELDS, ...ID_FIELDS] as string[], nguon };
+  }
+  return { ...(await layGiaoDichTaxi(from, to)), boSung: "", fields: [...ID_FIELDS] as string[], nguon };
 }
 export const nguonMacDinh = (): "mcp" | "cardcore" => (mcpBat() ? "mcp" : "cardcore");
 
@@ -213,7 +247,7 @@ export async function dongBoTaxi(opts: { from?: string; to?: string; by?: string
       if (!hit[fi]) fi = fields.indexOf(S.taxiIdField);
       if (old && fi >= 0 && hit[fi] < old * 0.5) fi = -1;
       if (fi < 0) { ghiChu.push(`${ng}: không khớp số giao dịch với dữ liệu đã có (${old} giao dịch ngày cũ; khớp ${fields.map((f, i) => f + " " + hit[i]).join(", ")})`); continue; }
-      rows = got.rows; F = fields[fi]; kq.nguon = ng; break;
+      rows = got.rows; F = fields[fi]; kq.nguon = ng; if (got.boSung) ghiChu.push(got.boSung); break;
     }
     if (!F) {
       kq.loi = ghiChu.join(" · ") + " — chưa nhập để tránh trùng";
@@ -224,11 +258,12 @@ export async function dongBoTaxi(opts: { from?: string; to?: string; by?: string
     kq.truong = F; S.taxiIdField = F;
     const keyOf = boGanMa(S), add: Tx[] = [];
     for (const r of rows) {
-      const id = r.ids[F], amt = Number(String(r["Số tiền"]).replace(/[^\d.-]/g, "")), d = isoOf(r["Ngày đi thực tế"] || r["Ngày giao dịch"]);
+      // mã đã lưu (bất kỳ trường nào) → trùng; không thì trường đã chọn, thiếu thì trường mã đầu tiên có giá trị
+      const id = Object.values(r.ids).find((v) => v && have.has(v)) || r.ids[F] || Object.values(r.ids).find(Boolean) || "", amt = Number(String(r["Số tiền"]).replace(/[^\d.-]/g, "")), d = isoOf(r["Ngày đi thực tế"] || r["Ngày giao dịch"]);
       if (!id || !d) { kq.bo++; continue; }
       if (/cygnus/i.test(r["Đơn vị phát sinh"])) { kq.bo++; continue; }
       if (!(amt > 0)) { kq.bo++; continue; }
-      if (have.has(id)) { kq.trung++; continue; }
+      if (Object.values(r.ids).some((v) => v && have.has(v))) { kq.trung++; continue; }
       have.add(id);
       const comp = r["Công ty"] || (r.corporate_id ? "DN " + r.corporate_id : "");
       add.push([d, id, keyOf(comp), r["Số thẻ"].slice(-4), amt, driverId(r["Mã NV"], r["BS Xe"]), r["Đơn vị phát sinh"], comp, r["Ngày giao dịch"], r["Điểm đón/Ghi chú"], r["Điểm trả"], r["Khoảng cách (km)"], r["Tên in trên Thẻ"]]);

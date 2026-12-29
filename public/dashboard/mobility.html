@@ -1737,8 +1737,9 @@ async function preview(ev) {
     if (fi < 0) { $('ulog').textContent = `Lấy được ${rows.length} giao dịch nhưng không khớp được số giao dịch với dữ liệu đã có (${old} giao dịch trong các ngày đã nhập; khớp theo ${F.map((f, i) => f + ' ' + hit[i]).join(', ')}). Chưa nhập để tránh trùng — báo lại để kiểm tra.`; return; }
     S.taxiIdField = F[fi];
     const noName = rows.filter(r => !r['Công ty']).length;
-    rows.forEach(r => { r['Số giao dịch'] = r.ids[F[fi]]; if (!r['Công ty']) r['Công ty'] = r.corporate_id ? 'DN ' + r.corporate_id : ''; });
+    rows.forEach(r => { r['Số giao dịch'] = Object.values(r.ids).find(v => v && have.has(v)) || r.ids[F[fi]] || F.map(f => r.ids[f]).find(Boolean) || ''; if (!r['Công ty']) r['Công ty'] = r.corporate_id ? 'DN ' + r.corporate_id : ''; });
     eat(rows, `${j.nguon === 'mcp' ? 'Uts MCP' : 'Card Core'}${j.loiMcp ? ' (MCP lỗi: ' + j.loiMcp + ')' : ''} ${dmy(from)} → ${dmy(TODAY)} (khớp số giao dịch theo ${F[fi]}${hit[fi] ? `: ${hit[fi]} trùng` : ''})`);
+    if (j.boSung) log.push('· ' + j.boSung + '.');
     if (noName) log.push(`⚠ ${noName} giao dịch không tra được tên công ty${j.loiTen ? ' (' + j.loiTen + ')' : ''} — tạm ghi theo mã DN.`);
   }
   if (fx.length || api) log.push(`Bỏ qua: ${test} giao dịch merchant test (CYGNUS), ${dup} trùng số giao dịch, ${zero} giao dịch 0đ, ${bad} dòng thiếu số giao dịch / ngày.` + (fill.length ? ` Bổ sung điểm đón/trả cho ${fill.length} giao dịch cũ.` : ''));
