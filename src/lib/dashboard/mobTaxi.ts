@@ -1,6 +1,7 @@
 import { tokenAdmin, xoaTokenAdmin } from "@/lib/uts/admin-session";
 import { adminClient } from "@/lib/dashboard/server";
 import { danhSachCongTyAdmin } from "@/lib/uts/corporate-api";
+import { mcpBat, layHet } from "@/lib/dashboard/utsMcp";
 
 /**
  * Giao dịch taxi XPAY lấy thẳng từ Card Core (thay cho upload bảng kê Excel mỗi ngày).
@@ -91,6 +92,42 @@ export async function layGiaoDichTaxi(from: string, to: string) {
   return { rows, loiTen };
 }
 
+/** Trường có thể là "Số giao dịch" khi lấy qua MCP (mobility_statement). ride_ref vẫy xe dạng "mailinh-dongnambo_<mã hãng>". */
+export const MCP_ID_FIELDS = ["ride_ref_tail", "ride_ref", "provider_ref", "ride_id"] as const;
+
+/** GMV XPay qua Uts MCP mobility_statement (ngày tiền về, giờ VN). amount = thực thu sau hoàn; dòng hoàn kỳ sau âm → bị lọc như 0đ. */
+export async function layGiaoDichMcp(from: string, to: string) {
+  const raw = await layHet("mobility_statement", { booking_date_from: from, booking_date_to: to });
+  const rows = raw.map((r: Row) => {
+    const ref = s(r.ride_ref), t = Number(r.booking_date) * 1000;
+    const vn = Number.isFinite(t) ? new Date(t + 7 * 3600e3) : null;
+    return {
+      ids: { ride_ref_tail: ref.includes("_") ? ref.slice(ref.lastIndexOf("_") + 1) : ref, ride_ref: ref, provider_ref: s(r.provider_ref), ride_id: s(r.ride_id) } as Record<string, string>,
+      "Số tiền": s(r.amount),
+      "Ngày đi thực tế": vn ? `${String(vn.getUTCDate()).padStart(2, "0")}/${String(vn.getUTCMonth() + 1).padStart(2, "0")}/${vn.getUTCFullYear()}` : "",
+      "Ngày giao dịch": Number.isFinite(t) ? vnTime(new Date(t).toISOString()) : "",
+      "Đơn vị phát sinh": s(r.merchant_name || r.partner_name),
+      "Công ty": s(r.corporate_display_name),
+      corporate_id: s(r.corporate_id),
+      "Số thẻ": s(r.pan_masked).replace(/\D/g, "").slice(-4),
+      "Mã NV": "",   // MCP không có mã tài xế → tính theo biển số
+      "BS Xe": s(r.plate_number),
+      "Tên in trên Thẻ": "",
+      "Điểm đón/Ghi chú": s(r.pickup_location),
+      "Điểm trả": s(r.destination),
+      "Khoảng cách (km)": s(r.distance_km),
+    };
+  });
+  return { rows, loiTen: "" };
+}
+
+/** Nguồn giao dịch: Uts MCP nếu có UTS_MCP_URL, không thì Card Core. */
+export async function layNguon(from: string, to: string, nguon: "mcp" | "cardcore") {
+  return nguon === "mcp" ? { ...(await layGiaoDichMcp(from, to)), fields: [...MCP_ID_FIELDS] as string[], nguon }
+    : { ...(await layGiaoDichTaxi(from, to)), fields: [...ID_FIELDS] as string[], nguon };
+}
+export const nguonMacDinh = (): "mcp" | "cardcore" => (mcpBat() ? "mcp" : "cardcore");
+
 /* ------------------------------------------------------------------
  * Tự đồng bộ trên server (cron hằng ngày): lấy giao dịch mới từ Card Core và ghi thẳng vào mob_state.
  * Chép đúng luật của preview()/save() trong mobility.html: bỏ CYGNUS, 0đ, trùng số giao dịch;
@@ -138,7 +175,7 @@ function boGanMa(S: MobState) {
   };
 }
 
-export type KetQuaDongBo = { ok: boolean; from: string; to: string; lay: number; moi: number; gmv: number; trung: number; bo: number; truong?: string; loi?: string; ghi: boolean };
+export type KetQuaDongBo = { ok: boolean; from: string; to: string; lay: number; moi: number; gmv: number; trung: number; bo: number; truong?: string; loi?: string; ghi: boolean; nguon?: string; ghiChu?: string };
 
 /** Lấy & lưu. Không ghi gì nếu không có giao dịch mới; lỗi thì ghi trạng thái lỗi vào S.taxiSync để trang hiện. */
 export async function dongBoTaxi(opts: { from?: string; to?: string; by?: string } = {}): Promise<KetQuaDongBo> {
@@ -154,34 +191,37 @@ export async function dongBoTaxi(opts: { from?: string; to?: string; by?: string
     const kq: KetQuaDongBo = { ok: false, from, to, lay: 0, moi: 0, gmv: 0, trung: 0, bo: 0, ghi: false };
     const ghi = async () => {
       const now = new Date();
-      S.taxiSync = { at: now.toISOString(), ok: kq.ok, from, to, moi: kq.moi, gmv: kq.gmv, truong: kq.truong || null, loi: kq.loi || null };
+      S.taxiSync = { at: now.toISOString(), ok: kq.ok, from, to, moi: kq.moi, gmv: kq.gmv, truong: kq.truong || null, nguon: kq.nguon || null, loi: kq.loi || null };
       if (kq.moi) S.meta = { ...(S.meta || {}), updated: now.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) + " (tự động)" };
       const { data, error } = await sb.from("mob_state").update({ data: S, version: version + 1, updated_at: now.toISOString(), updated_by: opts.by || "cron Card Core" })
         .eq("id", "main").eq("version", version).select("version");
       if (error) throw new Error(error.message);
       return !!data?.length;
     };
-    let rows: Awaited<ReturnType<typeof layGiaoDichTaxi>>["rows"];
-    try { rows = (await layGiaoDichTaxi(from, to)).rows; }
-    catch (e) {
-      kq.loi = e instanceof Error ? e.message : String(e);
+    // Nguồn: Uts MCP (nếu có UTS_MCP_URL) → lỗi hoặc không khớp số giao dịch thì lùi về Card Core
+    const have = new Set(S.tx.map((t) => String(t[1])));
+    const nguons: ("mcp" | "cardcore")[] = mcpBat() ? ["mcp", "cardcore"] : ["cardcore"];
+    let rows: Awaited<ReturnType<typeof layNguon>>["rows"] = [], F = "", ghiChu: string[] = [];
+    for (const ng of nguons) {
+      let got: Awaited<ReturnType<typeof layNguon>>;
+      try { got = await layNguon(from, to, ng); } catch (e) { ghiChu.push(`${ng}: ${e instanceof Error ? e.message : String(e)}`); continue; }
+      const fields = got.fields;
+      // trường ứng với "Số giao dịch": trùng nhiều nhất với giao dịch đã có (như nút "Lấy từ hệ thống")
+      const hit = fields.map((f) => got.rows.filter((r) => r.ids[f] && have.has(r.ids[f])).length);
+      const old = got.rows.filter((r) => (isoOf(r["Ngày đi thực tế"] || r["Ngày giao dịch"]) || "") <= last).length;
+      let fi = hit.indexOf(Math.max(...hit));
+      if (!hit[fi]) fi = fields.indexOf(S.taxiIdField);
+      if (old && fi >= 0 && hit[fi] < old * 0.5) fi = -1;
+      if (fi < 0) { ghiChu.push(`${ng}: không khớp số giao dịch với dữ liệu đã có (${old} giao dịch ngày cũ; khớp ${fields.map((f, i) => f + " " + hit[i]).join(", ")})`); continue; }
+      rows = got.rows; F = fields[fi]; kq.nguon = ng; break;
+    }
+    if (!F) {
+      kq.loi = ghiChu.join(" · ") + " — chưa nhập để tránh trùng";
       if (S.taxiSync?.loi === kq.loi) return kq;   // lỗi y như lần trước: khỏi ghi lại
       if (await ghi()) { kq.ghi = true; return kq; } continue;
     }
-    kq.lay = rows.length;
-    // trường ứng với "Số giao dịch": trùng nhiều nhất với giao dịch đã có (như nút "Lấy từ hệ thống")
-    const have = new Set(S.tx.map((t) => String(t[1])));
-    const hit = ID_FIELDS.map((f) => rows.filter((r) => r.ids[f] && have.has(r.ids[f])).length);
-    const old = rows.filter((r) => (isoOf(r["Ngày đi thực tế"] || r["Ngày giao dịch"]) || "") <= last).length;
-    let fi = hit.indexOf(Math.max(...hit));
-    if (!hit[fi]) fi = ID_FIELDS.indexOf(S.taxiIdField);
-    if (old && fi >= 0 && hit[fi] < old * 0.5) fi = -1;
-    if (fi < 0) {
-      kq.loi = `Không khớp số giao dịch với dữ liệu đã có (${old} giao dịch ngày cũ; khớp ${ID_FIELDS.map((f, i) => f + " " + hit[i]).join(", ")}) — chưa nhập để tránh trùng`;
-      if (S.taxiSync?.loi === kq.loi) return kq;
-      if (await ghi()) { kq.ghi = true; return kq; } continue;
-    }
-    const F = ID_FIELDS[fi]; kq.truong = F; S.taxiIdField = F;
+    kq.lay = rows.length; if (ghiChu.length) kq.ghiChu = ghiChu.join(" · ");
+    kq.truong = F; S.taxiIdField = F;
     const keyOf = boGanMa(S), add: Tx[] = [];
     for (const r of rows) {
       const id = r.ids[F], amt = Number(String(r["Số tiền"]).replace(/[^\d.-]/g, "")), d = isoOf(r["Ngày đi thực tế"] || r["Ngày giao dịch"]);

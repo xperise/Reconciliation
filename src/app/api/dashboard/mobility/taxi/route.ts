@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/dashboard/server";
 import { errMsg, fail } from "@/lib/dashboard/mobility";
-import { layGiaoDichTaxi } from "@/lib/dashboard/mobTaxi";
+import { layNguon, nguonMacDinh } from "@/lib/dashboard/mobTaxi";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,7 +15,11 @@ export async function GET(req: Request) {
     const ok = (x: string) => /^\d{4}-\d{2}-\d{2}$/.test(x);
     if (!ok(from) || !ok(to) || from > to) return fail("Tham số from/to phải là YYYY-MM-DD và from ≤ to", 400);
     if ((Date.parse(to) - Date.parse(from)) / 864e5 > 62) return fail("Mỗi lần lấy tối đa 62 ngày", 400);
-    const r = await layGiaoDichTaxi(from, to);
+    // Uts MCP nếu có UTS_MCP_URL (lỗi thì lùi về Card Core); ?nguon=cardcore để ép Card Core
+    let r;
+    const ng = u.searchParams.get("nguon") === "cardcore" ? "cardcore" : nguonMacDinh();
+    try { r = await layNguon(from, to, ng); }
+    catch (e) { if (ng !== "mcp") throw e; r = { ...(await layNguon(from, to, "cardcore")), loiMcp: errMsg(e) }; }
     return NextResponse.json({ ok: true, from, to, ...r }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) { return fail(errMsg(e), 502); }
 }

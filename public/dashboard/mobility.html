@@ -1649,7 +1649,7 @@ function renderUpload() {
   const lastDrv = S.drv.dates.filter((x, i) => S.drv.rows.some(r => r.vals[i] != null)).pop();
   let h = `<div class="card"><div class="hd"><div><div class="eyebrow">Cập nhật số liệu cuối ngày</div><h2 class="card-title">Upload bảng kê taxi + file độ phủ tài xế</h2></div>
    <div class="card-note">Giao dịch đến ${dmy(LASTDAY)} · tài xế đến ${lastDrv ? dmy(lastDrv) : '—'} · cập nhật lần cuối ${S.meta.updated ? esc(S.meta.updated) : '—'}</div></div>`;
-  { const ts = S.taxiSync; h += `<div class="hint" style="margin:6px 0 10px">Tự lấy giao dịch taxi từ hệ thống (Card Core) mỗi ngày 6h sáng${ts ? ` · lần gần nhất ${esc(new Date(ts.at).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'}))}: ${ts.ok ? `${n0(ts.moi)} giao dịch mới${ts.moi ? ` · GMV ${nf(ts.gmv, 0)} VND` : ''}` : `<b style="color:#b42318">lỗi — ${esc(ts.loi)}</b>`}` : ' · chưa chạy lần nào'}.</div>`; }
+  { const ts = S.taxiSync; h += `<div class="hint" style="margin:6px 0 10px">Tự lấy giao dịch taxi từ hệ thống mỗi ngày 6h sáng${ts ? ` · lần gần nhất ${esc(new Date(ts.at).toLocaleString('vi-VN', {timeZone: 'Asia/Ho_Chi_Minh'}))}${ts.nguon ? ' (' + (ts.nguon === 'mcp' ? 'Uts MCP' : 'Card Core') + ')' : ''}: ${ts.ok ? `${n0(ts.moi)} giao dịch mới${ts.moi ? ` · GMV ${nf(ts.gmv, 0)} VND` : ''}` : `<b style="color:#b42318">lỗi — ${esc(ts.loi)}</b>`}` : ' · chưa chạy lần nào'}.</div>`; }
   if (!CANWRITE) return h + `<div class="hint">Bạn đang xem ở chế độ chỉ xem. Chỉ người có quyền chỉnh sửa dashboard mới upload được số liệu.</div></div>`;
   h += `<div class="g2"><div class="drop"><b>1. Bảng kê taxi (.xlsx) — chọn được nhiều file</b><input type="file" id="ftx" accept=".xlsx,.xls" multiple><div class="hint">Gộp với dữ liệu cũ, bỏ trùng theo "Số giao dịch", loại giao dịch 0đ. Thiếu ngày đi thực tế thì lấy ngày giao dịch. Giao dịch nội bộ Xperise <b>vẫn tính</b>.<br><span style="font-weight:700">Lưu ý:</span> giao dịch có Đơn vị phát sinh là <span style="font-weight:700">CYGNUS™</span> (merchant test) bị loại <span style="font-weight:700">với mọi số tiền</span> — không tính vào bất kỳ thống kê nào.</div></div>
     <div class="drop"><b>2. File độ phủ tài xế (.xlsx, sheet "Nhập active")</b><input type="file" id="fdrv" accept=".xlsx,.xls"><div class="hint">Thay toàn bộ bảng tài xế bằng file mới. Ngày không nhập lấy số gần nhất.</div></div></div>
@@ -1728,7 +1728,7 @@ async function preview(ev) {
     catch (e) { $('ulog').textContent = 'Không lấy được giao dịch từ hệ thống: ' + (e.message || e); return; }
     const rows = j.rows || [];
     // "Số giao dịch" của file Excel ứng với trường nào của Card Core: chọn trường trùng nhiều nhất với giao dịch đã có
-    const F = ['capture_external_ref', 'external_ref', 'auth_external_ref', 'booking_ref', 'capture_id'];
+    const F = j.fields || ['capture_external_ref', 'external_ref', 'auth_external_ref', 'booking_ref', 'capture_id'];
     const hit = F.map(f => rows.filter(r => r.ids[f] && have.has(r.ids[f])).length);
     const old = rows.filter(r => isoOf(r['Ngày đi thực tế'] || r['Ngày giao dịch']) <= last).length;
     let fi = hit.indexOf(Math.max(...hit));
@@ -1738,7 +1738,7 @@ async function preview(ev) {
     S.taxiIdField = F[fi];
     const noName = rows.filter(r => !r['Công ty']).length;
     rows.forEach(r => { r['Số giao dịch'] = r.ids[F[fi]]; if (!r['Công ty']) r['Công ty'] = r.corporate_id ? 'DN ' + r.corporate_id : ''; });
-    eat(rows, `Card Core ${dmy(from)} → ${dmy(TODAY)} (khớp số giao dịch theo ${F[fi]}${hit[fi] ? `: ${hit[fi]} trùng` : ''})`);
+    eat(rows, `${j.nguon === 'mcp' ? 'Uts MCP' : 'Card Core'}${j.loiMcp ? ' (MCP lỗi: ' + j.loiMcp + ')' : ''} ${dmy(from)} → ${dmy(TODAY)} (khớp số giao dịch theo ${F[fi]}${hit[fi] ? `: ${hit[fi]} trùng` : ''})`);
     if (noName) log.push(`⚠ ${noName} giao dịch không tra được tên công ty${j.loiTen ? ' (' + j.loiTen + ')' : ''} — tạm ghi theo mã DN.`);
   }
   if (fx.length || api) log.push(`Bỏ qua: ${test} giao dịch merchant test (CYGNUS), ${dup} trùng số giao dịch, ${zero} giao dịch 0đ, ${bad} dòng thiếu số giao dịch / ngày.` + (fill.length ? ` Bổ sung điểm đón/trả cho ${fill.length} giao dịch cũ.` : ''));
