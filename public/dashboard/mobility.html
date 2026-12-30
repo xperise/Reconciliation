@@ -3162,7 +3162,14 @@ function bindPort(r, d) {
 }
 /* ==== Việc critical hôm nay (Dashboard tiến độ) ====
    Trang chọn khách có tín hiệu nặng nhất (trong phạm vi đang xem), AI viết 10–20 việc cụ thể kèm hạn; lưu theo người + ngày ở máy chủ. */
-const CRIT = {key: '', st: '', data: null, err: ''};
+const CRIT = {key: '', st: '', data: null, err: '', fb: null};
+const FB_ACT = {gmv0: 'Gọi admin / kế toán hỏi lý do ngừng đi XPAY, hẹn xử lý', gmv: 'Gọi khách hỏi lý do GMV giảm, rà các thẻ ít dùng', card: 'Rà với admin danh sách thẻ ngừng dùng, nhắc người dùng', low: 'Gửi lại hướng dẫn đặt xe cho người giữ thẻ chưa dùng', none: 'Hướng dẫn kích hoạt thẻ và đặt chuyến đầu tiên', nx: 'Làm next step đã quá hạn'};
+function critFallback(R, d) {   // danh sách không cần AI: 15 khách nặng nhất theo tiền mất / thẻ ngừng
+  return R.filter(r => !r.liq).map(r => ({r, ...riskScore(r, d)})).filter(o => o.I.some(i => ['gmv', 'card', 'none', 'low'].includes(i.k))).sort((a, b) => b.s - a.s).slice(0, 15).map(({r, I}) => {
+    const top = I.slice().sort((a, b) => lvRank[a.lv] - lvRank[b.lv])[0], g0 = top.k === 'gmv' && /Không có giao dịch/.test(top.t);
+    return {k: r.key, muc: top.lv, viec: FB_ACT[g0 ? 'gmv0' : top.k] || FB_ACT.gmv, ly_do: I.filter(i => i.k !== 'cond').map(i => i.t).slice(0, 2).join('; '), han_ngay: LV[top.lv][2], nguoi: r.pic};
+  });
+}
 function critCands(R, d) {
   return R.filter(r => !r.liq).map(r => ({r, ...riskScore(r, d)})).filter(o => o.I.some(i => i.k === 'gmv' || i.k === 'card' || i.k === 'none' || i.k === 'low' || i.lv === 'critical')).sort((a, b) => b.s - a.s).slice(0, 60).map(({r, I}) => {
     const x = txAgg(d)[r.key], m = hubOf(r)[0];
@@ -3174,6 +3181,7 @@ function critCands(R, d) {
 }
 async function critLoad(R, d, force) {
   const who = CR.who && CR.who !== '_none' ? CR.who : '', key = TODAY + '|' + who;
+  if (DBST === 'loading') return;   // chờ nạp xong hồ sơ khách (PIC, status) mới tính, tránh lấy PIC cũ
   if (!force && CRIT.key === key && CRIT.st) return;
   CRIT.key = key; CRIT.st = 'loading'; CRIT.err = ''; CRIT.data = null; render();
   try {
@@ -3183,21 +3191,21 @@ async function critLoad(R, d, force) {
     const res = await fetch('/api/dashboard/mobility/ai-crit', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'content-type': 'application/json'}, body: JSON.stringify({day: TODAY, who, cands})});
     const j = await res.json().catch(() => ({})); if (!res.ok || !j.data) throw new Error(j.error || 'HTTP ' + res.status);
     CRIT.data = j.data; CRIT.st = 'ok';
-  } catch (e) { CRIT.st = 'err'; CRIT.err = String(e && e.message || e); }
+  } catch (e) { CRIT.st = 'err'; CRIT.err = String(e && e.message || e); try { CRIT.fb = critFallback(R, d); } catch (e2) { CRIT.fb = null; } }
   if (CRIT.key === key) render();
 }
 function critCard(R, d) {
   const by = {}; R.forEach(r => by[r.key] = r);
   const head = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h3 class="card-title" style="margin:0">Việc critical hôm nay <span class="lbl" style="font-weight:400">· AI chọn từ khách giảm doanh thu / ít thẻ active hơn${CR.who && CR.who !== '_none' ? ' · ' + esc(CR.who) : ''}</span></h3>
-    <span style="display:flex;gap:8px;align-items:center">${CRIT.data ? `<span class="lbl">phân tích lúc ${new Date(CRIT.data.at).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'})} · ${CRIT.data.n} khách có tín hiệu</span>` : ''}<button class="btn" id="crit_re" ${CRIT.st === 'ai' || CRIT.st === 'loading' ? 'disabled' : ''}>Phân tích lại</button></span></div>`;
+    <span style="display:flex;gap:8px;align-items:center">${CRIT.data ? `<span class="lbl">${CRIT.data.auto ? 'AI tự chạy' : 'phân tích'} lúc ${new Date(CRIT.data.at).toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'})} · ${CRIT.data.n} khách có tín hiệu</span>` : ''}<button class="btn" id="crit_re" ${CRIT.st === 'ai' || CRIT.st === 'loading' ? 'disabled' : ''}>Phân tích lại</button></span></div>`;
   let body = '';
   if (!CRIT.st || CRIT.st === 'loading') body = '<div class="lbl" style="padding:10px 0">Đang tải…</div>';
   else if (CRIT.st === 'ai') body = '<div class="lbl" style="padding:10px 0">AI đang phân tích các khách có tín hiệu giảm (khoảng 20–40 giây)…</div>';
   else if (CRIT.st === 'empty') body = '<div class="lbl" style="padding:10px 0">Không có khách nào giảm doanh thu hay giảm thẻ active.</div>';
-  else if (CRIT.st === 'err') body = `<div class="hint" style="color:var(--critical)">Chưa phân tích được: ${esc(CRIT.err)}</div>`;
-  else { const V = CRIT.data.viec || [];
-    body = `${CRIT.data.tom_tat ? `<div style="margin:8px 0 4px;font-size:13.5px">${esc(CRIT.data.tom_tat)}</div>` : ''}<div class="tw" style="margin-top:8px"><table><thead><tr><th style="width:30px">#</th><th class="l" style="width:84px">Mức</th><th class="l">Khách hàng</th><th class="l">Việc cần làm</th><th class="l">Vì sao</th><th class="l" style="width:110px">Người làm</th><th class="l" style="width:110px">Hạn</th></tr></thead><tbody>${V.map((v, i) => { const r = by[v.k], due = addD(CRIT.data.day, v.han_ngay);
-      return `<tr><td>${i + 1}</td><td class="l"><span class="pill p-${LV[v.muc][0]}">${LV[v.muc][1]}</span></td><td class="l"><a href="#" data-cropen="${esc(v.k)}" style="color:var(--accent);font-weight:600">${esc(r ? r.name : v.k)}</a></td><td class="l" style="white-space:normal">${esc(v.viec)}</td><td class="l" style="white-space:normal;font-size:12.5px;color:var(--ink-2)">${esc(v.ly_do)}</td><td class="l">${esc(v.nguoi || (r && r.pic) || '')}</td><td class="l">${dueTxt(due, false)}</td></tr>`; }).join('')}</tbody></table></div>`; }
+  else if (CRIT.st === 'err' && !(CRIT.fb && CRIT.fb.length)) body = `<div class="hint" style="color:var(--critical)">Chưa phân tích được: ${esc(CRIT.err)}</div>`;
+  else { const fb = CRIT.st === 'err', V = fb ? CRIT.fb : CRIT.data.viec || [], day = fb ? TODAY : CRIT.data.day;
+    body = `${fb ? `<div class="banner" style="margin:8px 0 4px;border-color:var(--watch)"><b>AI đang lỗi nên tạm hiện danh sách tự tính theo số tiền mất và số thẻ ngừng.</b> <span class="lbl">${esc(CRIT.err)}</span></div>` : CRIT.data.tom_tat ? `<div style="margin:8px 0 4px;font-size:13.5px">${esc(CRIT.data.tom_tat)}</div>` : ''}<div class="tw" style="margin-top:8px"><table><thead><tr><th style="width:30px">#</th><th class="l" style="width:84px">Mức</th><th class="l" style="width:27%">Khách hàng</th><th class="l" style="width:27%">Việc cần làm</th><th class="l">Vì sao</th><th class="l" style="width:110px">Người làm</th><th class="l" style="width:110px">Hạn</th></tr></thead><tbody>${V.map((v, i) => { const r = by[v.k], due = addD(day, v.han_ngay);
+      return `<tr><td>${i + 1}</td><td class="l"><span class="pill p-${LV[v.muc][0]}">${LV[v.muc][1]}</span></td><td class="l" style="white-space:normal"><a href="#" data-cropen="${esc(v.k)}" style="color:var(--accent);font-weight:600">${esc(r ? r.name : v.k)}</a></td><td class="l" style="white-space:normal">${esc(v.viec)}</td><td class="l" style="white-space:normal;font-size:12.5px;color:var(--ink-2)">${esc(v.ly_do)}</td><td class="l">${esc(v.nguoi || (r && r.pic) || '')}</td><td class="l">${dueTxt(due, false)}</td></tr>`; }).join('')}</tbody></table></div>`; }
   return `<div class="card" style="margin-bottom:12px;border:1px solid color-mix(in srgb,var(--critical) 35%,var(--line))">${head}${body}</div>`;
 }
 function crmDrawer(r, d) {
