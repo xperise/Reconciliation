@@ -78,7 +78,7 @@ export async function aiCrit(cands: Cand[], day: string): Promise<{ tom_tat: str
 }
 
 export async function saveCrit(path: string, data: CritDoc) {
-  const { error } = await adminClient().from("mob_db").upsert({ path, col: "aicrit", data, updated_by: data.by, updated_at: new Date().toISOString() }, { onConflict: "path" });
+  const { error } = await adminClient().from("mob_db").upsert({ path, data, updated_by: data.by, updated_at: new Date().toISOString() }, { onConflict: "path" });
   if (error) throw new Error(error.message);
 }
 export async function readCrit(path: string): Promise<CritDoc | null> {
