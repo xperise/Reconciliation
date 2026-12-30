@@ -45,6 +45,8 @@ html,body{margin:0;background:#f7f7fa}
 .xd th.l,.xd td.l{text-align:left}
 .xd td.name{font-weight:600;white-space:normal;min-width:200px}
 .xd td .def{display:block;font-weight:400;font-size:11px;color:var(--ink-2)}
+.xd .btn.pri.dirty{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);animation:savepulse 1.6s ease-in-out infinite}
+@keyframes savepulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 12%,transparent)}}
 .xd .stt6{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .xd .stt6.open{display:block}
 .xd .stt3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;line-height:1.45}
@@ -2460,7 +2462,7 @@ async function cardDetail(k, full) {
 const expIso = e => /^\d{2}\/\d{2}$/.test(e || '') ? '20' + e.slice(3) + '-' + e.slice(0, 2) : null;
 const expSoon = e => { const x = expIso(e); return x ? x <= addD(TODAY, 60).slice(0, 7) : false; };
 function crmRerender(data) {
-  if (CR.open) { const m = $('crmmsg'); if (m && data) m.textContent = 'Dữ liệu vừa được cập nhật bởi người khác; đóng cửa sổ để xem bản mới.'; return; }
+  if (CR.open) { const m = $('crmmsg'); if (m && data && !(CR.savedAt && Date.now() - CR.savedAt < 30e3) && JSON.stringify(DBX[CR.open] || null) !== CR.openSig) m.textContent = 'Hồ sơ này vừa được người khác cập nhật; đóng rồi mở lại để xem bản mới nhất.'; return; }
   if (TAB === 'jr' || TAB === 'kyp' || TAB === 'act' || (data && TAB === 'ov')) { if (TAB === 'ov') computeActuals(); const y = window.scrollY; render(); window.scrollTo(0, y); }
 }
 /* ---- khoảng thời gian (bộ chọn giống mẫu: lựa chọn nhanh + lịch 2 tháng + Áp dụng) ---- */
@@ -3758,7 +3760,14 @@ function bindDrawer() {
   document.querySelectorAll('[data-cropen]').forEach(el => el.onclick = ev => { ev.stopPropagation(); const k = profKey(el.dataset.cropen); if (!k) return; const y = window.scrollY; if (CR.open !== k) { CR.cq = ''; CR.tok = false; CR.ptab = 'input'; } CR.open = k; render(); window.scrollTo(0, y); });
   if (!CR.open) return;
   document.querySelectorAll('details.crsec').forEach(el => el.ontoggle = () => { const k = el.dataset.sec; if (!!CR.sec[k] === el.open) return; keep(() => { CR.sec[k] = el.open; }); });
-  const close = () => keep(() => { CR.open = null; });
+  CR.openSig = JSON.stringify(DBX[CR.open] || null);
+  const sbtn = $('crsaveall'), smsg = $('crsavemsg'), pane = $('crpane');
+  const hhmm = t => new Date(t + 7 * 3600e3).toISOString().slice(11, 16);
+  const setDirty = on => { CR.dirty = on; if (sbtn) { sbtn.textContent = on ? 'Lưu thay đổi' : 'Lưu'; sbtn.classList.toggle('dirty', on); }
+    if (smsg) smsg.innerHTML = on ? '<span style="color:var(--watch);font-weight:600">● Có thay đổi chưa lưu</span>' : CR.savedKey === CR.open && CR.savedAt && Date.now() - CR.savedAt < 600e3 ? `<span style="color:var(--stable);font-weight:600">✓ Đã lưu lúc ${hhmm(CR.savedAt)}</span>` : ''; };
+  setDirty(false);
+  if (pane && sbtn) { pane.addEventListener('input', e => { if (e.target.closest('textarea,input,select') && !e.target.closest('[data-nodirty]')) setDirty(true); }, true); pane.addEventListener('change', e => { if (e.target.closest('textarea,input,select') && !e.target.closest('[data-nodirty]')) setDirty(true); }, true); pane.addEventListener('click', e => { if (e.target.closest('[data-picdel]') || (e.target.closest('button') && e.target.closest('.pchip'))) setDirty(true); }, true); }
+  const close = () => { if (CR.dirty && !window.confirm('Hồ sơ có thay đổi chưa lưu. Đóng mà không lưu?')) return; CR.dirty = false; keep(() => { CR.open = null; }); };
   $('crclose').onclick = close; $('crmask').onclick = e => { if (e.target.id === 'crmask') close(); };
   document.onkeydown = e => { if (e.key === 'Escape' && CR.open) close(); };
   const k = CR.open, msg = t => { if ($('crmmsg')) $('crmmsg').textContent = t; };
@@ -3916,10 +3925,18 @@ function bindDrawer() {
       const add = {}; if (A.cat && !PICS.includes(A.cat) && !cats().includes(A.cat)) add.cats = [...new Set([...(CFG.cats || []), A.cat])]; if (A.ns && !nsList().includes(A.ns)) add.ns = [...new Set([...((CFG && CFG.ns) || []), A.ns])];
       if (Object.keys(add).length) { try { const db = await claude.use('db'); await db.doc('cfg/main').update(add); CFG = Object.assign({}, CFG || {}, add); } catch (e) {} }
       if (Object.keys(patch).length) await crmWrite(k, patch);
-      if (patch.pf) DBX[k] = Object.assign({}, DBX[k] || {}, {pf: patch.pf});
+      if (Object.keys(patch).length) {   // ghi xong thì cập nhật luôn bản trong máy: cửa sổ hồ sơ đang mở không tự vẽ lại theo dữ liệu mới, nếu không gộp ở đây sẽ thấy giá trị cũ như chưa lưu
+        const e = Object.assign({}, DBX[k] || {});
+        for (const [f, v] of Object.entries(patch)) {
+          if (v === null) delete e[f];
+          else if (v && typeof v === 'object' && !Array.isArray(v) && e[f] && typeof e[f] === 'object' && !Array.isArray(e[f]) && f !== 'stt') { const o = Object.assign({}, e[f]); for (const [a, b] of Object.entries(v)) { if (b === null) delete o[a]; else o[a] = b; } e[f] = o; }
+          else e[f] = v;
+        }
+        DBX[k] = e;
+      }
       if ($('cosave')) $('cosave').click();   // đang sửa thông tin doanh nghiệp: lưu luôn
       if (CR.csDirty && $('bcs')) { $('bcs').click(); CR.csDirty = false; }   // pattern CS vừa thêm
-      CR.actTouched = false; CRM_ = null; AUTOC_ = null; sm('Đã lưu.'); const y = window.scrollY, py = $('crpane') ? $('crpane').scrollTop : 0; render(); window.scrollTo(0, y); if ($('crpane')) $('crpane').scrollTop = py; if ($('crsavemsg')) $('crsavemsg').textContent = 'Đã lưu.';
+      CR.actTouched = false; CRM_ = null; AUTOC_ = null; CR.savedAt = Date.now(); CR.savedKey = k; sm('Đã lưu.'); const y = window.scrollY, py = $('crpane') ? $('crpane').scrollTop : 0; render(); window.scrollTo(0, y); if ($('crpane')) $('crpane').scrollTop = py;
     } catch (e) { fail(e); if (btn) btn.disabled = false; }
   };
   if ($('crsaveall')) $('crsaveall').onclick = saveAll;

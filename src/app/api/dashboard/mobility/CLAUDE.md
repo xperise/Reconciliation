@@ -39,7 +39,7 @@ Commit prefix: `Mobility · …`
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 28/12/2026 · build `20261228b`_
+_Cập nhật: 28/12/2026 · build `20261230a`_
 - Mới: bản xuất + cổng API có khoá cho KPI Hub (đẩy 28/12, viết 07/12); sửa lỗi mở hồ sơ bằng link `?kh=` (28/12); PIC BD / PIC CS (nhiều người, trường `bd`/`cs` trong crm) + Status gần nhất (`stt` {t,d,src,by}) — hiện ở danh sách Nhập liệu, đầu hồ sơ khách, sửa trong Phân công; lọc Người phụ trách gồm cả BD/CS (28/12); cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
 - Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
