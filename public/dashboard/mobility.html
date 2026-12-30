@@ -2527,9 +2527,10 @@ function actsBetween(R, t, a0, a1, who) { let n = 0; R.forEach(r => r.acts.forEa
 const deltaTxt = (t, y) => { const dl = t - y; return dl > 0 ? `<span class="up"><b>▲ ${n0(dl)}</b>${y ? ' (' + pctCh(t, y) + ')' : ''}</span>` : dl < 0 ? `<span class="dn"><b>▼ ${n0(-dl)}</b> (${pctCh(t, y)})</span>` : '<span class="lbl"><b>= 0</b></span>'; };
 const sgnCls = (t, y) => t > y ? 'up' : t < y ? 'dn' : '';
 function renderJourney() {
+  if (CR.view === 'pat') CR.view = 'dash';   // Dashboard pattern di chuyển tạm ẩn 30/12/2026
   const f = CR.from, t = CR.to, d = t; CR.day = t;
   const ALL = crmRows(d);
-  const tabs = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative;z-index:5"><div class="tabs" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px">${[['dash', 'Dashboard tiến độ'], ['pat', 'Dashboard pattern di chuyển'], ['input', 'Nhập liệu']].map(([k, l]) => `<button class="tab ${CR.view === k ? 'on' : ''}" data-crv="${k}">${l}</button>`).join('')}</div>
+  const tabs = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:relative;z-index:5"><div class="tabs" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px">${[['dash', 'Dashboard tiến độ'], ['input', 'Nhập liệu']].map(([k, l]) => `<button class="tab ${CR.view === k ? 'on' : ''}" data-crv="${k}">${l}</button>`).join('')}</div>
     <span class="lbl" style="margin-left:8px">Người phụ trách</span><select id="crwho"><option value="">Tất cả (quản lý)</option>${PICS.map(p => `<option value="${p}" ${CR.who === p ? 'selected' : ''}>${p} · ${ROLE[p]}</option>`).join('')}<option value="_none" ${CR.who === '_none' ? 'selected' : ''}>Chưa phân công</option></select>
     <span class="lbl" style="margin-left:8px">Thời gian</span>${rangePicker()}
     <span class="lbl" style="margin-left:auto">${DBST === 'ok' ? `Dữ liệu nhập: đồng bộ trực tiếp${DBW === false ? ' · bạn chỉ có quyền xem' : ''}` : DBST === 'loading' ? 'Đang kết nối dữ liệu nhập…' : 'Chưa kết nối được dữ liệu nhập (chỉ xem số có sẵn)'}</span></div>`;

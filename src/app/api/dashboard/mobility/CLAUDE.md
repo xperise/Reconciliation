@@ -39,7 +39,7 @@ Commit prefix: `Mobility · …`
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 30/12/2026 · build `20261230d`_
+_Cập nhật: 30/12/2026 · build `20261230e`_
 - Mới 30/12:
   - **Phạm vi xem theo người** (`src/lib/dashboard/mobScope.ts`, chặn ở máy chủ): ngoài nhóm xem tất cả (Long, Vân, anh Dương dannyho@, anh Khải khaivo@; thêm qua `cfg/main.xemTatCa` hoặc env `MOBILITY_ALL_EMAILS`), người đăng nhập chỉ nhận khách mình là PIC chính / BD / CS (khớp email ở Danh sách PIC `cfg/main.team`). `state` GET lọc tx/customers/book/crm0/cs/alias, PUT 403; `db` chỉ đọc crm của mình + cfg, chỉ `update` crm của mình; `cards` lọc theo khách, không nạp / sửa thẻ. Trang hiện dải báo phạm vi, ẩn tab MCC → XPAY và Cập nhật số liệu.
   - **Việc critical hôm nay** ở Dashboard tiến độ: trang chọn ≤ 60 khách giảm GMV 30 ngày / giảm thẻ active (`issuesOf`, `critCands`), `ai-crit/route.ts` cho AI viết 10–20 việc + hạn, lưu `mob_db` `aicrit/<băm email>-<ngày>[-<PIC>]`. Lịch `api/cron/mobility-crit` 6h45 VN (23:45 UTC) tính tín hiệu ở máy chủ (`src/lib/dashboard/mobCrit.ts`, luật chép từ `issuesOf`) và lưu bản cho cả đội + từng PIC `aicrit/auto-<ngày>-<all|PIC>`; GET lấy bản người đó tự bấm, không có thì bản tự chạy. Claude bật thinking. AI lỗi → trang hiện 15 khách tự tính (`critFallback`). Khoá OpenAI trên Vercel hết hạn 30/12 → cần đổi khoá (nên `AI_PROVIDER=anthropic`).
@@ -48,7 +48,7 @@ _Cập nhật: 30/12/2026 · build `20261230d`_
 - Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
   - `api/admin/mob-card-key` là trang **TẠM** — xoá sau khi đã lưu khoá.
-  - Tab Lộ trình 60 tỷ, Lộ trình ký HĐ chỉ ẩn, code vẫn còn.
+  - Tab Lộ trình 60 tỷ, Lộ trình ký HĐ chỉ ẩn, code vẫn còn. "Dashboard pattern di chuyển" (Tiến độ khách hàng, view `pat`) tạm ẩn 30/12, code vẫn còn.
   - Số liệu nền hard-code: `ACT0` (T10), `XPNS`, `KPIA`, `MERGE0` trong `MobilitySync.tsx`.
   - Khối RM trùng giữa `mobPlan.ts` và `mobility.html`.
   - `mlx-reconcile` là route chạy một lần, chưa có chỗ gọi trong UI.
