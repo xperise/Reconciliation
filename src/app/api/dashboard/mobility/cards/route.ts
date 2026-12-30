@@ -3,6 +3,7 @@ import { adminClient, guard } from "@/lib/dashboard/server";
 import { canEditRole, errMsg, fail } from "@/lib/dashboard/mobility";
 import { CardRow, dec, digits, enc, full, hasKey, intOrNull, masked, txt } from "@/lib/dashboard/cards";
 import { writeAudit } from "@/lib/audit";
+import { mobScope } from "@/lib/dashboard/mobScope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -30,7 +31,8 @@ export async function GET(req: Request) {
   try {
     const g = await guard(false, "m");
     if ("error" in g) return fail(g.error, g.status);
-    const q = new URL(req.url).searchParams, edit = canEditRole(g.user.role);
+    const sc = await mobScope(g.user.email);
+    const q = new URL(req.url).searchParams, edit = canEditRole(g.user.role) && sc.all;   // người bị giới hạn: chỉ xem thẻ khách của mình, không xuất / sửa
     const CC = "uid,key,company_on_card,holder,pan_enc,pan_last4,pantoken_enc,expiry,monthly_limit,balance,balance_date,updated_at";
     if (q.has("summary")) {
       const [co, cards] = await Promise.all([all<Company>("mob_company", "key,mst,address,email"), all<CardRow>("mob_card", "key,monthly_limit,balance,balance_date,expiry")]);
@@ -40,6 +42,7 @@ export async function GET(req: Request) {
       cards.forEach((c) => { const s = get(c.key); s.n++; s.limit += c.monthly_limit || 0; s.bal += c.balance || 0;
         if (c.balance_date && (!s.balDate || c.balance_date > s.balDate)) s.balDate = c.balance_date;
         const e = c.expiry && /^\d{2}\/\d{2}$/.test(c.expiry) ? c.expiry.slice(3) + c.expiry.slice(0, 2) : null; if (e && (!s.exp || e < s.exp)) s.exp = e; });
+      if (!sc.all) for (const k of Object.keys(S)) if (!sc.keys.has(k)) delete S[k];
       return NextResponse.json({ ok: true, canEdit: edit, keyOk: hasKey(), sum: S }, H);
     }
     if (q.has("export")) {
@@ -50,6 +53,7 @@ export async function GET(req: Request) {
     }
     const k = txt(q.get("key"), 100);
     if (!k) return fail("Thiếu số hợp đồng", 400);
+    if (!sc.all && !sc.keys.has(k)) return fail("Khách này không thuộc phạm vi phụ trách của bạn", 403);
     const wantFull = q.get("full") === "1";
     if (wantFull && !edit) return fail("Chỉ Quản trị và Kế toán được xem đầy đủ số thẻ", 403);
     const [co, cards] = await Promise.all([all<Company>("mob_company", "key,mst,address,email,updated_at", k), all<CardRow>("mob_card", CC, k)]);
@@ -71,6 +75,7 @@ export async function POST(req: Request) {
   try {
     const g = await guard(true, "m");
     if ("error" in g) return fail(g.error, g.status);
+    if (!(await mobScope(g.user.email)).all) return fail("Chỉ nhóm quản lý được nạp / sửa thẻ", 403);
     const b = (await req.json()) as { companies?: CompanyIn[]; cards?: CardIn[]; deletes?: { uid: string; line?: number }[]; dry?: boolean };
     const companies = Array.isArray(b.companies) ? b.companies : [], cards = Array.isArray(b.cards) ? b.cards : [], deletes = Array.isArray(b.deletes) ? b.deletes : [];
     if (companies.length + cards.length + deletes.length > 20000) return fail("File quá lớn (tối đa 20.000 dòng mỗi lần)", 413);

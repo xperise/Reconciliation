@@ -39,8 +39,12 @@ Commit prefix: `Mobility · …`
 - **Khung app:** postMessage `xpay-today` → chuông (`src/app/(app)/bell.tsx`); `xpay-route` / `xpay-go` → `src/app/(app)/dashboard/[[...slug]]/page.tsx`. Quyền phần Mobility: `dbM` trong `src/lib/access.ts`.
 
 ## Trạng thái
-_Cập nhật: 28/12/2026 · build `20261230a`_
-- Mới: bản xuất + cổng API có khoá cho KPI Hub (đẩy 28/12, viết 07/12); sửa lỗi mở hồ sơ bằng link `?kh=` (28/12); PIC BD / PIC CS (nhiều người, trường `bd`/`cs` trong crm) + Status gần nhất (`stt` {t,d,src,by}) — hiện ở danh sách Nhập liệu, đầu hồ sơ khách, sửa trong Phân công; lọc Người phụ trách gồm cả BD/CS (28/12); cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
+_Cập nhật: 30/12/2026 · build `20261230b`_
+- Mới 30/12:
+  - **Phạm vi xem theo người** (`src/lib/dashboard/mobScope.ts`, chặn ở máy chủ): ngoài nhóm xem tất cả (Long, Vân, anh Dương dannyho@, anh Khải khaivo@; thêm qua `cfg/main.xemTatCa` hoặc env `MOBILITY_ALL_EMAILS`), người đăng nhập chỉ nhận khách mình là PIC chính / BD / CS (khớp email ở Danh sách PIC `cfg/main.team`). `state` GET lọc tx/customers/book/crm0/cs/alias, PUT 403; `db` chỉ đọc crm của mình + cfg, chỉ `update` crm của mình; `cards` lọc theo khách, không nạp / sửa thẻ. Trang hiện dải báo phạm vi, ẩn tab MCC → XPAY và Cập nhật số liệu.
+  - **Việc critical hôm nay** ở Dashboard tiến độ: trang chọn ≤ 60 khách giảm GMV 30 ngày / giảm thẻ active (`issuesOf`, `critCands`), `ai-crit/route.ts` cho AI viết 10–20 việc + hạn, lưu `mob_db` `aicrit/<băm email>-<ngày>[-<PIC>]`.
+  - **Hồ sơ khách tab "Tổng quan khách"** (`portView`): vấn đề tự phát hiện, việc cần làm (crm `tk`, hạn Critical 2 / High 5 / Normal 7 ngày), chi tiêu 6 tháng, meeting (crm `mtg`, nhập từ artifact Hub Khách Meeting), lịch sử.
+- Trước đó: bản xuất + cổng API có khoá cho KPI Hub (đẩy 28/12, viết 07/12); sửa lỗi mở hồ sơ bằng link `?kh=` (28/12); PIC BD / PIC CS (nhiều người, trường `bd`/`cs` trong crm) + Status gần nhất (`stt` {t,d,src,by}) — hiện ở danh sách Nhập liệu, đầu hồ sơ khách, sửa trong Phân công; lọc Người phụ trách gồm cả BD/CS (28/12); cron tự lấy + lưu giao dịch taxi từ Card Core mỗi ngày 6h (20/12); nút "Lấy từ hệ thống" (17/12). Env `UTS_CARD_CORE_API_URL` đã đặt trên Vercel. **Chưa xác nhận với API thật** (quyền tài khoản dịch vụ trên Card Core, trường số giao dịch) — xem dòng trạng thái ở tab Cập nhật số liệu sau lần chạy đầu.
 - Trước đó: đồng bộ Mobility → MLX + đổi mã + đối chiếu (28/11); Hỏi AI, tab MCC → XPAY (26/11); Top 300 (25/11); phí nền tảng (24/11).
 - Còn dở / nợ:
   - `api/admin/mob-card-key` là trang **TẠM** — xoá sau khi đã lưu khoá.
