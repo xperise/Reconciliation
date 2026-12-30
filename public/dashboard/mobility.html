@@ -1,6 +1,10 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.scopebn{width:100%;order:-1;margin:0 0 8px;padding:7px 12px;border-radius:8px;background:#eef4ff;border:1px solid #c9dafc;color:#1d3f8a;font-size:12.5px}
 .pftl{display:grid;gap:0}.pfev{display:grid;grid-template-columns:92px 26px minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:13px;align-items:start}.pfd{color:var(--ink-2);font-variant-numeric:tabular-nums}.pfic{text-align:center}
 .pftk td,.pftk th{vertical-align:middle}
+.cft td,.cft th{vertical-align:middle}.cft thead th{position:sticky;top:0;z-index:2}.cft tr.cftot td{background:var(--surface-2);font-weight:600;position:sticky;top:31px;z-index:1}
+.cft .cfid{font-family:monospace;font-size:12.5px;display:block}.cft .cfho{display:block;font-size:11.5px;color:var(--ink-2);max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.cft .cfwhy{white-space:normal;font-size:12.5px;line-height:1.4}.cft .cf0{color:var(--ink-3)}.cft .cfwk{display:block;font-weight:400;font-size:10.5px;color:var(--ink-3)}
+.cfsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}.cfk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:2px}.cfk b{font-size:18px}.cfk .lbl{font-size:11.5px}
 </style></head><body>
 <title>Mobility · XPAY Dashboard</title><style id="xstyle">
 .xd{--color-content-default:#222222;--color-content-subtle:#6b6c6d;--color-content-primary:#00a693;--color-content-accent:#b041ff;--color-content-negative:#e83c3f;--color-content-warning:#e8a600;--color-content-positive:#3bb37b;--color-content-info:#3b85ff;--color-surface-default:#ffffff;--color-surface-secondary:#f0f0f2;--color-surface-primary:#edfaf8;--color-surface-accent:#faf2ff;--color-surface-negative-subtle:#e83c3f1a;--color-surface-warning-subtle:#e8a6001a;--color-surface-positive-subtle:#3bb37b1a;--color-surface-info-subtle:#3b85ff1a;--color-canvas-secondary:#f7f7fa;--color-action-theme-primary:#00a693;--color-action-theme-primary-hover:#009382;--color-action-theme-primary-active:#006e61;--color-action-accent-primary:#b041ff;--color-action-black-secondary:#e3e3e5;--color-border-default:#00000033;--color-border-secondary:#0000001a;--color-border-tertiary:#0000000d;--color-icon-subtle:#9c9d9e;--color-display-cyan-default:#00a693;--color-display-cyan-medium:#5ed6c8;--color-display-purple-default:#b041ff;--color-display-gray-default:#9c9d9e;--color-display-gray-medium:#d9d9db;--color-display-orange-default:#ed8118;--elevation-sm:0 1px 3px #00000014,0 1px 2px #0000000d;--radius-rounded-10:10px;--radius-rounded-16:16px;--radius-rounded-20:20px;--radius-pill:9999px;--font-family-sans-serif:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -3091,6 +3095,60 @@ function timelineOf(r) {
   if (r.stt) add(r.stt.d, '📌', 'Cập nhật status' + (r.stt.by ? ' · ' + r.stt.by : ''), r.stt.t);
   return E.sort((a, b) => b.d.localeCompare(a.d));
 }
+/* ==== Thẻ phát sinh doanh thu: từng thẻ theo tháng / theo tuần, giảm bao nhiêu và vì sao (so 30 ngày gần đây với 30 ngày trước) ====
+   Thẻ trong giao dịch là 4 số cuối (t[3]); tên chủ thẻ lấy từ danh sách thẻ (CARDD) khớp 4 số cuối. */
+const wkOf = s => { const x = new Date(s + 'T00:00:00Z'), w = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - w); return x.toISOString().slice(0, 10); };   // thứ Hai đầu tuần
+function cardFlow(key, d) {
+  const a30 = addD(d, -30), a60 = addD(d, -60), C = {};
+  for (const t of S.tx) {
+    if (!t || t[2] !== key || t[0] > d) continue;
+    const id = String(t[3] || '—'), x = C[id] || (C[id] = {id, mo: {}, wk: {}, g30: 0, g60: 0, n30: 0, n60: 0, last: '', first: t[0]});
+    const v = +t[4] || 0, mo = t[0].slice(0, 7), wk = wkOf(t[0]);
+    x.mo[mo] = (x.mo[mo] || 0) + v; x.wk[wk] = (x.wk[wk] || 0) + v; if (t[0] > x.last) x.last = t[0]; if (t[0] < x.first) x.first = t[0];
+    if (t[0] > a30) { x.g30 += v; x.n30++; } else if (t[0] > a60) { x.g60 += v; x.n60++; }
+  }
+  const L = Object.values(C);
+  L.forEach(x => {
+    x.dl = x.g30 - x.g60; const avg30 = x.n30 ? x.g30 / x.n30 : 0, avg60 = x.n60 ? x.g60 / x.n60 : 0, idle = diffD(d, x.last);
+    if (x.g60 > 0 && x.g30 === 0) { x.st = 'stop'; x.why = `Không đi từ ${dm(x.last)} (${idle} ngày)`; }
+    else if (x.g60 === 0 && x.g30 > 0) { x.st = 'new'; x.why = x.first > a30 ? `Thẻ mới, đi từ ${dm(x.first)}` : 'Đi lại sau hơn 30 ngày nghỉ'; }
+    else if (x.dl < 0) { x.st = 'down'; x.why = x.n30 < x.n60 ? `Ít chuyến hơn: ${x.n60} → ${x.n30}` : avg60 && avg30 < avg60 * 0.8 ? 'Chuyến ngắn hơn, giá trị thấp hơn' : 'Đi ít hơn'; if (idle >= 7) x.why += ` · ${idle} ngày chưa đi`; }
+    else if (x.dl > 0) { x.st = 'up'; x.why = x.n30 > x.n60 ? `Nhiều chuyến hơn: ${x.n60} → ${x.n30}` : 'Chuyến giá trị cao hơn'; }
+    else { x.st = x.g30 ? 'flat' : 'old'; x.why = x.g30 ? 'Giữ như cũ' : `Không đi từ ${dmy(x.last)}`; }
+  });
+  L.sort((a, b) => (a.st === 'old') - (b.st === 'old') || (a.dl - b.dl));
+  return L;
+}
+function cardFlowCard(r, d) {
+  const L = cardFlow(r.key, d); if (!L.length) return '';
+  const mode = CR.cfm === 'w' ? 'w' : 'm', D = CARDD[r.key], hold = {};
+  ((D && D.cards) || []).forEach(c => { const m = String(c.pan || '').replace(/\D/g, '').slice(-4); if (m && !hold[m]) hold[m] = c.holder || ''; });
+  const first = L.reduce((a, x) => x.first < a ? x.first : a, d), P = [];   // các cột kỳ: tối đa 6 tháng / 6 tuần, bắt đầu từ kỳ có giao dịch đầu tiên
+  if (mode === 'm') { let m = d.slice(0, 7); for (let i = 0; i < 6 && m >= first.slice(0, 7); i++) { P.unshift({k: m, f: 'mo', lab: 'T' + (+m.slice(5))}); const [y, mo] = m.split('-').map(Number); m = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; } }
+  else { let w = wkOf(d); for (let i = 0; i < 6 && addD(w, 6) >= first; i++) { P.unshift({k: w, f: 'wk', lab: dm(w)}); w = addD(w, -7); } }
+  const bad = L.filter(x => x.st === 'stop' || x.st === 'down'), show = CR.cfAll ? L : bad.length ? bad : L;
+  const sum = f => L.reduce((a, x) => a + f(x), 0), T = {mo: {}, wk: {}, g30: sum(x => x.g30), g60: sum(x => x.g60)}; T.dl = T.g30 - T.g60;
+  L.forEach(x => P.forEach(p => T[p.f][p.k] = (T[p.f][p.k] || 0) + (x[p.f][p.k] || 0)));
+  const nSt = s => L.filter(x => s.includes(x.st)).length, vSt = s => sum(x => s.includes(x.st) ? x.dl : 0);
+  const chg = (v, b) => v === 0 ? '<span class="lbl">không đổi</span>' : `<b class="${v > 0 ? 'up' : 'dn'}">${v > 0 ? '+' : '−'}${ty(Math.abs(v))}</b>${b ? `<span class="lbl"> (${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) / b * 100)}%)</span>` : ''}`;
+  const pill = {stop: ['critical', 'Ngừng đi'], down: ['high', 'Giảm'], up: ['stable', 'Tăng'], new: ['stable', 'Mới'], flat: ['mute', 'Như cũ'], old: ['mute', 'Ngừng lâu']};
+  const cells = x => P.map((p, i) => { const v = x[p.f][p.k] || 0, pv = i ? x[p.f][P[i - 1].k] || 0 : null;
+    return `<td style="${pv != null && v < pv ? 'color:var(--critical)' : ''}">${v ? ty(v) : '<span class="cf0">–</span>'}</td>`; }).join('');
+  const row = x => `<tr><td class="l"><span class="cfid">•••• ${esc(x.id)}</span><span class="cfho">${esc(hold[x.id] || '')}</span></td>${cells(x)}<td>${chg(x.dl, x.g60)}</td>
+    <td class="l cfwhy"><span class="pill p-${pill[x.st][0]}">${pill[x.st][1]}</span> ${esc(x.why)}</td></tr>`;
+  const tot = `<tr class="cftot"><td class="l">Tổng ${L.length} thẻ</td>${cells(T)}<td>${chg(T.dl, T.g60)}</td><td class="l cfwhy">${nSt(['stop'])} thẻ ngừng · ${nSt(['down'])} thẻ giảm · ${nSt(['up', 'new'])} thẻ tăng / mới</td></tr>`;
+  return `<div class="card" style="margin-top:12px;padding:14px 20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0;font-size:14px">Thẻ phát sinh doanh thu <span class="lbl" style="font-weight:400">· ${unitLabel()}</span></h3>
+      <div class="tabs" style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:2px">${[['m', 'Theo tháng'], ['w', 'Theo tuần']].map(([k, l]) => `<button class="tab ${mode === k ? 'on' : ''}" data-cfm="${k}" style="padding:4px 14px;font-size:12.5px">${l}</button>`).join('')}</div></div>
+    ${T.g60 || T.g30 ? `<div class="cfsum"><div class="cfk"><span class="lbl">So với 30 ngày trước</span><b class="${T.dl < 0 ? 'dn' : T.dl > 0 ? 'up' : ''}">${T.dl < 0 ? '−' : T.dl > 0 ? '+' : ''}${ty(Math.abs(T.dl))}</b><span class="lbl">${ty(T.g60)} → ${ty(T.g30)}</span></div>
+      <div class="cfk"><span class="lbl">Mất do thẻ ngừng đi</span><b class="dn">${vSt(['stop']) ? '−' + ty(-vSt(['stop'])) : '0'}</b><span class="lbl">${nSt(['stop'])} thẻ</span></div>
+      <div class="cfk"><span class="lbl">Mất do thẻ đi ít hơn</span><b class="dn">${vSt(['down']) ? '−' + ty(-vSt(['down'])) : '0'}</b><span class="lbl">${nSt(['down'])} thẻ</span></div>
+      <div class="cfk"><span class="lbl">Bù từ thẻ tăng / thẻ mới</span><b class="up">${vSt(['up', 'new']) ? '+' + ty(vSt(['up', 'new'])) : '0'}</b><span class="lbl">${nSt(['up', 'new'])} thẻ</span></div></div>` : ''}
+    <div class="tw" style="margin-top:12px;max-height:440px;overflow:auto"><table class="cft"><thead><tr><th class="l" style="width:150px">Thẻ · chủ thẻ</th>${P.map((p, i) => `<th style="width:${mode === 'w' ? 50 : 58}px">${mode === 'w' ? `<span class="cfwk">Tuần</span>` : ''}${p.lab}${i === P.length - 1 ? '*' : ''}</th>`).join('')}<th style="width:112px">Thay đổi 30 ngày</th><th class="l" style="min-width:200px">Tình trạng · vì sao</th></tr></thead>
+    <tbody>${tot}${show.map(row).join('')}</tbody></table></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><span class="lbl">* ${mode === 'm' ? 'tháng' : 'tuần'} đang chạy · số đỏ = thấp hơn ${mode === 'm' ? 'tháng' : 'tuần'} trước${mode === 'w' ? ' · tuần tính từ thứ Hai' : ''}</span>
+      ${bad.length && bad.length < L.length ? `<button class="btn" data-cfall="1" style="padding:3px 12px">${CR.cfAll ? `Chỉ xem ${bad.length} thẻ giảm / ngừng` : `Xem tất cả ${L.length} thẻ`}</button>` : ''}</div></div>`;
+}
 function portView(r, d, ed) {
   const x = txAgg(d)[r.key], cards = (CARDS[r.key] || {}).n || 0, I = issuesOf(r, d).sort((a, b) => lvRank[a.lv] - lvRank[b.lv]), T = tasksOf(r), M = hubOf(r), TL = timelineOf(r);
   const pill = lv => `<span class="pill p-${LV[lv][0]}">${LV[lv][1]}</span>`, dis = ed ? '' : 'disabled';
@@ -3119,6 +3177,7 @@ function portView(r, d, ed) {
       <input type="date" id="pf_due" value="${addD(TODAY, LV.high[2])}" style="${inp}"><button class="btn pri" id="pf_add">Thêm việc</button></div>` : ''}</div>`;
   // 3. Chi tiêu
   h += `<div class="card" style="margin-top:12px;padding:14px 20px"><h3 style="margin:0 0 4px;font-size:14px">Chi tiêu XPAY theo tháng <span class="lbl" style="font-weight:400">· ${unitLabel()}</span></h3>${x ? spendChart(x) : '<div class="lbl">Chưa có giao dịch XPAY.</div>'}</div>`;
+  h += cardFlowCard(r, d);
   // 4. Meeting
   h += `<div class="card" style="margin-top:12px;padding:14px 20px"><h3 style="margin:0 0 8px;font-size:14px">Meeting với khách <span class="lbl" style="font-weight:400">· ${M.length ? M.length + ' buổi từ Hub Khách Meeting' : 'chưa có biên bản meeting'}</span></h3>
     ${M.map(m => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:8px">
@@ -3147,7 +3206,7 @@ async function portWrite(k, patch) {   // ghi ngay (không qua nút Lưu thay đ
   } catch (e) { if ($('crsavemsg')) $('crsavemsg').textContent = 'Chưa lưu được: ' + ((e && (e.message || e.code)) || e); }
 }
 function bindPort(r, d) {
-  if (!$('crpane') || CR.ptab !== 'port') return;
+  if (!$('crpane') || (CR.ptab || 'port') !== 'port') return;
   const k = r.key, by = MYMAIL || '', now = Date.now();
   const tk = (id, o) => portWrite(k, {tk: {[id]: Object.assign(o, {ts: Date.now(), by})}});
   document.querySelectorAll('[data-pftok]').forEach(c => c.onchange = () => tk(c.dataset.pftok, {ok: c.checked, okd: c.checked ? TODAY : null}));
@@ -3158,6 +3217,9 @@ function bindPort(r, d) {
   if ($('pf_add')) $('pf_add').onclick = () => { const t = $('pf_t').value.trim(); if (!t) { $('pf_t').focus(); return; } tk('t' + now.toString(36), {t, lv: $('pf_lv').value, due: $('pf_due').value || addD(TODAY, LV[$('pf_lv').value][2]), ok: false, at: TODAY, src: 'tay'}); };
   const I = issuesOf(r, d).sort((a, b) => lvRank[a.lv] - lvRank[b.lv]);
   document.querySelectorAll('[data-pfiss]').forEach(b => b.onclick = () => { const i = I[+b.dataset.pfiss]; if (!i) return; tk('i' + i.k + TODAY.replace(/-/g, ''), {t: 'Xử lý: ' + i.t, lv: i.lv, due: addD(TODAY, LV[i.lv][2]), ok: false, at: TODAY, src: 'tay'}); });
+  document.querySelectorAll('[data-cfm]').forEach(b => b.onclick = () => { CR.cfm = b.dataset.cfm; const py = $('crpane').scrollTop; render(); $('crpane').scrollTop = py; });
+  document.querySelectorAll('[data-cfall]').forEach(b => b.onclick = () => { CR.cfAll = !CR.cfAll; const py = $('crpane').scrollTop; render(); $('crpane').scrollTop = py; });
+  if (CARDST === 'ok' && !CARDD[k]) { CARDD[k] = {loading: true}; cardDetail(k, false).catch(e => { CARDD[k] = {err: String(e && e.message || e)}; }).then(() => { if (CR.open === k) { const py = $('crpane') ? $('crpane').scrollTop : 0; render(); if ($('crpane')) $('crpane').scrollTop = py; } }); }
   if ($('pf_tlall')) $('pf_tlall').onclick = () => { CR.tlAll = true; const py = $('crpane').scrollTop; render(); $('crpane').scrollTop = py; };
 }
 /* ==== Việc critical hôm nay (Dashboard tiến độ) ====
